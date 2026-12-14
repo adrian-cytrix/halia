@@ -99,6 +99,10 @@ More detail is in [`CLAUDE.md`](CLAUDE.md) and in `docs/`:
 - `docs/migration-zerosum-to-halia.md`: how the app moved from Firebase
   (zerosum) to local-only Halia
 
+## License
+
+Halia is released under the [MIT License](LICENSE).
+
 ## Support Halia
 
 Halia is free. If it helps you, you can support its development with a
