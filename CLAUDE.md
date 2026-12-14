@@ -1,0 +1,96 @@
+# CLAUDE.md: Halia (formerly zerosum)
+
+Halia is a personal finance Flutter app (expenses, incomes, budgets, accounts, PSE stock portfolio) that is moving through four migrations at once:
+
+1. **Flutter SDK upgrade** to the latest stable (3.50 as of November 2026, and at least 3.47 because `minimal_ui` requires it). This includes the standalone `material_ui` / `cupertino_ui` packages.
+2. **Rename** `zerosum` → `halia` (package, classes, display and binary names). The app IDs stay `com.example.zerosum` (not publishing).
+3. **Backend** Firestore → **Cocoon DB** (`package:cocoon`), a local on-device document database. **Firebase is removed entirely** (decided 2026-11-22): no sign-in, no cloud data import, one database file `halia.cocoon` on the device. There is no cloud sync and no web build.
+4. **UI and architecture**: `minimal_ui` replaces the hand-rolled neo-brutalist theme, `go_router` replaces `Navigator.push`, and money moves from `double` to `int` minor units ↔ `Decimal`.
+
+Read the doc for the area you touch before changing anything:
+
+| Area | Doc | Skill |
+|---|---|---|
+| SDK upgrade, rename, platform builds, Firestore → Cocoon mapping (historical) | `docs/migration-zerosum-to-halia.md` | `flutter-upgrade-and-rename` |
+| Cocoon `*Doc` models, indexes, transactions, repositories, money | `docs/db-and-domain.md` | `cocoon-db-schema` |
+| Screens, theming, hooks, routing | `docs/minimal-ui-guide.md` | `minimal-ui-screen` |
+| Any bloc change | this file + `docs/db-and-domain.md` | `bloc-verify-and-test` |
+
+## Current state of the repo (after Phases 1–3, November 2026)
+
+- Done: Flutter 3.50.1 / Dart 3.14 (`sdk: ^3.14.0`, `flutter: ">=3.47.0"`), standalone `material_ui`, Android/iOS/macOS build files updated; rename to `halia` (IDs kept); money as `Money`/`Decimal`; Cocoon is the only data store, one file on the device; Firebase (Auth, Firestore, config files, the `tool/` script) is gone.
+- No Firestore data is imported: the owner chose to start fresh. Where the docs below mention sign-in, uids, `AuthRepository` or the legacy import, that part no longer applies.
+- UI: every screen uses `minimal_ui` with Lucide icons and minimal_ui charts, and navigates with `go_router` by `Routes` name (`lib/presentation/router/`). Five tabs in a `StatefulShellRoute` (`MainShell`), forms and details as top-level routes. Theme preset (standard, graphite, ember) and light/dark/system mode are settings. Screen tests use the mock-bloc harness in `test/presentation/screens/harness.dart`. Form state lives in hooks inside the form widgets (`lib/presentation/widgets/*_form.dart`), not in per-form blocs.
+- Not done yet: backup/export UI. Settings has "Delete my data on this device" (with confirmation).
+- Layering is **layer-first**: `lib/domain/{models,repositories,money,stocks}`, `lib/data/{cocoon,mappers,core,repositories,legacy}`, `lib/presentation/{bloc,screens,core,format}`. Keep that layout.
+- DI: `injectable` codegen into `lib/injection.config.dart`, locator `getIt` in `lib/injection.dart`. `openSession`/`closeSession` push and pop the `'session'` scope; `AppModule` provides `http.Client` and `Clock`.
+- Totals across accounts (wallet, dashboard, history, analytics) cover the **default currency** only; a budget's spent counts only expenses in the budget's currency. Stock trades are PHP.
+- Deleting an expense or income now refunds the account (the old app did not).
+- Tests: `test/domain/money/`, Cocoon repository tests on a temp file (`test/data/`), bloc tests (`test/presentation/bloc/`), and an app smoke test (`test/widget_test.dart`).
+
+## Stack and boundaries
+
+| Concern | Use | Never |
+|---|---|---|
+| Business state, async, data | `flutter_bloc` (`Bloc` for streams and multi-step flows, `Cubit` for simple toggles like settings) | `setState`/`useState` holding domain data |
+| Ephemeral widget state | `flutter_hooks`: `useTextEditingController`, `useFocusNode`, `useScrollController`, `useAnimationController`, `useState` for purely visual toggles, `useMemoized` for cheap derived values | Hooks that fetch data, or `useEffect` that adds bloc events on every build |
+| Navigation | `go_router`, one `GoRouter` in `lib/presentation/router/app_router.dart`, navigate by route **name** | `Navigator.push(MaterialPageRoute(...))` in new code; passing entities through `extra` |
+| DI | `get_it` + `injectable`. Annotate (`@injectable`, `@LazySingleton(as: X)`, `@module`) and run `build_runner` | Calling `getIt<…>()` inside widgets except in `BlocProvider(create:)` and the router; calling it inside blocs |
+| UI | `minimal_ui` components and tokens (`context.minimalTheme`, `MinimalSpacing`, `MinimalInsets`) | `Color(0x…)`, `Colors.*`, raw `TextStyle`, magic paddings, `NeoContainer` in new code |
+| Money | `Money` / `MoneyCodec` (`lib/domain/money/`) with `Decimal` | `double` or `num` for any amount, price, balance or total |
+| Backend | Repository interfaces in `lib/domain/repositories/`; Cocoon implementations in `lib/data/repositories/` in the get_it `'session'` scope | Any Firebase package; `package:cocoon` or `*Doc` types outside `lib/data/`; opening a Cocoon file anywhere but `UserDatabase` |
+
+Blocs depend only on repository interfaces.
+
+**Session lifecycle:** at start-up `SessionCubit.start()` opens the Cocoon file and pushes the get_it `'session'` scope (Cocoon instance, Cocoon repositories, data blocs). Popping the scope closes the file. The UI (and later the router) waits for the session to be ready. Only "Delete my data on this device" deletes the file.
+
+**Balances are atomic:** any write that changes an account balance (expense, income, transfer, stock trade) is one repository method using `db.runTransaction`, and every access inside the body goes through `tx`. Screens and blocs never compute a new balance and send `UpdateAccount`. Budget *spent* and loan *paid/borrowed* are `sum(amountMinor)` aggregates, not stored fields.
+
+## Money rules (summary; full rules in `docs/db-and-domain.md`)
+
+1. Stored as `int` in fields named `*Minor` (`amountMinor`, `balanceMinor`, `targetAmountMinor`) with a `currency` ISO 4217 code.
+2. Converted **only** in `MoneyCodec` (`int` ↔ `Decimal`), and called only from mappers in `lib/data/`.
+3. Domain and UI use `Money` (a `Decimal` plus a `Currency`). Parse user input from `String` with `Money.parse`. Never go through `double.parse`.
+4. Rounding is explicit (`MoneyRounding.halfEven` by default for computed values) and happens before encoding. Encoding an unrounded value throws.
+5. `double` is allowed only for display-only ratios from external APIs (for example `MarketMover.changePercent`) and chart geometry. Never sum them into money.
+
+## Commands
+
+```bash
+flutter --version                       # expect latest stable, ≥ 3.47
+flutter pub get
+dart run cocoon_generator:migrate       # after changing a Cocoon *Doc model (developer machine only, never CI)
+dart run build_runner build --delete-conflicting-outputs   # Cocoon adapters + injectable config
+dart fix --dry-run                      # review before applying
+dart fix --apply
+dart format .
+dart analyze --fatal-infos
+flutter test
+```
+
+Done means `dart format --output=none --set-exit-if-changed .`, `dart analyze --fatal-infos`, and `flutter test` all pass, `injection.config.dart` is regenerated (not hand-edited), and `cocoon.lock` is committed alongside any `*Doc` change. `*.cocoon.dart` and `cocoon_schema.g.dart` are build outputs and are not committed.
+
+Platform smoke builds after SDK or platform changes: `flutter build apk --debug`, `flutter build ios --debug --no-codesign`, `flutter build macos --debug`, `flutter build windows --debug`, `flutter build linux --debug`. Run `flutter build web` only until Cocoon lands, because Cocoon is native-only.
+
+Progress checks:
+
+```bash
+grep -rniI "zerosum" --exclude-dir={build,.dart_tool,.git} .                  # rename progress
+grep -rniE "firebase|firestore" lib test android ios macos pubspec.yaml      # must stay empty
+grep -rnE "double +(amount|balance|price|averageCost|total|target|current)" lib   # money progress
+grep -rn "package:flutter/material.dart\|package:flutter/cupertino.dart" lib test # standalone UI progress
+grep -rn "Navigator\.\|MaterialPageRoute" lib/presentation                   # go_router progress
+```
+
+## Working rules
+
+- **One migration per PR.** SDK upgrade, rename, money, backend and UI are separate changes. A rename PR never changes behaviour.
+- Keep Android `applicationId`/`namespace`, iOS/macOS `PRODUCT_BUNDLE_IDENTIFIER` and Linux `APPLICATION_ID` as `com.example.zerosum` (decided: not publishing).
+- Don't add Firebase or any cloud backend back without the owner's go-ahead.
+- Every bloc ships with `bloc_test` tests (success, failure, empty, loading). Empty `catch (e) {}` blocks are bugs: surface a failure state instead.
+- Generated files (`injection.config.dart`, l10n output) are never edited by hand.
+
+## Secrets
+
+- Never commit credentials. The old zerosum `tool/migrate_to_user.dart` held a real password (now deleted with the script); treat it as compromised. The old zerosum git history still contains it, so don't push that history anywhere.
+- Cocoon files hold the user's financial data unencrypted on the device. Don't log document contents. Backups (`db.backupTo`) go only where the user chooses.

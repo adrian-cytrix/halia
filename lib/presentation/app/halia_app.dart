@@ -1,0 +1,176 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
+
+import '../../injection.dart';
+import '../bloc/account/account_bloc.dart';
+import '../bloc/budget/budget_bloc.dart';
+import '../bloc/category/category_bloc.dart';
+import '../bloc/category/category_event.dart';
+import '../bloc/expense/expense_bloc.dart';
+import '../bloc/income/income_bloc.dart';
+import '../bloc/income/income_category_bloc.dart';
+import '../bloc/session/session_cubit.dart';
+import '../bloc/settings/settings_bloc.dart';
+import '../bloc/asset/asset_bloc.dart';
+import '../bloc/loan/loan_bloc.dart';
+import '../bloc/stocks/stocks_bloc.dart';
+import '../bloc/transfer/transfer_bloc.dart';
+import '../bloc/stocks/stocks_event.dart';
+import '../core/failure_listener.dart';
+import '../router/app_router.dart';
+import '../theme/halia_theme.dart';
+
+/// Root: opens the on-device database, then shows the app. There is no
+/// sign-in; all data stays on this device.
+class HaliaApp extends StatelessWidget {
+  const HaliaApp({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocProvider<SessionCubit>.value(
+      value: getIt<SessionCubit>(),
+      child: BlocBuilder<SessionCubit, SessionState>(
+        builder: (context, session) => switch (session) {
+          SessionOpening() => const _PlainApp(
+            body: MinimalLoadingState(message: 'Opening Halia…'),
+          ),
+          SessionFailed(:final failure) => _PlainApp(
+            body: MinimalErrorState(
+              title: "Couldn't open your data on this device",
+              message: failure.userMessage,
+              onRetry: () => context.read<SessionCubit>().start(),
+            ),
+          ),
+          SessionReady() => const HomeApp(),
+        },
+      ),
+    );
+  }
+}
+
+/// A one-page app for the moments before the database is open.
+class _PlainApp extends StatelessWidget {
+  const _PlainApp({required this.body});
+
+  final Widget body;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp(
+      debugShowCheckedModeBanner: false,
+      title: 'Halia',
+      builder: (context, child) => MinimalTheme(
+        data: HaliaTheme.of(
+          'standard',
+          MediaQuery.platformBrightnessOf(context),
+        ),
+        child: child!,
+      ),
+      home: MinimalScaffold(body: body),
+    );
+  }
+}
+
+/// Every data bloc (from the session scope) above one [MaterialApp.router],
+/// so all routes see them, themed by the user's preset and appearance.
+class HomeApp extends StatefulWidget {
+  const HomeApp({super.key, this.initialLocation = '/dashboard'});
+
+  /// Test hook: where the router starts.
+  final String initialLocation;
+
+  @override
+  State<HomeApp> createState() => _HomeAppState();
+}
+
+class _HomeAppState extends State<HomeApp> {
+  late final GoRouter _router = buildAppRouter(
+    initialLocation: widget.initialLocation,
+  );
+
+  @override
+  void dispose() {
+    _router.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider<SettingsBloc>(
+          create: (_) => getIt<SettingsBloc>()..add(const LoadSettings()),
+        ),
+        BlocProvider<BudgetBloc>(
+          create: (_) => getIt<BudgetBloc>()..add(const LoadBudgets()),
+        ),
+        BlocProvider<ExpenseBloc>(
+          create: (_) => getIt<ExpenseBloc>()..add(const LoadAllExpenses()),
+        ),
+        BlocProvider<CategoryBloc>(
+          create: (_) => getIt<CategoryBloc>()..add(const LoadCategories()),
+        ),
+        BlocProvider<IncomeBloc>(
+          create: (_) => getIt<IncomeBloc>()..add(const LoadIncomes()),
+        ),
+        BlocProvider<IncomeCategoryBloc>(
+          create: (_) =>
+              getIt<IncomeCategoryBloc>()..add(const LoadIncomeCategories()),
+        ),
+        BlocProvider<AccountBloc>(
+          create: (_) => getIt<AccountBloc>()..add(const LoadAccounts()),
+        ),
+        BlocProvider<LoanBloc>(
+          create: (_) => getIt<LoanBloc>()..add(const LoadLoans()),
+        ),
+        BlocProvider<AssetBloc>(
+          create: (_) => getIt<AssetBloc>()..add(const LoadAssets()),
+        ),
+        BlocProvider<TransferBloc>(
+          create: (_) => getIt<TransferBloc>()..add(const LoadTransfers()),
+        ),
+        BlocProvider<StocksBloc>(
+          create: (_) => getIt<StocksBloc>()
+            ..add(const LoadPortfolio())
+            ..add(const LoadMarketMovers()),
+        ),
+      ],
+      child: HaliaRouterApp(router: _router),
+    );
+  }
+}
+
+/// The themed router app: preset and appearance come from [SettingsBloc],
+/// which must be provided above it. Tests pump it with mock blocs.
+class HaliaRouterApp extends StatelessWidget {
+  const HaliaRouterApp({super.key, required this.router});
+
+  final GoRouter router;
+
+  @override
+  Widget build(BuildContext context) {
+    return MaterialApp.router(
+      debugShowCheckedModeBanner: false,
+      title: 'Halia',
+      routerConfig: router,
+      theme: ThemeData(
+        pageTransitionsTheme: const PageTransitionsTheme(
+          builders: minimalPageTransitions,
+        ),
+      ),
+      builder: (context, child) => BlocBuilder<SettingsBloc, SettingsState>(
+        buildWhen: (a, b) =>
+            a.themePreset != b.themePreset || a.themeMode != b.themeMode,
+        builder: (context, s) => MinimalTheme(
+          data: HaliaTheme.of(
+            s.themePreset,
+            s.brightnessFor(MediaQuery.platformBrightnessOf(context)),
+          ),
+          child: MinimalToaster(child: FailureListener(child: child!)),
+        ),
+      ),
+    );
+  }
+}

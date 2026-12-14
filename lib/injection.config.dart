@@ -1,0 +1,170 @@
+// GENERATED CODE - DO NOT MODIFY BY HAND
+// dart format width=80
+
+// **************************************************************************
+// InjectableConfigGenerator
+// **************************************************************************
+
+// ignore_for_file: type=lint
+// coverage:ignore-file
+
+// ignore_for_file: no_leading_underscores_for_library_prefixes
+
+import 'package:cocoon/cocoon.dart' as _i816;
+import 'package:get_it/get_it.dart' as _i174;
+import 'package:http/http.dart' as _i519;
+import 'package:injectable/injectable.dart' as _i526;
+
+import 'data/cocoon/user_database.dart' as _i42;
+import 'data/core/app_module.dart' as _i329;
+import 'data/core/dragonfi_client.dart' as _i873;
+import 'data/core/session_gateway_impl.dart' as _i732;
+import 'data/repositories/cocoon_account_repository.dart' as _i874;
+import 'data/repositories/cocoon_asset_repository.dart' as _i70;
+import 'data/repositories/cocoon_budget_repository.dart' as _i280;
+import 'data/repositories/cocoon_category_repositories.dart' as _i714;
+import 'data/repositories/cocoon_expense_repository.dart' as _i730;
+import 'data/repositories/cocoon_income_repository.dart' as _i444;
+import 'data/repositories/cocoon_loan_repository.dart' as _i10;
+import 'data/repositories/cocoon_settings_repository.dart' as _i939;
+import 'data/repositories/cocoon_stock_repository.dart' as _i704;
+import 'domain/clock.dart' as _i302;
+import 'domain/repositories/account_repository.dart' as _i241;
+import 'domain/repositories/asset_repository.dart' as _i449;
+import 'domain/repositories/budget_repository.dart' as _i694;
+import 'domain/repositories/category_repository.dart' as _i615;
+import 'domain/repositories/expense_repository.dart' as _i175;
+import 'domain/repositories/income_repository.dart' as _i940;
+import 'domain/repositories/loan_repository.dart' as _i1073;
+import 'domain/repositories/session_gateway.dart' as _i954;
+import 'domain/repositories/settings_repository.dart' as _i176;
+import 'domain/repositories/stock_repository.dart' as _i729;
+import 'presentation/bloc/account/account_bloc.dart' as _i558;
+import 'presentation/bloc/asset/asset_bloc.dart' as _i997;
+import 'presentation/bloc/budget/budget_bloc.dart' as _i673;
+import 'presentation/bloc/category/category_bloc.dart' as _i116;
+import 'presentation/bloc/expense/expense_bloc.dart' as _i479;
+import 'presentation/bloc/income/income_bloc.dart' as _i109;
+import 'presentation/bloc/income/income_category_bloc.dart' as _i123;
+import 'presentation/bloc/loan/loan_bloc.dart' as _i535;
+import 'presentation/bloc/session/session_cubit.dart' as _i255;
+import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
+import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
+import 'presentation/bloc/transfer/transfer_bloc.dart' as _i217;
+
+extension GetItInjectableX on _i174.GetIt {
+  // initializes the registration of main-scope dependencies inside of GetIt
+  _i174.GetIt init({
+    String? environment,
+    _i526.EnvironmentFilter? environmentFilter,
+  }) {
+    final gh = _i526.GetItHelper(this, environment, environmentFilter);
+    final appModule = _$AppModule();
+    gh.lazySingleton<_i42.UserDatabase>(() => _i42.UserDatabase());
+    gh.lazySingleton<_i519.Client>(() => appModule.httpClient);
+    gh.lazySingleton<_i302.Clock>(() => appModule.clock);
+    gh.lazySingleton<_i954.SessionGateway>(
+      () => _i732.GetItSessionGateway(gh<_i42.UserDatabase>()),
+    );
+    gh.lazySingleton<_i873.DragonFiClient>(
+      () => _i873.DragonFiClient(gh<_i519.Client>()),
+    );
+    gh.lazySingleton<_i255.SessionCubit>(
+      () => _i255.SessionCubit(gh<_i954.SessionGateway>()),
+    );
+    return this;
+  }
+
+  // initializes the registration of session-scope dependencies inside of GetIt
+  _i174.GetIt initSessionScope({_i174.ScopeDisposeFunc? dispose}) {
+    return _i526.GetItHelper(this).initScope(
+      'session',
+      dispose: dispose,
+      init: (_i526.GetItHelper gh) {
+        gh.lazySingleton<_i615.IncomeCategoryRepository>(
+          () => _i714.CocoonIncomeCategoryRepository(gh<_i816.Cocoon>()),
+        );
+        gh.lazySingleton<_i175.ExpenseRepository>(
+          () => _i730.CocoonExpenseRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+          ),
+        );
+        gh.lazySingleton<_i729.StockRepository>(
+          () => _i704.CocoonStockRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+            gh<_i873.DragonFiClient>(),
+          ),
+        );
+        gh.factory<_i479.ExpenseBloc>(
+          () => _i479.ExpenseBloc(gh<_i175.ExpenseRepository>()),
+        );
+        gh.lazySingleton<_i449.AssetRepository>(
+          () =>
+              _i70.CocoonAssetRepository(gh<_i816.Cocoon>(), gh<_i302.Clock>()),
+        );
+        gh.lazySingleton<_i694.BudgetRepository>(
+          () => _i280.CocoonBudgetRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+          ),
+        );
+        gh.lazySingleton<_i241.AccountRepository>(
+          () => _i874.CocoonAccountRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+          ),
+        );
+        gh.factory<_i123.IncomeCategoryBloc>(
+          () => _i123.IncomeCategoryBloc(gh<_i615.IncomeCategoryRepository>()),
+        );
+        gh.lazySingleton<_i615.CategoryRepository>(
+          () => _i714.CocoonCategoryRepository(gh<_i816.Cocoon>()),
+        );
+        gh.lazySingleton<_i176.SettingsRepository>(
+          () => _i939.CocoonSettingsRepository(gh<_i816.Cocoon>()),
+        );
+        gh.factory<_i718.SettingsBloc>(
+          () => _i718.SettingsBloc(gh<_i176.SettingsRepository>()),
+        );
+        gh.lazySingleton<_i1073.LoanRepository>(
+          () =>
+              _i10.CocoonLoanRepository(gh<_i816.Cocoon>(), gh<_i302.Clock>()),
+        );
+        gh.lazySingleton<_i940.IncomeRepository>(
+          () => _i444.CocoonIncomeRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+          ),
+        );
+        gh.factory<_i116.CategoryBloc>(
+          () => _i116.CategoryBloc(gh<_i615.CategoryRepository>()),
+        );
+        gh.factory<_i473.StocksBloc>(
+          () => _i473.StocksBloc(gh<_i729.StockRepository>()),
+        );
+        gh.factory<_i997.AssetBloc>(
+          () => _i997.AssetBloc(gh<_i449.AssetRepository>()),
+        );
+        gh.factory<_i673.BudgetBloc>(
+          () => _i673.BudgetBloc(gh<_i694.BudgetRepository>()),
+        );
+        gh.factory<_i558.AccountBloc>(
+          () => _i558.AccountBloc(gh<_i241.AccountRepository>()),
+        );
+        gh.factory<_i217.TransferBloc>(
+          () => _i217.TransferBloc(gh<_i241.AccountRepository>()),
+        );
+        gh.factory<_i535.LoanBloc>(
+          () => _i535.LoanBloc(gh<_i1073.LoanRepository>()),
+        );
+        gh.factory<_i109.IncomeBloc>(
+          () => _i109.IncomeBloc(gh<_i940.IncomeRepository>()),
+        );
+      },
+    );
+  }
+}
+
+class _$AppModule extends _i329.AppModule {}

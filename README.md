@@ -1,0 +1,87 @@
+# Halia
+
+Halia is a personal finance app for desktop and mobile, built with Flutter.
+It tracks where your money comes from and where it goes, what you owe, what
+you own and how your PSE stocks are doing. Everything stays on your device.
+
+![Analytics, spending](docs/screenshots/desktop-analytics-spending.png)
+
+## Features
+
+- **Expenses, income and transfers** across your bank, e-wallet and cash
+  accounts, with editable categories and a searchable history.
+- **Budgets** by category over a date range, with what's spent and what's left.
+- **Loans** you owe: borrowing and repayments move your account balances
+  without counting as income or expenses. A loan can have a monthly payment,
+  a due day and a first payment date. Bills a lender pays directly are added
+  to the loan.
+- **Personal assets** (a laptop, a phone) with straight-line depreciation:
+  cost, accumulated depreciation and net value. Assets can be sold or
+  disposed of.
+- **PSE stock portfolio**: buys and sells, average cost, unrealized and
+  realized gains, cash dividends and live prices.
+- **Analytics**:
+  - A Spending tab with daily or monthly bars, top categories, a category
+    donut, weeks by category and the weekday you spend most.
+  - An Income & expenses tab with monthly in/out/left-over, running totals,
+    money in your accounts and plain-language commentary.
+  - Any month or year can be picked. On a desktop window everything fits on
+    one screen without scrolling.
+- **Hide amounts** with the eye button. Every figure, chart and note shows
+  `₱*****` instead, which is handy in public or for screenshots.
+- **Themes**: Standard, Graphite, Ember, Cobalt, Lagoon, Midnight, Olive and
+  Sunset, each in light and dark, with readable colours for money in and out.
+- **Adaptive layout**: a collapsible sidebar on wide windows, a rail on
+  tablets and a bottom bar on phones.
+
+| Income & expenses | Cobalt theme, dark |
+| --- | --- |
+| ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
+
+## Privacy
+
+There is no account and no sign-in, and Halia uses no Firebase or other cloud
+service. All data lives in one local database file (`halia.cocoon`). Stock
+prices are the only thing fetched from the internet.
+
+## Tech
+
+- Flutter (Android, iOS, macOS, Windows and Linux; no web build)
+- [Cocoon](https://pub.dev/packages/cocoon): an on-device database built on
+  SQLite, with generated adapters and a versioned schema (`cocoon.lock`)
+- BLoC and flutter_hooks for state, go_router for navigation, get_it and
+  injectable for dependency injection
+- [minimal_ui](https://pub.dev/packages/minimal_ui) components, Lucide icons
+  and fl_chart charts
+- Money is stored as integer minor units and handled with `Decimal`. Stock
+  prices use 4 decimal places.
+
+## Getting started
+
+```bash
+flutter pub get
+dart run build_runner build --delete-conflicting-outputs
+flutter test
+flutter run -d windows   # or macos, linux, an Android or iOS device
+```
+
+After changing a Cocoon `*Doc` model, run `dart run cocoon_generator:migrate`
+and commit the updated `cocoon.lock`. A schema change means an older build
+can't open newer data, so rebuild before opening the app.
+
+## Project layout
+
+```
+lib/
+  domain/        models, money, analytics, repository interfaces
+  data/          Cocoon docs, mappers and repositories
+  presentation/  blocs, screens, widgets, router, theme
+test/            domain, data and widget tests
+docs/            design notes (start with CLAUDE.md)
+```
+
+More detail is in [`CLAUDE.md`](CLAUDE.md) and in `docs/`:
+- `docs/db-and-domain.md`: the schema, money rules and repositories
+- `docs/minimal-ui-guide.md`: screens, theming, hooks and routing
+- `docs/migration-zerosum-to-halia.md`: how the app moved from Firebase
+  (zerosum) to local-only Halia

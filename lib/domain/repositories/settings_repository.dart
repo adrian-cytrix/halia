@@ -1,0 +1,18 @@
+/// App settings, stored with the data on this device.
+abstract class SettingsRepository {
+  /// ISO 4217 code used as the default for new records.
+  Future<String> getCurrency();
+  Future<void> saveCurrency(String currencyCode);
+
+  /// minimal_ui preset id: `standard`, `graphite` or `ember`.
+  Future<String> getThemePreset();
+  Future<void> saveThemePreset(String preset);
+
+  /// `system`, `light` or `dark`.
+  Future<String> getThemeMode();
+  Future<void> saveThemeMode(String mode);
+
+  /// Whether amounts are masked on the overview screens.
+  Future<bool> getHideAmounts();
+  Future<void> saveHideAmounts(bool hide);
+}

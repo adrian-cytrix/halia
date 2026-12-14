@@ -1,0 +1,197 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
+
+import '../../domain/money/money.dart';
+import '../bloc/session/session_cubit.dart';
+import '../bloc/settings/settings_bloc.dart';
+import '../icons.dart';
+import '../router/routes.dart';
+
+const _presetLabels = {
+  'standard': 'Standard',
+  'graphite': 'Graphite',
+  'ember': 'Ember',
+  'cobalt': 'Cobalt',
+  'lagoon': 'Lagoon',
+  'midnight': 'Midnight',
+  'olive': 'Olive',
+  'sunset': 'Sunset',
+};
+
+class SettingsScreen extends StatelessWidget {
+  const SettingsScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<SettingsBloc>().state;
+    final bloc = context.read<SettingsBloc>();
+    // PHP first, then the rest.
+    final currencies = [
+      'PHP',
+      ...Currency.values.keys.where((c) => c != 'PHP'),
+    ];
+
+    return MinimalScaffold(
+      topBar: const MinimalAppBar(title: 'Settings'),
+      body: MinimalForm(
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            // Same side inset as the list sections below.
+            Padding(
+              padding: const EdgeInsets.symmetric(
+                horizontal: MinimalSpacing.s16,
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  MinimalFormSection(
+                    title: 'Money',
+                    footer:
+                        'Used for new accounts and budgets, and for totals. '
+                        'Existing records keep their own currency.',
+                    children: [
+                      MinimalSelect<String>(
+                        label: 'Default currency',
+                        value: state.currency,
+                        icon: LucideIcons.coins,
+                        options: [
+                          for (final c in currencies) MinimalSelectOption(c, c),
+                        ],
+                        onChanged: (v) => bloc.add(UpdateCurrency(v)),
+                      ),
+                    ],
+                  ),
+                  const MinimalGap(MinimalSpacing.s16),
+                  MinimalFormSection(
+                    title: 'Appearance',
+                    children: [
+                      MinimalSelect<String>(
+                        label: 'Theme',
+                        value: state.themePreset,
+                        icon: LucideIcons.palette,
+                        options: [
+                          for (final MapEntry(:key, :value)
+                              in _presetLabels.entries)
+                            MinimalSelectOption(key, value),
+                        ],
+                        onChanged: (v) => bloc.add(UpdateThemePreset(v)),
+                      ),
+                      MinimalSegmentedButton<String>(
+                        label: 'Mode',
+                        value: state.themeMode,
+                        expand: true,
+                        segments: const [
+                          MinimalButtonSegment(
+                            'system',
+                            'System',
+                            icon: LucideIcons.monitor,
+                          ),
+                          MinimalButtonSegment(
+                            'light',
+                            'Light',
+                            icon: LucideIcons.sun,
+                          ),
+                          MinimalButtonSegment(
+                            'dark',
+                            'Dark',
+                            icon: LucideIcons.moon,
+                          ),
+                        ],
+                        onChanged: (v) => bloc.add(UpdateThemeMode(v)),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+            const MinimalGap(MinimalSpacing.s8),
+            const MinimalSectionHeader('Categories'),
+            MinimalListSection(
+              children: [
+                MinimalListTile(
+                  title: 'Expense categories',
+                  subtitle: 'Add, rename, recolour or hide',
+                  icon: LucideIcons.tags,
+                  chevron: true,
+                  onTap: () => context.pushNamed(Routes.expenseCategories.name),
+                ),
+                MinimalListTile(
+                  title: 'Income categories',
+                  subtitle: 'Add, rename, recolour or hide',
+                  icon: LucideIcons.tags,
+                  chevron: true,
+                  onTap: () => context.pushNamed(Routes.incomeCategories.name),
+                ),
+              ],
+            ),
+            const MinimalSectionHeader('Data'),
+            MinimalListSection(
+              children: [
+                MinimalListTile(
+                  title: 'Delete my data on this device',
+                  subtitle: 'There is no cloud copy.',
+                  icon: LucideIcons.trash2,
+                  destructive: true,
+                  onTap: () => _confirmDeleteData(context),
+                ),
+              ],
+            ),
+            const MinimalGap(MinimalSpacing.s24),
+            const _AppBadge(),
+            const MinimalGap(MinimalSpacing.s24),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Asks before wiping the on-device database; there is no cloud copy.
+Future<void> _confirmDeleteData(BuildContext context) async {
+  final session = context.read<SessionCubit>();
+  final ok = await showMinimalDialog<bool>(
+    context,
+    builder: (_) => const MinimalDialog(
+      title: 'Delete all data?',
+      message:
+          'This removes every account, expense, income, budget and trade from '
+          'this device. There is no cloud copy, so it cannot be undone.',
+      confirmLabel: 'Delete',
+      cancelLabel: 'Cancel',
+      destructive: true,
+    ),
+  );
+  if (ok ?? false) await session.deleteLocalData();
+}
+
+/// The app's logo and name, at the foot of Settings.
+class _AppBadge extends StatelessWidget {
+  const _AppBadge();
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    return Column(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(18),
+          child: Image.asset(
+            'assets/brand/halia_logo_256.png',
+            width: 72,
+            height: 72,
+            semanticLabel: 'Halia logo',
+          ),
+        ),
+        const MinimalGap(MinimalSpacing.s8),
+        Text('Halia', style: t.text.body),
+        Text(
+          'Your money, on this device',
+          style: t.text.caption.copyWith(color: t.colors.mutedForeground),
+        ),
+      ],
+    );
+  }
+}
