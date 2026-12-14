@@ -4,6 +4,8 @@ Halia is a personal finance app for desktop and mobile, built with Flutter.
 It tracks where your money comes from and where it goes, what you owe, what
 you own and how your PSE stocks are doing. Everything stays on your device.
 
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/dreitoledana)
+
 ![Analytics, spending](docs/screenshots/desktop-analytics-spending.png)
 
 ## Features
@@ -85,3 +87,8 @@ More detail is in [`CLAUDE.md`](CLAUDE.md) and in `docs/`:
 - `docs/minimal-ui-guide.md`: screens, theming, hooks and routing
 - `docs/migration-zerosum-to-halia.md`: how the app moved from Firebase
   (zerosum) to local-only Halia
+
+## Support Halia
+
+Halia is free. If it helps you, you can support its development with a
+donation through [PayPal](https://www.paypal.com/paypalme/dreitoledana).
