@@ -8,6 +8,17 @@ you own and how your PSE stocks are doing. Everything stays on your device.
 
 ![Analytics, spending](docs/screenshots/desktop-analytics-spending.png)
 
+## Download
+
+**Windows:** get the latest version from the
+[Releases page](https://github.com/adrian-cytrix/halia/releases/latest).
+Download `Halia-…-setup.exe` and run it. The app isn't code-signed, so if
+Windows shows "Windows protected your PC", click **More info → Run anyway**.
+If you'd rather not install anything, the portable `.zip` works too: unzip it
+and open `halia.exe`.
+
+Other platforms can be built from source (see *Getting started* below).
+
 ## Features
 
 - **Expenses, income and transfers** across your bank, e-wallet and cash

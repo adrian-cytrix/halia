@@ -1,0 +1,75 @@
+# Builds the Windows app and publishes it on GitHub Releases.
+# Push a tag such as v2.2.0 (or run it by hand from the Actions tab) and
+# the release gets a setup .exe and a portable .zip.
+name: Windows release
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag, e.g. v2.2.0"
+        required: true
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: windows-latest
+    env:
+      TAG: ${{ github.event.inputs.tag || github.ref_name }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: subosito/flutter-action@v2
+        with:
+          channel: stable
+          flutter-version: 3.50.1
+          cache: true
+
+      - name: Get packages and generate code
+        run: |
+          flutter pub get
+          dart run build_runner build --delete-conflicting-outputs
+
+      - name: Test
+        run: flutter test test/domain test/data
+
+      - name: Build
+        run: flutter build windows --release
+
+      - name: Portable zip
+        shell: pwsh
+        run: |
+          $v = "$env:TAG".TrimStart("v")
+          Compress-Archive -Path build/windows/x64/runner/Release/* `
+            -DestinationPath "Halia-$v-windows-portable.zip"
+
+      - name: Installer
+        shell: pwsh
+        run: |
+          $v = "$env:TAG".TrimStart("v")
+          if (-not (Test-Path "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe")) {
+            choco install innosetup -y --no-progress
+          }
+          & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer/halia.iss
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ env.TAG }}
+          name: Halia ${{ env.TAG }}
+          body: |
+            **Windows:** download `Halia-…-setup.exe` and run it. Windows may show
+            "Windows protected your PC" because the app isn't code-signed; click
+            **More info → Run anyway**.
+
+            No setup wanted? Download the portable `.zip`, unzip it anywhere and
+            open `halia.exe`.
+
+            Your data stays on your computer.
+          files: |
+            Halia-*-setup.exe
+            Halia-*-windows-portable.zip
