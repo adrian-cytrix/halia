@@ -88,6 +88,12 @@ jobs:
 
             Your data stays on your computer.
 
+            **Read a receipt:** on a new expense or income, pick a receipt or
+            payslip photo or PDF and Halia fills in the amount, date and shop
+            using Windows' own text recognition, offline. With an Ask AI key
+            you can **Read with Claude / ChatGPT / Gemini** instead, which also
+            picks a category.
+
             **Ask AI about your money:** open **Ask AI** on Home (needs your own
             Claude, OpenAI or Gemini API key), or turn on **Settings → Connect AI
             apps** to let Claude Desktop, ChatGPT desktop, Codex, Claude Code or
