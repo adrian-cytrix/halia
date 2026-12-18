@@ -54,6 +54,14 @@ void main() {
     expect(find.text('MONTHLY TPO'), findsOneWidget);
     expect(find.text('Dec 2026'), findsOneWidget);
 
+    // The month's TPO is drawn over the candles until switched off.
+    CandlestickPanel panel() =>
+        tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
+    expect(panel().overlay?.month, DateTime(2026, 12));
+    await tester.tap(find.bySemanticsLabel('TPO overlay'));
+    await tester.pumpAndSettle();
+    expect(panel().overlay, isNull);
+
     final earlier = find.bySemanticsLabel('Earlier month');
     await tester.ensureVisible(earlier);
     await tester.pumpAndSettle();

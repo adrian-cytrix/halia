@@ -82,6 +82,7 @@ class _Charts extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final range = useState(1);
+    final overlay = useState(true);
     final bars = state.bars;
     final days = _ranges[range.value].$2;
     final from = bars.last.day.subtract(Duration(days: days));
@@ -108,21 +109,37 @@ class _Charts extends HookWidget {
             ),
             Padding(
               padding: MinimalInsets.horizontal16Vertical8,
-              child: MinimalSegmentedButton<int>(
-                value: range.value,
-                small: true,
-                segments: [
-                  for (final (i, (label, _)) in _ranges.indexed)
-                    MinimalButtonSegment(i, label),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: MinimalSegmentedButton<int>(
+                      value: range.value,
+                      small: true,
+                      segments: [
+                        for (final (i, (label, _)) in _ranges.indexed)
+                          MinimalButtonSegment(i, label),
+                      ],
+                      onChanged: (i) => range.value = i,
+                    ),
+                  ),
+                  const MinimalGap(MinimalSpacing.s16),
+                  MinimalSwitch(
+                    value: overlay.value,
+                    label: 'TPO overlay',
+                    showLabel: true,
+                    onChanged: (v) => overlay.value = v,
+                  ),
                 ],
-                onChanged: (i) => range.value = i,
               ),
             ),
             Padding(
               padding: MinimalInsets.horizontal16Vertical8,
               child: SizedBox(
                 height: chartHeight,
-                child: CandlestickPanel(bars: shown),
+                child: CandlestickPanel(
+                  bars: shown,
+                  overlay: overlay.value ? state.profile : null,
+                ),
               ),
             ),
           ],
