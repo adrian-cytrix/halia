@@ -59,6 +59,7 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_markdown_plus: ^1.1.0
   flutter_secure_storage: ^11.2.0
+  flutter_ocr_native: ^0.3.8
 
 dev_dependencies:
   flutter_test:

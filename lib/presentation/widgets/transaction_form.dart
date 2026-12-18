@@ -1,15 +1,18 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/attachment.dart';
 import '../../domain/models/category.dart';
 import '../../domain/money/money.dart';
+import '../bloc/assistant/assistant_bloc.dart';
 import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/budget/budget_bloc.dart';
 import '../bloc/loan/loan_bloc.dart';
+import '../bloc/receipt/receipt_scan_cubit.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../router/routes.dart';
@@ -137,6 +140,14 @@ class TransactionForm extends HookWidget {
     });
     final newFiles = useState(const <NewAttachment>[]);
     final removedIds = useState(const <String>{});
+    final reading = context.select<ReceiptScanCubit, bool>(
+      (c) => c.state is ReceiptScanReading,
+    );
+    // AI reading is offered once a key is saved under Ask AI.
+    final aiName = context.select<AssistantBloc, String?>((b) {
+      final s = b.state;
+      return s.loaded && s.hasKey ? s.provider.label.split(' (').first : null;
+    });
 
     final lenderPays = isExpense && lender.value.isNotEmpty;
     final loan = loans.where((l) => l.id == lender.value).firstOrNull;
@@ -195,189 +206,254 @@ class TransactionForm extends HookWidget {
       );
     }
 
-    return MinimalScaffold(
-      topBar: MinimalAppBar(
-        title: title,
-        actions: [
-          if (onDelete != null)
-            MinimalIconButton(
-              LucideIcons.trash2,
-              label: 'Delete',
-              onPressed: () async {
-                final sure =
-                    await showMinimalDialog<bool>(
-                      context,
-                      builder: (_) => MinimalDialog(
-                        title: isExpense
-                            ? 'Delete this expense?'
-                            : 'Delete this income?',
-                        message: 'The account balance is adjusted back.',
-                        confirmLabel: 'Delete',
-                        cancelLabel: 'Keep',
-                        destructive: true,
-                      ),
-                    ) ??
-                    false;
-                if (sure && context.mounted) {
-                  onDelete!();
-                  context.pop();
-                }
-              },
-            ),
-        ],
-      ),
-      body: MinimalForm(
-        onSubmit: save,
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            MinimalFormSection(
-              children: [
-                MinimalTextField(
-                  label: 'Amount (${currency.code})',
-                  controller: amount,
-                  mono: true,
-                  autofocus: initial == null,
-                  keyboardType: const TextInputType.numberWithOptions(
-                    decimal: true,
-                  ),
-                  error: amountError.value,
-                  onChanged: (_) => amountError.value = null,
-                ),
-                if (isExpense && (loans.isNotEmpty || lender.value.isNotEmpty))
-                  MinimalSelect<String>(
-                    label: 'Who paid?',
-                    value: lender.value,
-                    options: [
-                      const MinimalSelectOption(
-                        '',
-                        'I paid it from an account',
-                      ),
-                      for (final l in loans)
-                        if (l.currency == currency || l.id == lender.value)
-                          MinimalSelectOption(
-                            l.id,
-                            '${l.name} paid it directly',
-                            subtitle: 'Adds to what you owe ${l.name}',
-                          ),
-                    ],
-                    onChanged: (v) => lender.value = v,
-                  ),
-                if (!lenderPays)
-                  MinimalSelect<String>(
-                    label: isExpense ? 'Pay from' : 'Paid into',
-                    value: accountId.value,
-                    prompt: 'Choose an account',
-                    options: [
-                      for (final a in accounts)
-                        MinimalSelectOption(
-                          a.id,
-                          a.name,
-                          subtitle: MoneyFormatter.format(a.balance),
-                          icon: iconForAccountType(a.type),
+    // Fills the fields from a read receipt; the user checks them and saves.
+    void onScan(BuildContext context, ReceiptScanState state) {
+      final cubit = context.read<ReceiptScanCubit>();
+      switch (state) {
+        case ReceiptScanRead(:final reading):
+          final filled = <String>[];
+          if (reading.total case final total?) {
+            final money = Money.rounded(total, currency);
+            amount.text = money.amount.toStringAsFixed(currency.scale);
+            amountError.value = null;
+            filled.add(MoneyFormatter.format(money));
+          }
+          if (reading.date case final d?) {
+            date.value = d;
+            filled.add(DateFormat('d MMM yyyy').format(d));
+          }
+          if (reading.category case final name?) {
+            final match = categories.where((c) => c.name == name).firstOrNull;
+            if (match != null) {
+              categoryId.value = match.id;
+              filled.add(match.name);
+            }
+          }
+          if (reading.merchant case final m? when note.text.trim().isEmpty) {
+            note.text = m;
+            filled.add(m);
+          }
+          showMinimalSnackBar(
+            context,
+            filled.isEmpty
+                ? "Couldn't find an amount or date. Try a sharper, "
+                      'straight-on photo.'
+                : 'Filled in ${filled.join(', ')}. Check before saving.',
+          );
+          cubit.reset();
+        case ReceiptScanFailed(:final failure):
+          showMinimalSnackBar(context, failure.userMessage);
+          cubit.reset();
+        case ReceiptScanIdle() || ReceiptScanReading():
+          break;
+      }
+    }
+
+    return BlocListener<ReceiptScanCubit, ReceiptScanState>(
+      listener: onScan,
+      child: MinimalScaffold(
+        topBar: MinimalAppBar(
+          title: title,
+          actions: [
+            if (onDelete != null)
+              MinimalIconButton(
+                LucideIcons.trash2,
+                label: 'Delete',
+                onPressed: () async {
+                  final sure =
+                      await showMinimalDialog<bool>(
+                        context,
+                        builder: (_) => MinimalDialog(
+                          title: isExpense
+                              ? 'Delete this expense?'
+                              : 'Delete this income?',
+                          message: 'The account balance is adjusted back.',
+                          confirmLabel: 'Delete',
+                          cancelLabel: 'Keep',
+                          destructive: true,
                         ),
-                    ],
-                    onChanged: (v) {
-                      accountId.value = v;
-                      accountError.value = null;
-                    },
-                  ),
-                if (accountError.value case final e?)
-                  Padding(
-                    padding: MinimalInsets.horizontal12,
-                    child: Text(
-                      e,
-                      style: t.text.caption.copyWith(
-                        color: t.colors.destructive,
-                      ),
-                    ),
-                  ),
-                MinimalSelect<String>(
-                  label: 'Category',
-                  value: categoryId.value,
-                  options: [
-                    for (final c in categories)
-                      if (!c.hidden || c.id == categoryId.value)
-                        MinimalSelectOption(
-                          c.id,
-                          c.name,
-                          icon: iconForKey(c.iconKey),
-                        ),
-                  ],
-                  onChanged: (v) => categoryId.value = v,
-                ),
-                if (isExpense)
-                  MinimalSelect<String>(
-                    label: 'Budget (optional)',
-                    value: budgetId.value,
-                    options: [
-                      const MinimalSelectOption('', 'No budget'),
-                      for (final b in budgets)
-                        MinimalSelectOption(b.id, b.name),
-                    ],
-                    onChanged: (v) => budgetId.value = v,
-                  ),
-                MinimalDatePicker(
-                  label: 'Date',
-                  value: date.value,
-                  mode: MinimalDatePickerMode.date,
-                  last: DateTime.now(),
-                  onChanged: (v) => date.value = v,
-                ),
-                MinimalTextField(
-                  label: 'Note',
-                  hint: 'Optional',
-                  controller: note,
-                ),
-                if (isExpense)
-                  MinimalSwitch(
-                    value: trackAsset.value,
-                    onChanged: (v) => trackAsset.value = v,
-                    label: 'Track as a personal asset',
-                    showLabel: true,
-                  ),
-                if (isExpense && trackAsset.value)
+                      ) ??
+                      false;
+                  if (sure && context.mounted) {
+                    onDelete!();
+                    context.pop();
+                  }
+                },
+              ),
+          ],
+        ),
+        body: MinimalForm(
+          onSubmit: save,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              MinimalFormSection(
+                children: [
                   MinimalTextField(
-                    key: const ValueKey('asset-life'),
-                    label: 'Useful life (years)',
-                    helper:
-                        'Shows on Personal assets from this date, named after '
-                        'the note, and depreciates each month.',
-                    controller: assetLife,
+                    label: 'Amount (${currency.code})',
+                    controller: amount,
                     mono: true,
+                    autofocus: initial == null,
                     keyboardType: const TextInputType.numberWithOptions(
                       decimal: true,
                     ),
-                    error: lifeError.value,
-                    onChanged: (_) => lifeError.value = null,
+                    error: amountError.value,
+                    onChanged: (_) => amountError.value = null,
                   ),
-              ],
-            ),
-            const MinimalGap(MinimalSpacing.s16),
-            AttachmentsField(
-              hint: isExpense ? 'Receipt' : 'Payslip',
-              existing: [
-                for (final a in stored)
-                  if (!removedIds.value.contains(a.id)) a,
-              ],
-              pending: newFiles.value,
-              onAdd: (files) => newFiles.value = [...newFiles.value, ...files],
-              onRemovePending: (f) => newFiles.value = [
-                for (final p in newFiles.value)
-                  if (!identical(p, f)) p,
-              ],
-              onRemoveExisting: (a) =>
-                  removedIds.value = {...removedIds.value, a.id},
-              onOpen: (a) =>
-                  context.read<AttachmentBloc>().add(OpenAttachment(a)),
-            ),
-          ],
+                  if (isExpense &&
+                      (loans.isNotEmpty || lender.value.isNotEmpty))
+                    MinimalSelect<String>(
+                      label: 'Who paid?',
+                      value: lender.value,
+                      options: [
+                        const MinimalSelectOption(
+                          '',
+                          'I paid it from an account',
+                        ),
+                        for (final l in loans)
+                          if (l.currency == currency || l.id == lender.value)
+                            MinimalSelectOption(
+                              l.id,
+                              '${l.name} paid it directly',
+                              subtitle: 'Adds to what you owe ${l.name}',
+                            ),
+                      ],
+                      onChanged: (v) => lender.value = v,
+                    ),
+                  if (!lenderPays)
+                    MinimalSelect<String>(
+                      label: isExpense ? 'Pay from' : 'Paid into',
+                      value: accountId.value,
+                      prompt: 'Choose an account',
+                      options: [
+                        for (final a in accounts)
+                          MinimalSelectOption(
+                            a.id,
+                            a.name,
+                            subtitle: MoneyFormatter.format(a.balance),
+                            icon: iconForAccountType(a.type),
+                          ),
+                      ],
+                      onChanged: (v) {
+                        accountId.value = v;
+                        accountError.value = null;
+                      },
+                    ),
+                  if (accountError.value case final e?)
+                    Padding(
+                      padding: MinimalInsets.horizontal12,
+                      child: Text(
+                        e,
+                        style: t.text.caption.copyWith(
+                          color: t.colors.destructive,
+                        ),
+                      ),
+                    ),
+                  MinimalSelect<String>(
+                    label: 'Category',
+                    value: categoryId.value,
+                    options: [
+                      for (final c in categories)
+                        if (!c.hidden || c.id == categoryId.value)
+                          MinimalSelectOption(
+                            c.id,
+                            c.name,
+                            icon: iconForKey(c.iconKey),
+                          ),
+                    ],
+                    onChanged: (v) => categoryId.value = v,
+                  ),
+                  if (isExpense)
+                    MinimalSelect<String>(
+                      label: 'Budget (optional)',
+                      value: budgetId.value,
+                      options: [
+                        const MinimalSelectOption('', 'No budget'),
+                        for (final b in budgets)
+                          MinimalSelectOption(b.id, b.name),
+                      ],
+                      onChanged: (v) => budgetId.value = v,
+                    ),
+                  MinimalDatePicker(
+                    label: 'Date',
+                    value: date.value,
+                    mode: MinimalDatePickerMode.date,
+                    last: DateTime.now(),
+                    onChanged: (v) => date.value = v,
+                  ),
+                  MinimalTextField(
+                    label: 'Note',
+                    hint: 'Optional',
+                    controller: note,
+                  ),
+                  if (isExpense)
+                    MinimalSwitch(
+                      value: trackAsset.value,
+                      onChanged: (v) => trackAsset.value = v,
+                      label: 'Track as a personal asset',
+                      showLabel: true,
+                    ),
+                  if (isExpense && trackAsset.value)
+                    MinimalTextField(
+                      key: const ValueKey('asset-life'),
+                      label: 'Useful life (years)',
+                      helper:
+                          'Shows on Personal assets from this date, named after '
+                          'the note, and depreciates each month.',
+                      controller: assetLife,
+                      mono: true,
+                      keyboardType: const TextInputType.numberWithOptions(
+                        decimal: true,
+                      ),
+                      error: lifeError.value,
+                      onChanged: (_) => lifeError.value = null,
+                    ),
+                ],
+              ),
+              const MinimalGap(MinimalSpacing.s16),
+              AttachmentsField(
+                hint: isExpense ? 'Receipt' : 'Payslip',
+                existing: [
+                  for (final a in stored)
+                    if (!removedIds.value.contains(a.id)) a,
+                ],
+                pending: newFiles.value,
+                onAdd: (files) =>
+                    newFiles.value = [...newFiles.value, ...files],
+                onRemovePending: (f) => newFiles.value = [
+                  for (final p in newFiles.value)
+                    if (!identical(p, f)) p,
+                ],
+                onRemoveExisting: (a) =>
+                    removedIds.value = {...removedIds.value, a.id},
+                onOpen: (a) =>
+                    context.read<AttachmentBloc>().add(OpenAttachment(a)),
+                reading: reading,
+                aiName: aiName,
+                onRead: (f, {required ai}) {
+                  final cubit = context.read<ReceiptScanCubit>();
+                  if (ai) {
+                    cubit.scanWithAi(
+                      f.bytes,
+                      fileName: f.fileName,
+                      categories: [
+                        for (final c in categories)
+                          if (!c.hidden) c.name,
+                      ],
+                    );
+                  } else {
+                    cubit.scan(f.bytes, fileName: f.fileName);
+                  }
+                },
+              ),
+            ],
+          ),
         ),
-      ),
-      footer: MinimalButton(
-        isExpense ? 'Save expense' : 'Save income',
-        expand: true,
-        onPressed: save,
+        footer: MinimalButton(
+          isExpense ? 'Save expense' : 'Save income',
+          expand: true,
+          onPressed: save,
+        ),
       ),
     );
   }

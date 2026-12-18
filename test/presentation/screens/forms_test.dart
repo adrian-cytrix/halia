@@ -1,13 +1,19 @@
+import 'dart:async';
+
+import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:halia/domain/models/loan_entry.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/presentation/bloc/assistant/assistant_bloc.dart';
 import 'package:halia/presentation/bloc/attachment/attachment_bloc.dart';
 import 'package:halia/presentation/bloc/budget/budget_bloc.dart';
 import 'package:halia/presentation/bloc/expense/expense_bloc.dart';
 import 'package:halia/presentation/bloc/income/income_bloc.dart';
+import 'package:halia/domain/receipts/receipt_parser.dart';
 import 'package:halia/presentation/bloc/loan/loan_bloc.dart';
+import 'package:halia/presentation/bloc/receipt/receipt_scan_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_event.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
 import 'package:halia/presentation/icons.dart';
@@ -451,6 +457,108 @@ void main() {
       final h = Harness();
       await h.pump(tester, location: '/history');
       expect(find.byIcon(LucideIcons.paperclip), findsOneWidget);
+    });
+
+    testWidgets('a read receipt fills in the amount, date and note', (
+      tester,
+    ) async {
+      final h = Harness();
+      final scans = StreamController<ReceiptScanState>();
+      addTearDown(scans.close);
+      whenListen(
+        h.receipts,
+        scans.stream,
+        initialState: const ReceiptScanIdle(),
+      );
+      await h.pump(tester);
+      await h.push(tester, Routes.addExpense.name);
+      await tester.ensureVisible(find.text('Read a receipt'));
+      expect(find.text('Read a receipt'), findsOneWidget);
+
+      scans.add(
+        ReceiptScanRead(
+          ReceiptReading(
+            total: Decimal.parse('243.00'),
+            date: DateTime(2026, 12, 15),
+            merchant: 'Jollibee',
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      verify(() => h.receipts.reset()).called(1);
+      expect(find.textContaining('Check before saving'), findsOneWidget);
+
+      await pickFirstOption(tester, 'Pay from', 'Wallet');
+      await tester.tap(find.text('Save expense'));
+      await tester.pumpAndSettle();
+      final saved =
+          (verify(() => h.expenses.add(captureAny())).captured.last
+                  as AddExpense)
+              .expense;
+      expect(saved.amount, php('243.00'));
+      expect(saved.date, DateTime(2026, 12, 15));
+      expect(saved.note, 'Jollibee');
+    });
+
+    testWidgets('a receipt that could not be read says why', (tester) async {
+      final h = Harness();
+      final scans = StreamController<ReceiptScanState>();
+      addTearDown(scans.close);
+      whenListen(
+        h.receipts,
+        scans.stream,
+        initialState: const ReceiptScanIdle(),
+      );
+      await h.pump(tester);
+      await h.push(tester, Routes.addExpense.name);
+      scans.add(const ReceiptScanRead(ReceiptReading()));
+      await tester.pumpAndSettle();
+      expect(find.textContaining("Couldn't find an amount"), findsOneWidget);
+    });
+
+    testWidgets('AI reading is offered only once a key is saved', (
+      tester,
+    ) async {
+      final h = Harness();
+      await h.pump(tester);
+      await h.push(tester, Routes.addExpense.name);
+      expect(find.text('Read with Claude'), findsNothing);
+
+      final withKey = Harness();
+      when(() => withKey.assistant.state)
+          .thenReturn(const AssistantState(loaded: true, hasKey: true));
+      await withKey.pump(tester);
+      await withKey.push(tester, Routes.addExpense.name);
+      await tester.ensureVisible(find.text('Read with Claude'));
+      expect(find.text('Read with Claude'), findsOneWidget);
+    });
+
+    testWidgets('an AI reading also picks the category', (tester) async {
+      final h = Harness();
+      final scans = StreamController<ReceiptScanState>();
+      addTearDown(scans.close);
+      whenListen(
+        h.receipts,
+        scans.stream,
+        initialState: const ReceiptScanIdle(),
+      );
+      await h.pump(tester);
+      await h.push(tester, Routes.addExpense.name);
+      scans.add(
+        ReceiptScanRead(
+          ReceiptReading(total: Decimal.parse('65.00'), category: 'Transport'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await pickFirstOption(tester, 'Pay from', 'Wallet');
+      await tester.tap(find.text('Save expense'));
+      await tester.pumpAndSettle();
+      final saved =
+          (verify(() => h.expenses.add(captureAny())).captured.last
+                  as AddExpense)
+              .expense;
+      expect(saved.categoryId, 'c2');
+      expect(saved.amount, php('65.00'));
     });
   });
 }

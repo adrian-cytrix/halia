@@ -25,6 +25,8 @@ import 'data/core/app_module.dart' as _i329;
 import 'data/core/dragonfi_client.dart' as _i873;
 import 'data/core/session_gateway_impl.dart' as _i732;
 import 'data/core/system_file_opener.dart' as _i404;
+import 'data/receipts/http_ai_receipt_reader.dart' as _i646;
+import 'data/receipts/ocr_receipt_text_reader.dart' as _i51;
 import 'data/repositories/cocoon_account_repository.dart' as _i874;
 import 'data/repositories/cocoon_asset_repository.dart' as _i70;
 import 'data/repositories/cocoon_attachment_repository.dart' as _i1030;
@@ -45,6 +47,7 @@ import 'domain/repositories/category_repository.dart' as _i615;
 import 'domain/repositories/expense_repository.dart' as _i175;
 import 'domain/repositories/income_repository.dart' as _i940;
 import 'domain/repositories/loan_repository.dart' as _i1073;
+import 'domain/repositories/receipt_text_reader.dart' as _i411;
 import 'domain/repositories/session_gateway.dart' as _i954;
 import 'domain/repositories/settings_repository.dart' as _i176;
 import 'domain/repositories/stock_repository.dart' as _i729;
@@ -59,6 +62,7 @@ import 'presentation/bloc/income/income_bloc.dart' as _i109;
 import 'presentation/bloc/income/income_category_bloc.dart' as _i123;
 import 'presentation/bloc/loan/loan_bloc.dart' as _i535;
 import 'presentation/bloc/mcp/mcp_server_cubit.dart' as _i502;
+import 'presentation/bloc/receipt/receipt_scan_cubit.dart' as _i1041;
 import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
 import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
@@ -82,6 +86,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i954.SessionGateway>(
       () => _i732.GetItSessionGateway(gh<_i42.UserDatabase>()),
     );
+    gh.lazySingleton<_i411.AiReceiptReader>(
+      () => _i646.HttpAiReceiptReader(gh<_i519.Client>()),
+    );
     gh.lazySingleton<_i620.FileOpener>(() => _i404.SystemFileOpener());
     gh.lazySingleton<_i106.AssistantSettingsRepository>(
       () => _i566.SecureAssistantSettingsRepository(
@@ -91,8 +98,19 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i873.DragonFiClient>(
       () => _i873.DragonFiClient(gh<_i519.Client>()),
     );
+    gh.lazySingleton<_i411.ReceiptTextReader>(
+      () => _i51.OcrReceiptTextReader(),
+    );
     gh.lazySingleton<_i255.SessionCubit>(
       () => _i255.SessionCubit(gh<_i954.SessionGateway>()),
+    );
+    gh.factory<_i1041.ReceiptScanCubit>(
+      () => _i1041.ReceiptScanCubit(
+        gh<_i411.ReceiptTextReader>(),
+        gh<_i411.AiReceiptReader>(),
+        gh<_i106.AssistantSettingsRepository>(),
+        gh<_i302.Clock>(),
+      ),
     );
     return this;
   }
