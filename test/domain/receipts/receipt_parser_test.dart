@@ -82,4 +82,34 @@ NET PAY          24,289.60
     expect(read('').isEmpty, isTrue);
     expect(read('Thank you! Come again').isEmpty, isTrue);
   });
+
+  group('AI answers', () {
+    ReceiptReading ai(String answer) => ReceiptParser.parseAiAnswer(
+      answer,
+      today: today,
+      categories: const ['Food', 'Transport'],
+    );
+
+    test('reads the JSON even with words around it', () {
+      final r = ai(
+        'Here you go: {"total": "243.00", "date": "2026-12-15", '
+        '"merchant": "Jollibee", "category": "Food"} Thanks!',
+      );
+      expect(r.total, d('243.00'));
+      expect(r.date, DateTime(2026, 12, 15));
+      expect(r.merchant, 'Jollibee');
+      expect(r.category, 'Food');
+    });
+
+    test('numbers, nulls and junk are handled', () {
+      expect(ai('{"total": 99.5}').total, d('99.5'));
+      expect(ai('{"total": "null", "merchant": ""}').isEmpty, isTrue);
+      expect(ai('no json here').isEmpty, isTrue);
+      expect(ai('{broken').isEmpty, isTrue);
+    });
+
+    test('the prompt lists the categories', () {
+      expect(ReceiptParser.aiPrompt(const ['Food']), contains('["Food"]'));
+    });
+  });
 }

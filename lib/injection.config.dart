@@ -25,6 +25,7 @@ import 'data/core/app_module.dart' as _i329;
 import 'data/core/dragonfi_client.dart' as _i873;
 import 'data/core/session_gateway_impl.dart' as _i732;
 import 'data/core/system_file_opener.dart' as _i404;
+import 'data/receipts/http_ai_receipt_reader.dart' as _i646;
 import 'data/receipts/ocr_receipt_text_reader.dart' as _i51;
 import 'data/repositories/cocoon_account_repository.dart' as _i874;
 import 'data/repositories/cocoon_asset_repository.dart' as _i70;
@@ -85,6 +86,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i954.SessionGateway>(
       () => _i732.GetItSessionGateway(gh<_i42.UserDatabase>()),
     );
+    gh.lazySingleton<_i411.AiReceiptReader>(
+      () => _i646.HttpAiReceiptReader(gh<_i519.Client>()),
+    );
     gh.lazySingleton<_i620.FileOpener>(() => _i404.SystemFileOpener());
     gh.lazySingleton<_i106.AssistantSettingsRepository>(
       () => _i566.SecureAssistantSettingsRepository(
@@ -103,6 +107,8 @@ extension GetItInjectableX on _i174.GetIt {
     gh.factory<_i1041.ReceiptScanCubit>(
       () => _i1041.ReceiptScanCubit(
         gh<_i411.ReceiptTextReader>(),
+        gh<_i411.AiReceiptReader>(),
+        gh<_i106.AssistantSettingsRepository>(),
         gh<_i302.Clock>(),
       ),
     );

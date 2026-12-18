@@ -32,11 +32,7 @@ class HttpAiChatClient implements AiChatClient {
     required List<ChatEntry> history,
     required List<ToolSpec> tools,
   }) async {
-    final ProviderFormat format = switch (provider) {
-      AiProvider.claude => const AnthropicFormat(),
-      AiProvider.openai => const OpenAiFormat(),
-      AiProvider.gemini => const GeminiFormat(),
-    };
+    final format = providerFormat(provider);
     final request = format.request(
       apiKey: apiKey,
       model: model,
@@ -44,61 +40,82 @@ class HttpAiChatClient implements AiChatClient {
       history: history,
       tools: tools,
     );
-    final http.Response response;
-    try {
-      response = await _http
-          .post(
-            request.url,
-            headers: request.headers,
-            body: jsonEncode(request.body),
-          )
-          .timeout(timeout);
-    } on TimeoutException {
-      throw ServiceFailure(
-        '${provider.label} took too long to answer. Try again.',
-      );
-    } on SocketException {
-      throw const NetworkFailure();
-    } on http.ClientException {
-      throw const NetworkFailure();
-    }
-    final Object? json;
-    try {
-      json = jsonDecode(utf8.decode(response.bodyBytes));
-    } on FormatException {
-      throw ServiceFailure(
-        '${provider.label} sent an unreadable answer (HTTP ${response.statusCode}).',
-      );
-    }
-    if (response.statusCode != 200) {
-      throw ServiceFailure(_errorText(provider, response.statusCode, json));
-    }
-    return format.parse(json as Map<String, Object?>);
+    final json = await sendProviderRequest(_http, provider, request);
+    return format.parse(json);
   }
+}
 
-  static String _errorText(AiProvider p, int status, Object? json) {
-    final detail = _detail(json);
-    final why = switch (status) {
-      400 => 'rejected the request',
-      401 || 403 => 'did not accept your API key',
-      404 => 'does not know that model',
-      429 => 'says you hit a rate or spending limit',
-      >= 500 => 'had a problem on its side',
-      _ => 'returned an error',
-    };
-    return '${p.label} $why (HTTP $status)'
-        '${detail == null ? '' : ': $detail'}';
-  }
+/// The service's wire format for [provider].
+ProviderFormat providerFormat(AiProvider provider) => switch (provider) {
+  AiProvider.claude => const AnthropicFormat(),
+  AiProvider.openai => const OpenAiFormat(),
+  AiProvider.gemini => const GeminiFormat(),
+};
 
-  static String? _detail(Object? json) {
-    if (json is Map) {
-      final e = json['error'];
-      if (e is Map && e['message'] is String) return e['message'] as String;
-      if (e is String) return e;
-    }
-    if (json is List && json.isNotEmpty) return _detail(json.first);
-    return null;
+/// Posts [request] and returns the 200 response's JSON. Throws a
+/// [Failure] worded for the user on timeouts, network and HTTP errors.
+Future<Map<String, Object?>> sendProviderRequest(
+  http.Client client,
+  AiProvider provider,
+  ProviderRequest request,
+) async {
+  final http.Response response;
+  try {
+    response = await client
+        .post(
+          request.url,
+          headers: request.headers,
+          body: jsonEncode(request.body),
+        )
+        .timeout(HttpAiChatClient.timeout);
+  } on TimeoutException {
+    throw ServiceFailure(
+      '${provider.label} took too long to answer. Try again.',
+    );
+  } on SocketException {
+    throw const NetworkFailure();
+  } on http.ClientException {
+    throw const NetworkFailure();
   }
+  final Object? json;
+  try {
+    json = jsonDecode(utf8.decode(response.bodyBytes));
+  } on FormatException {
+    throw ServiceFailure(
+      '${provider.label} sent an unreadable answer (HTTP ${response.statusCode}).',
+    );
+  }
+  if (response.statusCode != 200) {
+    throw ServiceFailure(_errorText(provider, response.statusCode, json));
+  }
+  if (json is! Map<String, Object?>) {
+    throw ServiceFailure('${provider.label} sent an unreadable answer.');
+  }
+  return json;
+}
+
+String _errorText(AiProvider p, int status, Object? json) {
+  final detail = _detail(json);
+  final why = switch (status) {
+    400 => 'rejected the request',
+    401 || 403 => 'did not accept your API key',
+    404 => 'does not know that model',
+    429 => 'says you hit a rate or spending limit',
+    >= 500 => 'had a problem on its side',
+    _ => 'returned an error',
+  };
+  return '${p.label} $why (HTTP $status)'
+      '${detail == null ? '' : ': $detail'}';
+}
+
+String? _detail(Object? json) {
+  if (json is Map) {
+    final e = json['error'];
+    if (e is Map && e['message'] is String) return e['message'] as String;
+    if (e is String) return e;
+  }
+  if (json is List && json.isNotEmpty) return _detail(json.first);
+  return null;
 }
 
 /// A request ready to send.

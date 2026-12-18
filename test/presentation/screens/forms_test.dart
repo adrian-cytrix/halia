@@ -6,6 +6,7 @@ import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:halia/domain/models/loan_entry.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/presentation/bloc/assistant/assistant_bloc.dart';
 import 'package:halia/presentation/bloc/attachment/attachment_bloc.dart';
 import 'package:halia/presentation/bloc/budget/budget_bloc.dart';
 import 'package:halia/presentation/bloc/expense/expense_bloc.dart';
@@ -513,6 +514,51 @@ void main() {
       scans.add(const ReceiptScanRead(ReceiptReading()));
       await tester.pumpAndSettle();
       expect(find.textContaining("Couldn't find an amount"), findsOneWidget);
+    });
+
+    testWidgets('AI reading is offered only once a key is saved', (
+      tester,
+    ) async {
+      final h = Harness();
+      await h.pump(tester);
+      await h.push(tester, Routes.addExpense.name);
+      expect(find.text('Read with Claude'), findsNothing);
+
+      final withKey = Harness();
+      when(() => withKey.assistant.state)
+          .thenReturn(const AssistantState(loaded: true, hasKey: true));
+      await withKey.pump(tester);
+      await withKey.push(tester, Routes.addExpense.name);
+      await tester.ensureVisible(find.text('Read with Claude'));
+      expect(find.text('Read with Claude'), findsOneWidget);
+    });
+
+    testWidgets('an AI reading also picks the category', (tester) async {
+      final h = Harness();
+      final scans = StreamController<ReceiptScanState>();
+      addTearDown(scans.close);
+      whenListen(
+        h.receipts,
+        scans.stream,
+        initialState: const ReceiptScanIdle(),
+      );
+      await h.pump(tester);
+      await h.push(tester, Routes.addExpense.name);
+      scans.add(
+        ReceiptScanRead(
+          ReceiptReading(total: Decimal.parse('65.00'), category: 'Transport'),
+        ),
+      );
+      await tester.pumpAndSettle();
+      await pickFirstOption(tester, 'Pay from', 'Wallet');
+      await tester.tap(find.text('Save expense'));
+      await tester.pumpAndSettle();
+      final saved =
+          (verify(() => h.expenses.add(captureAny())).captured.last
+                  as AddExpense)
+              .expense;
+      expect(saved.categoryId, 'c2');
+      expect(saved.amount, php('65.00'));
     });
   });
 }

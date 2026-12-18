@@ -8,6 +8,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 import '../../domain/models/attachment.dart';
 import '../../domain/models/category.dart';
 import '../../domain/money/money.dart';
+import '../bloc/assistant/assistant_bloc.dart';
 import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/budget/budget_bloc.dart';
 import '../bloc/loan/loan_bloc.dart';
@@ -142,6 +143,11 @@ class TransactionForm extends HookWidget {
     final reading = context.select<ReceiptScanCubit, bool>(
       (c) => c.state is ReceiptScanReading,
     );
+    // AI reading is offered once a key is saved under Ask AI.
+    final aiName = context.select<AssistantBloc, String?>((b) {
+      final s = b.state;
+      return s.loaded && s.hasKey ? s.provider.label.split(' (').first : null;
+    });
 
     final lenderPays = isExpense && lender.value.isNotEmpty;
     final loan = loans.where((l) => l.id == lender.value).firstOrNull;
@@ -215,6 +221,13 @@ class TransactionForm extends HookWidget {
           if (reading.date case final d?) {
             date.value = d;
             filled.add(DateFormat('d MMM yyyy').format(d));
+          }
+          if (reading.category case final name?) {
+            final match = categories.where((c) => c.name == name).firstOrNull;
+            if (match != null) {
+              categoryId.value = match.id;
+              filled.add(match.name);
+            }
           }
           if (reading.merchant case final m? when note.text.trim().isEmpty) {
             note.text = m;
@@ -416,10 +429,22 @@ class TransactionForm extends HookWidget {
                 onOpen: (a) =>
                     context.read<AttachmentBloc>().add(OpenAttachment(a)),
                 reading: reading,
-                onRead: (f) => context.read<ReceiptScanCubit>().scan(
-                  f.bytes,
-                  fileName: f.fileName,
-                ),
+                aiName: aiName,
+                onRead: (f, {required ai}) {
+                  final cubit = context.read<ReceiptScanCubit>();
+                  if (ai) {
+                    cubit.scanWithAi(
+                      f.bytes,
+                      fileName: f.fileName,
+                      categories: [
+                        for (final c in categories)
+                          if (!c.hidden) c.name,
+                      ],
+                    );
+                  } else {
+                    cubit.scan(f.bytes, fileName: f.fileName);
+                  }
+                },
               ),
             ],
           ),

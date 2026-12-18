@@ -23,6 +23,7 @@ class AttachmentsField extends StatelessWidget {
     required this.onOpen,
     this.hint = 'Receipt',
     this.onRead,
+    this.aiName,
     this.reading = false,
   });
 
@@ -36,8 +37,12 @@ class AttachmentsField extends StatelessWidget {
   /// What the files usually are: "Receipt" or "Payslip".
   final String hint;
 
-  /// Reads a file's text to fill in the form; null hides "Read".
-  final ValueChanged<NewAttachment>? onRead;
+  /// Reads a file to fill in the form, on this device or with the AI
+  /// service ([ai]); null hides "Read".
+  final void Function(NewAttachment file, {required bool ai})? onRead;
+
+  /// The AI service with a key set, e.g. "Claude"; null hides AI reading.
+  final String? aiName;
 
   /// A file is being read: the read actions wait.
   final bool reading;
@@ -51,17 +56,24 @@ class AttachmentsField extends StatelessWidget {
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
   /// Picks a file, attaches it and reads it.
-  Future<void> _scan(BuildContext context) async {
+  Future<void> _scan(BuildContext context, {required bool ai}) async {
     final picked = await _add(context);
     final first = picked.where((f) => _readable(f.fileName)).firstOrNull;
-    if (first != null) onRead?.call(first);
+    if (first != null) onRead?.call(first, ai: ai);
   }
 
   /// Reads a stored file again.
-  Future<void> _readStored(BuildContext context, Attachment a) async {
+  Future<void> _readStored(
+    BuildContext context,
+    Attachment a, {
+    required bool ai,
+  }) async {
     try {
       final bytes = await File(a.path).readAsBytes();
-      onRead?.call(NewAttachment(fileName: a.fileName, bytes: bytes));
+      onRead?.call(
+        NewAttachment(fileName: a.fileName, bytes: bytes),
+        ai: ai,
+      );
     } catch (_) {
       if (context.mounted) {
         showMinimalSnackBar(context, "Couldn't open ${a.fileName}.");
@@ -105,8 +117,13 @@ class AttachmentsField extends StatelessWidget {
     }
   }
 
-  /// The row's actions: Read (when it can be read) and Remove.
-  Widget _actions(String fileName, VoidCallback onRemove, VoidCallback read) {
+  /// The row's actions: Read, Read with AI (when it can be read) and
+  /// Remove.
+  Widget _actions(
+    String fileName,
+    VoidCallback onRemove,
+    void Function({required bool ai}) read,
+  ) {
     final remove = MinimalIconButton(
       LucideIcons.x,
       label: 'Remove $fileName',
@@ -119,8 +136,14 @@ class AttachmentsField extends StatelessWidget {
         MinimalIconButton(
           LucideIcons.scanText,
           label: 'Read $fileName',
-          onPressed: reading ? null : read,
+          onPressed: reading ? null : () => read(ai: false),
         ),
+        if (aiName case final name?)
+          MinimalIconButton(
+            LucideIcons.sparkles,
+            label: 'Read $fileName with $name',
+            onPressed: reading ? null : () => read(ai: true),
+          ),
         remove,
       ],
     );
@@ -177,7 +200,17 @@ class AttachmentsField extends StatelessWidget {
                       'Read on this device.',
             icon: LucideIcons.scanText,
             enabled: !reading,
-            onTap: () => _scan(context),
+            onTap: () => _scan(context, ai: false),
+          ),
+        if (onRead != null && aiName != null && !reading)
+          MinimalListTile(
+            key: const ValueKey('read-receipt-ai'),
+            title: 'Read with $aiName',
+            subtitle:
+                'Sends the file to $aiName with your API key. Better with '
+                'crumpled or handwritten receipts, and picks a category.',
+            icon: LucideIcons.sparkles,
+            onTap: () => _scan(context, ai: true),
           ),
         for (final a in existing)
           MinimalListTile(
@@ -192,7 +225,7 @@ class AttachmentsField extends StatelessWidget {
             trailing: _actions(
               a.fileName,
               () => onRemoveExisting(a),
-              () => _readStored(context, a),
+              ({required ai}) => _readStored(context, a, ai: ai),
             ),
             onTap: () => onOpen(a),
           ),
@@ -213,7 +246,7 @@ class AttachmentsField extends StatelessWidget {
             trailing: _actions(
               f.fileName,
               () => onRemovePending(f),
-              () => onRead?.call(f),
+              ({required ai}) => onRead?.call(f, ai: ai),
             ),
           ),
         MinimalListTile(

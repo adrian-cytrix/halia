@@ -1,10 +1,12 @@
+import 'dart:convert';
+
 import 'package:decimal/decimal.dart';
 import 'package:equatable/equatable.dart';
 
 /// What could be read off a receipt or payslip. Every field is a guess
 /// for the user to check; any of them can be missing.
 final class ReceiptReading extends Equatable {
-  const ReceiptReading({this.total, this.date, this.merchant});
+  const ReceiptReading({this.total, this.date, this.merchant, this.category});
 
   /// The amount paid (a receipt's total, a payslip's net pay), exact.
   final Decimal? total;
@@ -15,10 +17,14 @@ final class ReceiptReading extends Equatable {
   /// The shop or employer, from the top of the receipt.
   final String? merchant;
 
+  /// One of the user's category names, when an AI read the receipt and
+  /// one fits; never set by on-device reading.
+  final String? category;
+
   bool get isEmpty => total == null && date == null && merchant == null;
 
   @override
-  List<Object?> get props => [total, date, merchant];
+  List<Object?> get props => [total, date, merchant, category];
 }
 
 /// Picks the total, date and merchant out of OCR text.
@@ -37,6 +43,62 @@ abstract final class ReceiptParser {
       total: _total(lines),
       date: _date(lines, today),
       merchant: _merchant(lines),
+    );
+  }
+
+  /// What an AI service is asked for, given the user's [categories].
+  static String aiPrompt(List<String> categories) =>
+      'Read this receipt or payslip. Reply with only a JSON object: '
+      '{"total": "the amount paid as digits with a dot for decimals, e.g. '
+      '1234.50 (net pay on a payslip), or null", '
+      '"date": "the date printed on it as YYYY-MM-DD, or null", '
+      '"merchant": "the shop, business or employer name, or null", '
+      '"category": "the best fit from this list, or null: '
+      '${jsonEncode(categories)}"}. '
+      'Do not guess a value that is not printed.';
+
+  /// Reads an AI service's answer to [aiPrompt]. Values that don't fit
+  /// (a future date, a category not in [categories]) are dropped.
+  static ReceiptReading parseAiAnswer(
+    String answer, {
+    required DateTime today,
+    required List<String> categories,
+  }) {
+    final start = answer.indexOf('{');
+    final end = answer.lastIndexOf('}');
+    if (start < 0 || end <= start) return const ReceiptReading();
+    final Object? json;
+    try {
+      json = jsonDecode(answer.substring(start, end + 1));
+    } on FormatException {
+      return const ReceiptReading();
+    }
+    if (json is! Map) return const ReceiptReading();
+    final map = json;
+    String? text(String key) {
+      final v = map[key];
+      final s = v is num
+          ? v.toString()
+          : v is String
+          ? v.trim()
+          : null;
+      return s == null || s.isEmpty || s.toLowerCase() == 'null' ? null : s;
+    }
+
+    final total = switch (text('total')) {
+      final t? => Decimal.tryParse(t.replaceAll(RegExp(r'[^0-9.]'), '')),
+      null => null,
+    };
+    final m = _ymd.firstMatch(text('date') ?? '');
+    final date = m == null
+        ? null
+        : _valid(int.parse(m[1]!), int.parse(m[2]!), int.parse(m[3]!), today);
+    final category = text('category');
+    return ReceiptReading(
+      total: total != null && total > Decimal.zero ? total : null,
+      date: date,
+      merchant: text('merchant'),
+      category: categories.contains(category) ? category : null,
     );
   }
 

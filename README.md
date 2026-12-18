@@ -30,7 +30,8 @@ Other platforms can be built from source (see *Getting started* below).
 - **Receipts and payslips**: attach photos or PDFs to any expense or income
   (or take a photo on a phone), open them from the record, and spot them in
   History by the paperclip. **Read a receipt** fills in the amount, date and
-  shop from the photo or PDF with your device's own text recognition, offline.
+  shop from the photo or PDF with your device's own text recognition, offline,
+  or with your own Claude, ChatGPT or Gemini key, which also picks a category.
 - **Budgets** by category over a date range, with what's spent and what's left.
 - **Loans** you owe: borrowing and repayments move your account balances
   without counting as income or expenses. A loan can have a monthly payment,
