@@ -27,6 +27,7 @@ Read the doc for the area you touch before changing anything:
 - Totals across accounts (wallet, dashboard, history, analytics) cover the **default currency** only; a budget's spent counts only expenses in the budget's currency. Stock trades are PHP.
 - Deleting an expense or income now refunds the account (the old app did not).
 - Attachments (receipts, payslips): `AttachmentDoc` records in Cocoon, the files themselves in `halia-attachments/` beside `halia.cocoon` (Cocoon's advice for large binaries). `AttachmentBloc` applies a form's file changes on save, deletes an owner's files when the record is deleted, and tidies stray files at start-up. "Delete my data" removes the folder too.
+- `tools/halia-mcp/` is a read-only MCP server (Node.js, `node:sqlite`) for Claude, Codex and Gemini. It decodes `halia.cocoon` itself using `src/schema.generated.js`, generated from `cocoon.lock`: after any `*Doc` change run `npm run gen-schema` there (its test fails otherwise). It never writes to the database; keep it that way unless the owner asks.
 - Tests: `test/domain/money/`, Cocoon repository tests on a temp file (`test/data/`), bloc tests (`test/presentation/bloc/`), and an app smoke test (`test/widget_test.dart`).
 
 ## Stack and boundaries

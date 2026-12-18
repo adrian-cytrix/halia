@@ -1,0 +1,26 @@
+# Tests the read-only MCP server in tools/halia-mcp, and checks that its
+# schema still matches cocoon.lock.
+name: MCP server
+
+on:
+  push:
+    branches: [main]
+    paths: ["tools/halia-mcp/**", "cocoon.lock", ".github/workflows/mcp-server.yml"]
+  pull_request:
+    paths: ["tools/halia-mcp/**", "cocoon.lock", ".github/workflows/mcp-server.yml"]
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: tools/halia-mcp
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: tools/halia-mcp/package-lock.json
+      - run: npm ci
+      - run: npm test

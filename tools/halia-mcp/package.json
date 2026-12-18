@@ -1,0 +1,23 @@
+{
+  "name": "halia-mcp",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Read-only MCP server that lets AI assistants (Claude, Codex, Gemini) analyze a Halia database.",
+  "license": "MIT",
+  "type": "module",
+  "bin": {
+    "halia-mcp": "src/server.js"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "scripts": {
+    "start": "node src/server.js",
+    "gen-schema": "node scripts/gen-schema.js",
+    "test": "node --test"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "zod": "^4.6.7"
+  }
+}
