@@ -88,9 +88,15 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.5.1:** expense, income, trade and cash dividend forms
-            open in a panel on the right, so the page you came from stays in
-            view. Press Esc or click outside the panel to close it.
+            **New in 2.6.0:** a chart for every stock. On Invest, click the
+            candlestick icon beside a stock to see its daily candles (1M to
+            1Y, or 3Y as weekly bars), the monthly TPO profile with its POC
+            and value area, and indicators you set up yourself: moving
+            averages, EMA, Bollinger Bands, Ichimoku and volume. The chart can
+            go full screen (Esc to leave).
+
+            **2.5.1:** expense, income, trade and cash dividend forms open in
+            a panel on the right, so the page you came from stays in view.
 
             **Read a receipt:** on a new expense or income, pick a receipt or
             payslip photo or PDF and Halia fills in the amount, date and shop

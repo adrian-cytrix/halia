@@ -775,20 +775,29 @@ class _ProfileOverlayPainter extends CustomPainter {
     }
   }
 
-  /// Their price labels at the right, drawn over the candles.
+  /// Their price labels at the right, drawn over the candles. Labels that
+  /// would overlap are pushed apart, keeping VAH above POC above VAL.
   void _labels(Canvas canvas, Size size, double Function(double) y) {
-    for (final (price, color, name) in _levels) {
-      final at = y(price);
-      final tp = TextPainter(
-        text: TextSpan(
-          text: '$name ${price.toStringAsFixed(decimals)}',
-          style: label.copyWith(color: color, fontWeight: FontWeight.w600),
-        ),
-        textDirection: TextDirection.ltr,
-      )..layout();
+    final painters = [
+      for (final (price, color, name) in _levels)
+        TextPainter(
+          text: TextSpan(
+            text: '$name ${price.toStringAsFixed(decimals)}',
+            style: label.copyWith(color: color, fontWeight: FontWeight.w600),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout(),
+    ];
+    // Bottom edge of each label, starting just above its line.
+    final bottoms = [for (final (price, _, _) in _levels) y(price)];
+    for (var i = 1; i < bottoms.length; i++) {
+      final lowest = bottoms[i - 1] + painters[i].height + 2;
+      if (bottoms[i] < lowest) bottoms[i] = lowest;
+    }
+    for (final (i, tp) in painters.indexed) {
       final box = Rect.fromLTWH(
         size.width - tp.width - 8,
-        at - tp.height - 2,
+        bottoms[i] - tp.height - 2,
         tp.width + 6,
         tp.height + 2,
       );
