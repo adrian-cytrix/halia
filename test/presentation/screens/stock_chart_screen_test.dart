@@ -59,9 +59,22 @@ void main() {
     CandlestickPanel panel() =>
         tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
     expect(panel().overlay?.month, DateTime(2026, 12));
-    await tester.tap(find.bySemanticsLabel('TPO overlay'));
+    await tester.tap(find.text('TPO').first);
     await tester.pumpAndSettle();
     expect(panel().overlay, isNull);
+    for (final name in ['MA', 'EMA', 'BB', 'Ichimoku', 'Vol']) {
+      await tester.tap(find.text(name).first);
+      await tester.pumpAndSettle();
+    }
+    expect(panel().indicators, {
+      ChartIndicator.ma,
+      ChartIndicator.ema,
+      ChartIndicator.bb,
+      ChartIndicator.ichimoku,
+      ChartIndicator.volume,
+    });
+    expect(find.text('Kijun 26'), findsOneWidget);
+    expect(tester.takeException(), isNull);
 
     await tester.tap(find.bySemanticsLabel('3Y, weekly bars'));
     await tester.pumpAndSettle();

@@ -87,15 +87,20 @@ class _Charts extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final range = useState(1);
-    final overlay = useState(true);
+    final shownIndicators = useState<Set<ChartIndicator>>(const {
+      ChartIndicator.tpo,
+    });
     final bars = state.bars;
     final (_, days, weekly) = _ranges[range.value];
     final from = bars.last.day.subtract(Duration(days: days));
-    final daily = [
-      for (final b in bars)
-        if (!b.day.isBefore(from)) b,
-    ];
-    final shown = weekly ? weeklyBars(daily) : daily;
+    // Indicators read the whole series, so they are settled at the left
+    // edge of the range.
+    final history = useMemoized(() => weekly ? weeklyBars(bars) : bars, [
+      bars,
+      weekly,
+    ]);
+    final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
+    final shown = history.sublist(start);
     final screen = MediaQuery.sizeOf(context);
     // Full screen draws the candles over the whole window, above the
     // page's readable column and the sidebar, through an overlay portal so
@@ -127,11 +132,16 @@ class _Charts extends HookWidget {
             if (v.isNotEmpty) range.value = v.first;
           },
         ),
-        MinimalSwitch(
-          value: overlay.value,
-          label: 'TPO overlay',
-          showLabel: true,
-          onChanged: (v) => overlay.value = v,
+        MinimalToggleGroup<ChartIndicator>(
+          small: true,
+          multiple: true,
+          allowEmpty: true,
+          selected: shownIndicators.value,
+          items: [
+            for (final i in ChartIndicator.values)
+              MinimalToggleItem(i, label: i.label),
+          ],
+          onChanged: (v) => shownIndicators.value = v,
         ),
         MinimalIconButton(
           inFull ? LucideIcons.minimize2 : LucideIcons.maximize2,
@@ -141,10 +151,28 @@ class _Charts extends HookWidget {
       ],
     );
 
-    Widget panel() => CandlestickPanel(
-      bars: shown,
-      weekly: weekly,
-      overlay: overlay.value ? state.profile : null,
+    final active = shownIndicators.value;
+    Widget panel() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Expanded(
+          child: CandlestickPanel(
+            bars: shown,
+            history: history,
+            from: start,
+            weekly: weekly,
+            indicators: active,
+            overlay: active.contains(ChartIndicator.tpo) ? state.profile : null,
+          ),
+        ),
+        if (active.isNotEmpty) ...[
+          const MinimalGap(MinimalSpacing.s8),
+          ChartLegend([
+            for (final i in ChartIndicator.values)
+              if (active.contains(i)) ...i.legend,
+          ]),
+        ],
+      ],
     );
     final title = weekly ? 'Weekly candles' : 'Daily candles';
 
@@ -154,7 +182,7 @@ class _Charts extends HookWidget {
         // On a desktop window both charts fit on one screen.
         final chartHeight = wide
             ? (screen.height - 410).clamp(260.0, 640.0)
-            : 300.0;
+            : 380.0;
 
         final candles = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
