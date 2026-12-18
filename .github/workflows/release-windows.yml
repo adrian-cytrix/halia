@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.6.1:** the TPO on the stock chart is drawn month by
+            **New in 2.6.2:** fixes Halia closing straight away on start-up
+            in 2.5.0 to 2.6.1 (the receipt reader's Windows text recognition
+            crashed while loading).
+
+            **2.6.1:** the TPO on the stock chart is drawn month by
             month: each month gets its own profile, value area and VAH, POC
             and VAL lines over its own candles. Choose how many months to
             show with the gear beside TPO in the chart legend (3 by default).
