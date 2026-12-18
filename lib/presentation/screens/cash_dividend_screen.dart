@@ -12,6 +12,7 @@ import '../bloc/stocks/stocks_bloc.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../widgets/lookups.dart';
+import '../widgets/side_sheet.dart';
 
 /// Records a cash dividend: money received into an account, counted as
 /// investment income and tagged with the stock. Shares and average cost
@@ -83,7 +84,10 @@ class CashDividendScreen extends HookWidget {
     }
 
     return MinimalScaffold(
-      topBar: const MinimalAppBar(title: 'Cash dividend'),
+      topBar: MinimalAppBar(
+        title: 'Cash dividend',
+        leading: sideSheetLeading(context),
+      ),
       body: MinimalForm(
         onSubmit: submit,
         child: MinimalFormSection(

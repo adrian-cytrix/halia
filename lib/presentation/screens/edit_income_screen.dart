@@ -7,6 +7,7 @@ import '../bloc/income/income_bloc.dart';
 import '../icons.dart';
 import '../widgets/lookups.dart';
 import '../widgets/transaction_form.dart';
+import '../widgets/side_sheet.dart';
 
 class EditIncomeScreen extends StatelessWidget {
   const EditIncomeScreen({super.key, required this.incomeId});
@@ -21,7 +22,10 @@ class EditIncomeScreen extends StatelessWidget {
         : null;
     if (income == null) {
       return MinimalScaffold(
-        topBar: const MinimalAppBar(title: 'Income'),
+        topBar: MinimalAppBar(
+          title: 'Income',
+          leading: sideSheetLeading(context),
+        ),
         body: state is IncomeLoaded
             ? const MinimalEmptyState(
                 icon: LucideIcons.banknote,
