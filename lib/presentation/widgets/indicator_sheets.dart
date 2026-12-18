@@ -1,0 +1,438 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
+
+import '../../domain/stocks/chart_indicator.dart';
+import '../bloc/stocks/chart_indicators_cubit.dart';
+import '../icons.dart';
+import 'stock_charts.dart';
+
+/// TradingView-style indicator controls for the stock chart: a list of
+/// what's on the chart (each with show/hide, settings and remove) and a
+/// sheet to add more.
+
+/// Opens the Indicators sheet: add an indicator, or manage those on the
+/// chart.
+Future<void> openIndicatorsSheet(BuildContext context) {
+  final cubit = context.read<ChartIndicatorsCubit>();
+  return showMinimalSheet<void>(
+    context,
+    title: 'Indicators',
+    builder: (_) =>
+        BlocProvider.value(value: cubit, child: const _IndicatorsSheet()),
+  );
+}
+
+/// Opens the settings of the indicator with [id].
+Future<void> openIndicatorSettings(BuildContext context, int id) {
+  final cubit = context.read<ChartIndicatorsCubit>();
+  final config = cubit.state.items.where((i) => i.id == id).firstOrNull;
+  if (config == null) return Future.value();
+  return showMinimalSheet<void>(
+    context,
+    title: config.kind.title,
+    builder: (_) => BlocProvider.value(
+      value: cubit,
+      child: _IndicatorSettings(id: id),
+    ),
+  );
+}
+
+class _IndicatorsSheet extends StatelessWidget {
+  const _IndicatorsSheet();
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<ChartIndicatorsCubit>().state;
+    final cubit = context.read<ChartIndicatorsCubit>();
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        const MinimalSectionHeader('Add'),
+        MinimalListSection(
+          children: [
+            for (final kind in IndicatorKind.values)
+              () {
+                final taken =
+                    kind.single && state.items.any((i) => i.kind == kind);
+                return MinimalListTile(
+                  title: kind.title,
+                  subtitle: taken ? 'Already on the chart' : null,
+                  icon: LucideIcons.plus,
+                  enabled: !taken,
+                  onTap: taken
+                      ? null
+                      : () async {
+                          final id = await cubit.add(kind);
+                          if (id != null &&
+                              kind != IndicatorKind.tpo &&
+                              context.mounted) {
+                            await openIndicatorSettings(context, id);
+                          }
+                        },
+                );
+              }(),
+          ],
+        ),
+        MinimalSectionHeader('On the chart', count: '${state.items.length}'),
+        if (state.items.isEmpty)
+          const MinimalEmptyState(
+            icon: LucideIcons.chartLine,
+            title: 'No indicators',
+            body: 'Add one above.',
+          )
+        else
+          Padding(
+            padding: MinimalInsets.horizontal16Vertical8,
+            child: IndicatorChips(items: state.items),
+          ),
+      ],
+    );
+  }
+}
+
+/// One row per indicator: its colour, its name and settings, and buttons
+/// to hide or show it, open its settings and remove it. Shown over the
+/// chart, as on TradingView, and in the Indicators sheet.
+class IndicatorChips extends StatelessWidget {
+  const IndicatorChips({super.key, required this.items});
+
+  final List<IndicatorConfig> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    final cubit = context.read<ChartIndicatorsCubit>();
+    return Wrap(
+      spacing: MinimalSpacing.s16,
+      runSpacing: 0,
+      children: [
+        for (final c in items)
+          Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              for (final (_, color) in indicatorLegend(c).take(3))
+                Padding(
+                  padding: const EdgeInsets.only(right: 2),
+                  child: SizedBox(
+                    width: 8,
+                    height: 8,
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: color,
+                        borderRadius: BorderRadius.circular(2),
+                      ),
+                    ),
+                  ),
+                ),
+              const MinimalGap(MinimalSpacing.s4),
+              Flexible(
+                child: Text(
+                  c.label,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.text.caption.copyWith(
+                    color: c.visible ? t.foreground : t.mutedForeground,
+                    decoration: c.visible ? null : TextDecoration.lineThrough,
+                  ),
+                ),
+              ),
+              MinimalIconButton(
+                c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
+                label: c.visible ? 'Hide ${c.label}' : 'Show ${c.label}',
+                size: MinimalButtonSize.small,
+                onPressed: () => cubit.toggle(c.id),
+              ),
+              if (c.kind != IndicatorKind.tpo)
+                MinimalIconButton(
+                  LucideIcons.settings,
+                  label: '${c.label} settings',
+                  size: MinimalButtonSize.small,
+                  onPressed: () => openIndicatorSettings(context, c.id),
+                ),
+              MinimalIconButton(
+                LucideIcons.x,
+                label: 'Remove ${c.label}',
+                size: MinimalButtonSize.small,
+                onPressed: () => cubit.remove(c.id),
+              ),
+            ],
+          ),
+      ],
+    );
+  }
+}
+
+/// The settings of one indicator. Each valid change is applied (and
+/// saved) straight away; a value out of range shows why and isn't saved.
+class _IndicatorSettings extends HookWidget {
+  const _IndicatorSettings({required this.id});
+
+  final int id;
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<ChartIndicatorsCubit>();
+    final config = context.select<ChartIndicatorsCubit, IndicatorConfig?>(
+      (c) => c.state.items.where((i) => i.id == id).firstOrNull,
+    );
+    final first = useMemoized(() => config);
+    final error = useState<String?>(null);
+    if (config == null || first == null) {
+      return const MinimalEmptyState(
+        icon: LucideIcons.chartLine,
+        title: 'This indicator was removed',
+      );
+    }
+
+    void apply(IndicatorConfig next) {
+      error.value = next.problem;
+      if (next.problem == null) cubit.update(next);
+    }
+
+    Widget number(
+      String label,
+      num start,
+      IndicatorConfig Function(num v) change, {
+      bool decimal = false,
+    }) => _NumberField(
+      label: label,
+      start: start,
+      decimal: decimal,
+      onChanged: (v) => apply(change(v)),
+    );
+
+    final kind = config.kind;
+    return ListView(
+      shrinkWrap: true,
+      padding: MinimalInsets.screen,
+      children: [
+        if (kind.hasSource) ...[
+          number(
+            'Length',
+            first.length,
+            (v) => config.copyWith(length: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          MinimalSelect<PriceSource>(
+            label: 'Source',
+            value: config.source,
+            options: [
+              for (final s in PriceSource.values)
+                MinimalSelectOption(s, s.label),
+            ],
+            onChanged: (s) => apply(config.copyWith(source: s)),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.bb) ...[
+          number(
+            'Std dev',
+            first.stdDev,
+            (v) => config.copyWith(stdDev: v.toDouble()),
+            decimal: true,
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.ichimoku) ...[
+          number(
+            'Conversion line (Tenkan)',
+            first.conversion,
+            (v) => config.copyWith(conversion: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          number(
+            'Base line (Kijun)',
+            first.base,
+            (v) => config.copyWith(base: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          number(
+            'Leading span B',
+            first.spanB,
+            (v) => config.copyWith(spanB: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          number(
+            'Displacement',
+            first.displacement,
+            (v) => config.copyWith(displacement: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.volume) ...[
+          number(
+            'Volume MA length',
+            first.length,
+            (v) => config.copyWith(length: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (error.value case final e?) ...[
+          Text(
+            e,
+            style: context.minimalTheme.text.caption.copyWith(
+              color: context.minimalTheme.destructive,
+            ),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        Text('Line width', style: context.minimalTheme.text.label),
+        const MinimalGap(MinimalSpacing.s8),
+        MinimalSegmentedButton<double>(
+          value: config.width <= 1.2
+              ? 1.2
+              : config.width <= 2
+              ? 2
+              : 3,
+          small: true,
+          segments: const [
+            MinimalButtonSegment(1.2, 'Thin'),
+            MinimalButtonSegment(2, 'Medium'),
+            MinimalButtonSegment(3, 'Thick'),
+          ],
+          onChanged: (w) => apply(config.copyWith(width: w)),
+        ),
+        if (kind != IndicatorKind.ichimoku) ...[
+          const MinimalGap(MinimalSpacing.s16),
+          Text('Colour', style: context.minimalTheme.text.label),
+          const MinimalGap(MinimalSpacing.s8),
+          MinimalColorPicker(
+            value: Color(config.color),
+            swatches: [for (final c in IndicatorConfig.palette) Color(c)],
+            areaHeight: 120,
+            onChanged: (c) => apply(config.copyWith(color: c.toARGB32())),
+          ),
+        ],
+      ],
+    );
+  }
+}
+
+class _NumberField extends HookWidget {
+  const _NumberField({
+    required this.label,
+    required this.start,
+    required this.onChanged,
+    this.decimal = false,
+  });
+
+  final String label;
+  final num start;
+  final bool decimal;
+  final ValueChanged<num> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final controller = useTextEditingController(
+      text: decimal ? '$start' : '${start.toInt()}',
+    );
+    final bad = useState(false);
+    return MinimalTextField(
+      label: label,
+      controller: controller,
+      keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+      invalid: bad.value,
+      onChanged: (text) {
+        final v = decimal ? double.tryParse(text) : int.tryParse(text);
+        bad.value = v == null;
+        if (v != null) onChanged(v);
+      },
+    );
+  }
+}
+
+/// The indicator legend drawn in the chart's top-left corner, as on
+/// TradingView: one compact line per indicator with its colour, name and
+/// settings, and small buttons to hide, edit or remove it. It sits on the
+/// chart's white paper, so it uses the chart's own ink.
+class ChartIndicatorLegend extends StatelessWidget {
+  const ChartIndicatorLegend({super.key, required this.items});
+
+  final List<IndicatorConfig> items;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    final cubit = context.read<ChartIndicatorsCubit>();
+    final text = t.text.caption.copyWith(fontSize: 11, height: 1.2);
+    Widget tap(IconData icon, String label, VoidCallback onTap) => Semantics(
+      button: true,
+      label: label,
+      excludeSemantics: true,
+      child: MouseRegion(
+        cursor: SystemMouseCursors.click,
+        child: GestureDetector(
+          behavior: HitTestBehavior.opaque,
+          onTap: onTap,
+          child: Padding(
+            padding: const EdgeInsets.all(4),
+            child: Icon(icon, size: 13, color: CandleInk.muted),
+          ),
+        ),
+      ),
+    );
+
+    return Column(
+      mainAxisSize: MainAxisSize.min,
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        for (final c in items)
+          DecoratedBox(
+            decoration: BoxDecoration(
+              color: CandleInk.paper.withValues(alpha: 0.85),
+              borderRadius: BorderRadius.circular(4),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.only(left: 4),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  for (final (_, color) in indicatorLegend(c).take(3))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 2),
+                      child: SizedBox(
+                        width: 7,
+                        height: 7,
+                        child: DecoratedBox(
+                          decoration: BoxDecoration(
+                            color: color,
+                            borderRadius: BorderRadius.circular(2),
+                          ),
+                        ),
+                      ),
+                    ),
+                  const SizedBox(width: 4),
+                  Text(
+                    c.label,
+                    style: text.copyWith(
+                      color: c.visible ? CandleInk.ink : CandleInk.muted,
+                      decoration: c.visible ? null : TextDecoration.lineThrough,
+                    ),
+                  ),
+                  const SizedBox(width: 2),
+                  tap(
+                    c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
+                    c.visible ? 'Hide ${c.label}' : 'Show ${c.label}',
+                    () => cubit.toggle(c.id),
+                  ),
+                  if (c.kind != IndicatorKind.tpo)
+                    tap(
+                      LucideIcons.settings,
+                      '${c.label} settings',
+                      () => openIndicatorSettings(context, c.id),
+                    ),
+                  tap(
+                    LucideIcons.x,
+                    'Remove ${c.label}',
+                    () => cubit.remove(c.id),
+                  ),
+                ],
+              ),
+            ),
+          ),
+      ],
+    );
+  }
+}

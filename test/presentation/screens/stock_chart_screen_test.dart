@@ -4,12 +4,16 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
+import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/injection.dart';
+import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
 import 'package:halia/presentation/icons.dart';
 import 'package:halia/presentation/widgets/stock_charts.dart';
+import 'package:minimal_ui/minimal_ui.dart' show MinimalTextField;
 import 'package:mocktail/mocktail.dart';
 
 import '../../support/sample_bars.dart';
@@ -17,13 +21,30 @@ import 'harness.dart';
 
 class _MockStockRepository extends Mock implements StockRepository {}
 
+class _MockSettings extends Mock implements SettingsRepository {}
+
 void main() {
   setUpAll(Harness.registerFallbacks);
   late _MockStockRepository repo;
 
+  late _MockSettings settings;
+  final saved = <List<IndicatorConfig>>[];
+
+  setUpAll(() => registerFallbackValue(<IndicatorConfig>[]));
   setUp(() {
     repo = _MockStockRepository();
-    getIt.registerFactory<StockChartCubit>(() => StockChartCubit(repo));
+    settings = _MockSettings();
+    saved.clear();
+    when(() => settings.getChartIndicators())
+        .thenAnswer((_) async => IndicatorConfig.starter);
+    when(() => settings.saveChartIndicators(any())).thenAnswer((i) async {
+      saved.add(i.positionalArguments.first as List<IndicatorConfig>);
+    });
+    getIt
+      ..registerFactory<StockChartCubit>(() => StockChartCubit(repo))
+      ..registerFactory<ChartIndicatorsCubit>(
+        () => ChartIndicatorsCubit(settings),
+      );
   });
   tearDown(() => getIt.reset());
 
@@ -59,21 +80,30 @@ void main() {
     CandlestickPanel panel() =>
         tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
     expect(panel().overlay?.month, DateTime(2026, 12));
-    await tester.tap(find.text('TPO').first);
+    await tester.tap(find.bySemanticsLabel('Hide TPO'));
     await tester.pumpAndSettle();
     expect(panel().overlay, isNull);
-    for (final name in ['MA', 'EMA', 'BB', 'Ichimoku', 'Vol']) {
-      await tester.tap(find.text(name).first);
-      await tester.pumpAndSettle();
-    }
-    expect(panel().indicators, {
-      ChartIndicator.ma,
-      ChartIndicator.ema,
-      ChartIndicator.bb,
-      ChartIndicator.ichimoku,
-      ChartIndicator.volume,
-    });
-    expect(find.text('Kijun 26'), findsOneWidget);
+
+    // Add an MA from the Indicators sheet; its settings open, and a new
+    // length shows on the chart as it's typed, and is saved.
+    await tester.tap(find.text('Indicators'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Moving Average'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(MinimalTextField).first, '50');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(
+      panel().indicators.single,
+      isA<IndicatorConfig>()
+          .having((i) => i.kind, 'kind', IndicatorKind.sma)
+          .having((i) => i.length, 'length', 50),
+    );
+    expect(find.text('MA 50'), findsOneWidget);
+    expect(saved.last.last.length, 50);
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.bySemanticsLabel('3Y, weekly bars'));

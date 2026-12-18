@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/price_bar.dart';
+import '../../domain/stocks/chart_indicator.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
 import 'charts.dart';
@@ -50,13 +51,7 @@ abstract final class CandleInk {
   static const valueBar = Color(0x40000000);
   static const pocBar = Color(0x8C000000);
 
-  // Indicator lines: distinct hues over the white paper.
-  static const ma20 = Color(0xFF2563EB);
-  static const ma50 = Color(0xFFF59E0B);
-  static const ema9 = Color(0xFF7C3AED);
-  static const ema21 = Color(0xFFDB2777);
-  static const bb = Color(0xFF0891B2);
-  static const bbFill = Color(0x140891B2);
+  // Ichimoku lines: fixed hues over the white paper.
   static const tenkan = Color(0xFFE11D48);
   static const kijun = Color(0xFF1E40AF);
   static const spanA = Color(0xFF16A34A);
@@ -65,41 +60,20 @@ abstract final class CandleInk {
   static const lagging = Color(0xFF84CC16);
   static const volumeUp = Color(0xFFA1A1AA);
   static const volumeDown = Color(0xFF3F3F46);
-  static const volumeMa = Color(0xFFF59E0B);
 }
 
-/// What can be drawn over (or under) the candles.
-enum ChartIndicator {
-  tpo('TPO'),
-  ma('MA'),
-  ema('EMA'),
-  bb('BB'),
-  ichimoku('Ichimoku'),
-  volume('Vol');
-
-  const ChartIndicator(this.label);
-
-  final String label;
-
-  /// Legend entries: the lines this indicator draws and their colours.
-  List<(String, Color)> get legend => switch (this) {
-    tpo => const [('TPO POC / value area', CandleInk.pocBar)],
-    ma => const [('MA 20', CandleInk.ma20), ('MA 50', CandleInk.ma50)],
-    ema => const [('EMA 9', CandleInk.ema9), ('EMA 21', CandleInk.ema21)],
-    bb => const [('BB 20, 2', CandleInk.bb)],
-    ichimoku => const [
-      ('Tenkan 9', CandleInk.tenkan),
-      ('Kijun 26', CandleInk.kijun),
-      ('Span A', CandleInk.spanA),
-      ('Span B 52', CandleInk.spanB),
-      ('Chikou', CandleInk.lagging),
-    ],
-    volume => const [
-      ('Volume', CandleInk.volumeDown),
-      ('Vol MA 20', CandleInk.volumeMa),
-    ],
-  };
-}
+/// Legend entries for [c]: the lines it draws and their colours.
+List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
+  IndicatorKind.tpo => const [('TPO', CandleInk.pocBar)],
+  IndicatorKind.ichimoku => [
+    ('Tenkan ${c.conversion}', CandleInk.tenkan),
+    ('Kijun ${c.base}', CandleInk.kijun),
+    ('Span A', CandleInk.spanA),
+    ('Span B ${c.spanB}', CandleInk.spanB),
+    ('Chikou ${c.displacement}', CandleInk.lagging),
+  ],
+  _ => [(c.label, Color(c.color))],
+};
 
 /// Decimals that show a step of [step] on an axis.
 int _decimalsFor(double step) {
@@ -125,18 +99,18 @@ class CandlestickPanel extends StatelessWidget {
     required this.bars,
     this.overlay,
     this.weekly = false,
-    this.indicators = const {},
+    this.indicators = const [],
     this.history,
     this.from = 0,
   });
 
   final List<PriceBar> bars;
-  final Set<ChartIndicator> indicators;
+
+  /// Visible indicators, in drawing order. A TPO entry is drawn from
+  /// [overlay]; the others are computed here.
+  final List<IndicatorConfig> indicators;
   final List<PriceBar>? history;
   final int from;
-
-  /// Bars the Ichimoku cloud is drawn ahead of the latest bar.
-  static const _ahead = 26;
 
   /// Each bar is a week, dated on its first trading day.
   final bool weekly;
@@ -171,7 +145,10 @@ class CandlestickPanel extends StatelessWidget {
       lo = math.min(lo, v);
       hi = math.max(hi, v);
     }
-    final ahead = indicators.contains(ChartIndicator.ichimoku) ? _ahead : 0;
+    final ahead = [
+      for (final i in indicators)
+        if (i.kind == IndicatorKind.ichimoku) i.displacement,
+    ].fold<int>(0, math.max);
     final maxX = bars.length - 0.5 + ahead;
     final span = hi - lo;
     final step = niceStep(span == 0 ? hi.abs() + 1 : span);
@@ -415,7 +392,9 @@ class CandlestickPanel extends StatelessWidget {
                   ),
               ],
             );
-            if (!indicators.contains(ChartIndicator.volume)) return priced;
+            if (!indicators.any((i) => i.kind == IndicatorKind.volume)) {
+              return priced;
+            }
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -428,6 +407,7 @@ class CandlestickPanel extends StatelessWidget {
                       painter: _VolumePainter(
                         bars: bars,
                         average: lines.volumeAverage,
+                        averageColor: lines.volumeColor,
                         maxX: maxX,
                         rightAxis: _rightAxis,
                         bodyWidth: body,
@@ -450,7 +430,13 @@ class CandlestickPanel extends StatelessWidget {
 
 /// The indicator lines for the shown bars, from the whole history.
 class _IndicatorLines {
-  _IndicatorLines(this.bars, this.fills, this.priceValues, this.volumeAverage);
+  _IndicatorLines(
+    this.bars,
+    this.fills,
+    this.priceValues,
+    this.volumeAverage,
+    this.volumeColor,
+  );
 
   final List<LineChartBarData> bars;
   final List<BetweenBarsData> fills;
@@ -458,16 +444,35 @@ class _IndicatorLines {
   /// Every plotted price, to fit the y axis.
   final List<double> priceValues;
 
-  /// 20-bar volume average for the shown bars (null where unsettled).
+  /// The volume average for the shown bars (null where unsettled).
   final List<double?> volumeAverage;
+  final Color volumeColor;
+
+  static List<double> _source(List<PriceBar> h, PriceSource s) => [
+    for (final b in h)
+      switch (s) {
+        PriceSource.close => b.close.toDouble(),
+        PriceSource.open => b.open.toDouble(),
+        PriceSource.high => b.high.toDouble(),
+        PriceSource.low => b.low.toDouble(),
+        PriceSource.hl2 => (b.high.toDouble() + b.low.toDouble()) / 2,
+        PriceSource.hlc3 =>
+          (b.high.toDouble() + b.low.toDouble() + b.close.toDouble()) / 3,
+        PriceSource.ohlc4 =>
+          (b.open.toDouble() +
+                  b.high.toDouble() +
+                  b.low.toDouble() +
+                  b.close.toDouble()) /
+              4,
+      },
+  ];
 
   static _IndicatorLines of(
     List<PriceBar> history, {
     required int from,
     required int count,
-    required Set<ChartIndicator> indicators,
+    required List<IndicatorConfig> indicators,
   }) {
-    final closes = [for (final b in history) b.close.toDouble()];
     final bars = <LineChartBarData>[];
     final fills = <BetweenBarsData>[];
     final values = <double>[];
@@ -510,78 +515,98 @@ class _IndicatorLines {
       if (l.spots.isNotEmpty) bars.add(l);
     }
 
-    if (indicators.contains(ChartIndicator.ma)) {
-      add(line(sma(closes, 20), CandleInk.ma20));
-      add(line(sma(closes, 50), CandleInk.ma50));
-    }
-    if (indicators.contains(ChartIndicator.ema)) {
-      add(line(ema(closes, 9), CandleInk.ema9));
-      add(line(ema(closes, 21), CandleInk.ema21));
-    }
-    if (indicators.contains(ChartIndicator.bb)) {
-      final b = bollinger(closes);
-      final upper = line(b.upper, CandleInk.bb, width: 1);
-      final lower = line(b.lower, CandleInk.bb, width: 1);
-      if (upper.spots.isNotEmpty && lower.spots.isNotEmpty) {
-        bars
-          ..add(upper)
-          ..add(lower);
-        fills.add(
-          BetweenBarsData(
-            fromIndex: bars.length - 2,
-            toIndex: bars.length - 1,
-            color: CandleInk.bbFill,
-          ),
-        );
-      }
-      add(line(b.middle, CandleInk.bb, width: 1, dash: const [4, 3]));
-    }
-    if (indicators.contains(ChartIndicator.ichimoku)) {
-      final k = ichimoku(
-        [for (final b in history) b.high.toDouble()],
-        [for (final b in history) b.low.toDouble()],
-        closes,
+    void band(LineChartBarData upper, LineChartBarData lower, Color fill) {
+      if (upper.spots.isEmpty || lower.spots.isEmpty) return;
+      bars
+        ..add(upper)
+        ..add(lower);
+      fills.add(
+        BetweenBarsData(
+          fromIndex: bars.length - 2,
+          toIndex: bars.length - 1,
+          color: fill,
+        ),
       );
-      // The cloud is drawn only where both spans exist, so the fill
-      // between them lines up.
-      List<double?> both(List<double?> v) => [
-        for (var i = 0; i < v.length; i++)
-          k.spanA[i] != null && k.spanB[i] != null ? v[i] : null,
-      ];
-      final a = line(
-        both(k.spanA),
-        CandleInk.spanA,
-        width: 0.8,
-        extra: CandlestickPanel._ahead,
-      );
-      final b = line(
-        both(k.spanB),
-        CandleInk.spanB,
-        width: 0.8,
-        extra: CandlestickPanel._ahead,
-      );
-      if (a.spots.isNotEmpty && b.spots.isNotEmpty) {
-        bars
-          ..add(a)
-          ..add(b);
-        fills.add(
-          BetweenBarsData(
-            fromIndex: bars.length - 2,
-            toIndex: bars.length - 1,
-            color: CandleInk.cloud,
-          ),
-        );
-      }
-      add(line(k.conversion, CandleInk.tenkan));
-      add(line(k.base, CandleInk.kijun));
-      add(line(k.lagging, CandleInk.lagging, width: 1));
     }
+
     List<double?> volumeAverage = const [];
-    if (indicators.contains(ChartIndicator.volume)) {
-      final avg = sma([for (final b in history) b.volume.toDouble()], 20);
-      volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
+    var volumeColor = CandleInk.volumeDown;
+    for (final c in indicators) {
+      final color = Color(c.color);
+      switch (c.kind) {
+        case IndicatorKind.sma:
+          add(
+            line(
+              sma(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.ema:
+          add(
+            line(
+              ema(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.bb:
+          final b = bollinger(
+            _source(history, c.source),
+            n: c.length,
+            width: c.stdDev,
+          );
+          band(
+            line(b.upper, color, width: c.width),
+            line(b.lower, color, width: c.width),
+            color.withValues(alpha: 0.08),
+          );
+          add(line(b.middle, color, width: 1, dash: const [4, 3]));
+        case IndicatorKind.ichimoku:
+          final k = ichimoku(
+            [for (final b in history) b.high.toDouble()],
+            [for (final b in history) b.low.toDouble()],
+            [for (final b in history) b.close.toDouble()],
+            conversionPeriod: c.conversion,
+            basePeriod: c.base,
+            spanBPeriod: c.spanB,
+            displacement: c.displacement,
+          );
+          // The cloud is drawn only where both spans exist, so the fill
+          // between them lines up.
+          List<double?> both(List<double?> v) => [
+            for (var i = 0; i < v.length; i++)
+              k.spanA[i] != null && k.spanB[i] != null ? v[i] : null,
+          ];
+          band(
+            line(
+              both(k.spanA),
+              CandleInk.spanA,
+              width: 0.8,
+              extra: c.displacement,
+            ),
+            line(
+              both(k.spanB),
+              CandleInk.spanB,
+              width: 0.8,
+              extra: c.displacement,
+            ),
+            CandleInk.cloud,
+          );
+          add(line(k.conversion, CandleInk.tenkan, width: c.width));
+          add(line(k.base, CandleInk.kijun, width: c.width));
+          add(line(k.lagging, CandleInk.lagging, width: 1));
+        case IndicatorKind.volume:
+          final avg = sma([
+            for (final b in history) b.volume.toDouble(),
+          ], c.length);
+          volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
+          volumeColor = color;
+        case IndicatorKind.tpo:
+          break;
+      }
     }
-    return _IndicatorLines(bars, fills, values, volumeAverage);
+    return _IndicatorLines(bars, fills, values, volumeAverage, volumeColor);
   }
 }
 
@@ -591,6 +616,7 @@ class _VolumePainter extends CustomPainter {
   _VolumePainter({
     required this.bars,
     required this.average,
+    required this.averageColor,
     required this.maxX,
     required this.rightAxis,
     required this.bodyWidth,
@@ -599,6 +625,7 @@ class _VolumePainter extends CustomPainter {
 
   final List<PriceBar> bars;
   final List<double?> average;
+  final Color averageColor;
   final double maxX;
   final double rightAxis;
   final double bodyWidth;
@@ -640,7 +667,7 @@ class _VolumePainter extends CustomPainter {
     canvas.drawPath(
       path,
       Paint()
-        ..color = CandleInk.volumeMa
+        ..color = averageColor
         ..style = PaintingStyle.stroke
         ..strokeWidth = 1.2,
     );

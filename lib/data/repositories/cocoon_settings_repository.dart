@@ -1,9 +1,12 @@
+import 'dart:convert';
+
 import 'package:cocoon/cocoon.dart';
 import 'package:injectable/injectable.dart';
 
 import '../../domain/failures.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/settings_repository.dart';
+import '../../domain/stocks/chart_indicator.dart';
 import '../core/storage_guard.dart';
 
 /// Per-user settings in the user's own Cocoon file (`db.prefs`), so they
@@ -19,6 +22,7 @@ class CocoonSettingsRepository implements SettingsRepository {
   static const themePresetKey = 'theme_preset';
   static const themeModeKey = 'theme_mode';
   static const hideAmountsKey = 'hide_amounts';
+  static const chartIndicatorsKey = 'chart_indicators';
 
   static const presets = {
     'standard',
@@ -93,4 +97,29 @@ class CocoonSettingsRepository implements SettingsRepository {
     'saveHideAmounts',
     () => _db.prefs.setBool(hideAmountsKey, hide),
   );
+
+  @override
+  Future<List<IndicatorConfig>> getChartIndicators() =>
+      guardStorage('getChartIndicators', () async {
+        final stored = await _db.prefs.getString(chartIndicatorsKey);
+        if (stored == null) return IndicatorConfig.starter;
+        final Object? decoded;
+        try {
+          decoded = json.decode(stored);
+        } on FormatException {
+          return IndicatorConfig.starter;
+        }
+        if (decoded is! List) return IndicatorConfig.starter;
+        return [for (final e in decoded) ?IndicatorConfig.fromJson(e)];
+      });
+
+  @override
+  Future<void> saveChartIndicators(List<IndicatorConfig> indicators) =>
+      guardStorage(
+        'saveChartIndicators',
+        () => _db.prefs.setString(
+          chartIndicatorsKey,
+          json.encode([for (final i in indicators) i.toJson()]),
+        ),
+      );
 }

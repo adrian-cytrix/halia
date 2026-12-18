@@ -10,10 +10,13 @@ import '../../domain/models/price_bar.dart';
 import '../../domain/money/money.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../../domain/stocks/weekly_bars.dart';
+import '../../domain/stocks/chart_indicator.dart';
+import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../widgets/charts.dart';
+import '../widgets/indicator_sheets.dart';
 import '../widgets/stock_charts.dart';
 import 'stocks_screen.dart' show openTrade;
 
@@ -87,9 +90,7 @@ class _Charts extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final range = useState(1);
-    final shownIndicators = useState<Set<ChartIndicator>>(const {
-      ChartIndicator.tpo,
-    });
+    final indicatorState = context.watch<ChartIndicatorsCubit>().state;
     final bars = state.bars;
     final (_, days, weekly) = _ranges[range.value];
     final from = bars.last.day.subtract(Duration(days: days));
@@ -132,16 +133,12 @@ class _Charts extends HookWidget {
             if (v.isNotEmpty) range.value = v.first;
           },
         ),
-        MinimalToggleGroup<ChartIndicator>(
-          small: true,
-          multiple: true,
-          allowEmpty: true,
-          selected: shownIndicators.value,
-          items: [
-            for (final i in ChartIndicator.values)
-              MinimalToggleItem(i, label: i.label),
-          ],
-          onChanged: (v) => shownIndicators.value = v,
+        MinimalButton(
+          'Indicators',
+          icon: LucideIcons.chartSpline,
+          size: MinimalButtonSize.small,
+          variant: MinimalButtonVariant.secondary,
+          onPressed: () => openIndicatorsSheet(context),
         ),
         MinimalIconButton(
           inFull ? LucideIcons.minimize2 : LucideIcons.maximize2,
@@ -151,27 +148,44 @@ class _Charts extends HookWidget {
       ],
     );
 
-    final active = shownIndicators.value;
+    final active = indicatorState.visible;
     Widget panel() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (indicatorState.failure case final f?) ...[
+          Text(
+            "Couldn't save the indicators: ${f.userMessage}",
+            style: context.minimalTheme.text.caption.copyWith(
+              color: context.minimalTheme.destructive,
+            ),
+          ),
+          const MinimalGap(MinimalSpacing.s4),
+        ],
         Expanded(
-          child: CandlestickPanel(
-            bars: shown,
-            history: history,
-            from: start,
-            weekly: weekly,
-            indicators: active,
-            overlay: active.contains(ChartIndicator.tpo) ? state.profile : null,
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CandlestickPanel(
+                  bars: shown,
+                  history: history,
+                  from: start,
+                  weekly: weekly,
+                  indicators: active,
+                  overlay: active.any((i) => i.kind == IndicatorKind.tpo)
+                      ? state.profile
+                      : null,
+                ),
+              ),
+              // What's on the chart, each with hide, settings and remove.
+              if (indicatorState.items.isNotEmpty)
+                Positioned(
+                  left: MinimalSpacing.s8,
+                  top: MinimalSpacing.s4,
+                  child: ChartIndicatorLegend(items: indicatorState.items),
+                ),
+            ],
           ),
         ),
-        if (active.isNotEmpty) ...[
-          const MinimalGap(MinimalSpacing.s8),
-          ChartLegend([
-            for (final i in ChartIndicator.values)
-              if (active.contains(i)) ...i.legend,
-          ]),
-        ],
       ],
     );
     final title = weekly ? 'Weekly candles' : 'Daily candles';

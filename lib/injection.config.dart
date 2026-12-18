@@ -44,12 +44,12 @@ import 'domain/repositories/assistant_repository.dart' as _i106;
 import 'domain/repositories/attachment_repository.dart' as _i620;
 import 'domain/repositories/budget_repository.dart' as _i694;
 import 'domain/repositories/category_repository.dart' as _i615;
-import 'domain/repositories/expense_repository.dart' as _i175;
+import 'domain/repositories/expense_repository.dart' as _i176;
 import 'domain/repositories/income_repository.dart' as _i940;
 import 'domain/repositories/loan_repository.dart' as _i1073;
 import 'domain/repositories/receipt_text_reader.dart' as _i411;
 import 'domain/repositories/session_gateway.dart' as _i954;
-import 'domain/repositories/settings_repository.dart' as _i176;
+import 'domain/repositories/settings_repository.dart' as _i175;
 import 'domain/repositories/stock_repository.dart' as _i729;
 import 'presentation/bloc/account/account_bloc.dart' as _i559;
 import 'presentation/bloc/asset/asset_bloc.dart' as _i997;
@@ -65,6 +65,7 @@ import 'presentation/bloc/mcp/mcp_server_cubit.dart' as _i502;
 import 'presentation/bloc/receipt/receipt_scan_cubit.dart' as _i1041;
 import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
+import 'presentation/bloc/stocks/chart_indicators_cubit.dart' as _i809;
 import 'presentation/bloc/stocks/stock_chart_cubit.dart' as _i675;
 import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
 import 'presentation/bloc/transfer/transfer_bloc.dart' as _i217;
@@ -105,6 +106,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.factory<_i675.StockChartCubit>(
       () => _i675.StockChartCubit(gh<_i729.StockRepository>()),
     );
+    gh.factory<_i809.ChartIndicatorsCubit>(
+      () => _i809.ChartIndicatorsCubit(gh<_i175.SettingsRepository>()),
+    );
     gh.lazySingleton<_i255.SessionCubit>(
       () => _i255.SessionCubit(gh<_i954.SessionGateway>()),
     );
@@ -128,7 +132,7 @@ extension GetItInjectableX on _i174.GetIt {
         gh.lazySingleton<_i615.IncomeCategoryRepository>(
           () => _i714.CocoonIncomeCategoryRepository(gh<_i816.Cocoon>()),
         );
-        gh.lazySingleton<_i175.ExpenseRepository>(
+        gh.lazySingleton<_i176.ExpenseRepository>(
           () => _i730.CocoonExpenseRepository(
             gh<_i816.Cocoon>(),
             gh<_i302.Clock>(),
@@ -142,7 +146,7 @@ extension GetItInjectableX on _i174.GetIt {
           ),
         );
         gh.factory<_i479.ExpenseBloc>(
-          () => _i479.ExpenseBloc(gh<_i175.ExpenseRepository>()),
+          () => _i479.ExpenseBloc(gh<_i176.ExpenseRepository>()),
         );
         gh.lazySingleton<_i449.AssetRepository>(
           () =>
@@ -173,7 +177,7 @@ extension GetItInjectableX on _i174.GetIt {
         gh.lazySingleton<_i615.CategoryRepository>(
           () => _i714.CocoonCategoryRepository(gh<_i816.Cocoon>()),
         );
-        gh.lazySingleton<_i176.SettingsRepository>(
+        gh.lazySingleton<_i175.SettingsRepository>(
           () => _i939.CocoonSettingsRepository(gh<_i816.Cocoon>()),
         );
         gh.factory<_i590.AttachmentBloc>(
@@ -183,7 +187,7 @@ extension GetItInjectableX on _i174.GetIt {
           ),
         );
         gh.factory<_i718.SettingsBloc>(
-          () => _i718.SettingsBloc(gh<_i176.SettingsRepository>()),
+          () => _i718.SettingsBloc(gh<_i175.SettingsRepository>()),
         );
         gh.lazySingleton<_i1073.LoanRepository>(
           () =>
@@ -204,9 +208,9 @@ extension GetItInjectableX on _i174.GetIt {
         gh.lazySingleton<_i106.FinanceSnapshotSource>(
           () => _i474.RepositoryFinanceSnapshotSource(
             gh<_i302.Clock>(),
-            gh<_i176.SettingsRepository>(),
+            gh<_i175.SettingsRepository>(),
             gh<_i241.AccountRepository>(),
-            gh<_i175.ExpenseRepository>(),
+            gh<_i176.ExpenseRepository>(),
             gh<_i940.IncomeRepository>(),
             gh<_i1073.LoanRepository>(),
             gh<_i694.BudgetRepository>(),
