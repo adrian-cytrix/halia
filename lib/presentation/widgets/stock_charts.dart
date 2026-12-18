@@ -64,9 +64,17 @@ int _decimalsFor(double step) {
 /// edge, the value area as a band across the chart, the point of control
 /// as a line, and the month's candles shaded.
 class CandlestickPanel extends StatelessWidget {
-  const CandlestickPanel({super.key, required this.bars, this.overlay});
+  const CandlestickPanel({
+    super.key,
+    required this.bars,
+    this.overlay,
+    this.weekly = false,
+  });
 
   final List<PriceBar> bars;
+
+  /// Each bar is a week, dated on its first trading day.
+  final bool weekly;
   final MarketProfile? overlay;
 
   /// Room the price axis takes on the right and the dates below.
@@ -102,13 +110,27 @@ class CandlestickPanel extends StatelessWidget {
       for (var i = 1; i < bars.length; i++)
         if (bars[i].day.month != bars[i - 1].day.month) i,
     ];
-    final everyMonth = math.max(1, (monthStarts.length / 8).ceil());
-    final labelled = {
-      for (final (n, i) in monthStarts.indexed)
-        if (n % everyMonth == 0) i,
-    };
 
     final axis = t.text.caption.copyWith(color: CandleInk.muted, fontSize: 10);
+    // About one label per 80 px, so they never run into each other.
+    Map<int, String> labelsFor(double width) {
+      final everyMonth = math.max(
+        1,
+        (monthStarts.length / math.max(2, width ~/ 80)).ceil(),
+      );
+      // The year shows on the first label and wherever it changes.
+      final labels = <int, String>{};
+      int? lastYear;
+      for (final (n, i) in monthStarts.indexed) {
+        if (n % everyMonth != 0) continue;
+        final d = bars[i].day;
+        labels[i] = d.year == lastYear
+            ? _monthAbbr[d.month - 1]
+            : chartMonth(d);
+        lastYear = d.year;
+      }
+      return labels;
+    }
 
     final annotations = <HorizontalRangeAnnotation>[];
     final monthBand = <VerticalRangeAnnotation>[];
@@ -154,6 +176,7 @@ class CandlestickPanel extends StatelessWidget {
           builder: (context, c) {
             final slot = (c.maxWidth - 52) / bars.length;
             final body = (slot * 0.7).clamp(1.0, 14.0);
+            final labels = labelsFor(c.maxWidth - _rightAxis);
             final chart = CandlestickChart(
               CandlestickChartData(
                 minX: -0.5,
@@ -213,13 +236,10 @@ class CandlestickPanel extends StatelessWidget {
                       interval: 1,
                       getTitlesWidget: (v, meta) {
                         final i = v.round();
-                        if (i != v || !labelled.contains(i)) {
+                        if (i != v || !labels.containsKey(i)) {
                           return const SizedBox.shrink();
                         }
-                        final d = bars[i].day;
-                        final label = d.month == 1 || i == monthStarts.first
-                            ? chartMonth(d)
-                            : _monthAbbr[d.month - 1];
+                        final label = labels[i]!;
                         return SideTitleWidget(
                           meta: meta,
                           child: Text(label, style: axis),
@@ -241,7 +261,7 @@ class CandlestickPanel extends StatelessWidget {
                       String p(double v) =>
                           v.toStringAsFixed(math.max(2, _decimalsFor(step)));
                       return CandlestickTooltipItem(
-                        '${chartDay(b.day)}\n',
+                        '${weekly ? 'Week of ' : ''}${chartDay(b.day)}\n',
                         textStyle: style.copyWith(fontWeight: FontWeight.w600),
                         textAlign: TextAlign.left,
                         children: [

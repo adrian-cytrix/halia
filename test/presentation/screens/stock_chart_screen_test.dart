@@ -62,6 +62,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(panel().overlay, isNull);
 
+    await tester.tap(find.bySemanticsLabel('3Y, weekly bars'));
+    await tester.pumpAndSettle();
+    expect(panel().weekly, isTrue);
+    expect(find.text('WEEKLY CANDLES'), findsOneWidget);
+
     final earlier = find.bySemanticsLabel('Earlier month');
     await tester.ensureVisible(earlier);
     await tester.pumpAndSettle();

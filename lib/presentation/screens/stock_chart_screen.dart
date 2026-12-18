@@ -8,6 +8,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 import '../../domain/models/price_bar.dart';
 import '../../domain/money/money.dart';
 import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/weekly_bars.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
@@ -15,12 +16,14 @@ import '../widgets/charts.dart';
 import '../widgets/stock_charts.dart';
 import 'stocks_screen.dart' show openTrade;
 
-/// How far back the candlestick chart reaches, in calendar days.
-const _ranges = <(String, int)>[
-  ('1M', 31),
-  ('3M', 92),
-  ('6M', 183),
-  ('1Y', 366),
+/// How far back the candlestick chart reaches, in calendar days, and
+/// whether it draws weekly bars instead of daily ones.
+const _ranges = <(String, int, bool)>[
+  ('1M', 31, false),
+  ('3M', 92, false),
+  ('6M', 183, false),
+  ('1Y', 366, false),
+  ('3Y', 1096, true),
 ];
 
 /// One stock's chart page: daily candlesticks and its monthly TPO
@@ -84,12 +87,13 @@ class _Charts extends HookWidget {
     final range = useState(1);
     final overlay = useState(true);
     final bars = state.bars;
-    final days = _ranges[range.value].$2;
+    final (_, days, weekly) = _ranges[range.value];
     final from = bars.last.day.subtract(Duration(days: days));
-    final shown = [
+    final daily = [
       for (final b in bars)
         if (!b.day.isBefore(from)) b,
     ];
+    final shown = weekly ? weeklyBars(daily) : daily;
     final screen = MediaQuery.sizeOf(context);
 
     return LayoutBuilder(
@@ -104,25 +108,31 @@ class _Charts extends HookWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MinimalSectionHeader(
-              'Daily candles',
-              count: '${shown.length} days',
+              weekly ? 'Weekly candles' : 'Daily candles',
+              count: '${shown.length} ${weekly ? 'weeks' : 'days'}',
             ),
             Padding(
               padding: MinimalInsets.horizontal16Vertical8,
-              child: Row(
+              child: Wrap(
+                spacing: MinimalSpacing.s16,
+                runSpacing: MinimalSpacing.s8,
+                crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Expanded(
-                    child: MinimalSegmentedButton<int>(
-                      value: range.value,
-                      small: true,
-                      segments: [
-                        for (final (i, (label, _)) in _ranges.indexed)
-                          MinimalButtonSegment(i, label),
-                      ],
-                      onChanged: (i) => range.value = i,
-                    ),
+                  MinimalToggleGroup<int>(
+                    small: true,
+                    selected: {range.value},
+                    items: [
+                      for (final (i, (label, _, weekly)) in _ranges.indexed)
+                        MinimalToggleItem(
+                          i,
+                          label: label,
+                          semanticLabel: weekly ? '$label, weekly bars' : label,
+                        ),
+                    ],
+                    onChanged: (v) {
+                      if (v.isNotEmpty) range.value = v.first;
+                    },
                   ),
-                  const MinimalGap(MinimalSpacing.s16),
                   MinimalSwitch(
                     value: overlay.value,
                     label: 'TPO overlay',
@@ -138,6 +148,7 @@ class _Charts extends HookWidget {
                 height: chartHeight,
                 child: CandlestickPanel(
                   bars: shown,
+                  weekly: weekly,
                   overlay: overlay.value ? state.profile : null,
                 ),
               ),
