@@ -88,6 +88,11 @@ jobs:
 
             Your data stays on your computer.
 
+            **Ask AI about your money:** open **Ask AI** on Home (needs your own
+            Claude, OpenAI or Gemini API key), or turn on **Settings → Connect AI
+            apps** to let Claude Desktop, ChatGPT desktop, Codex, Claude Code or
+            Gemini CLI read your data while Halia is open, no API key needed.
+
             **Ask Claude, Codex or Gemini about your money:** download
             `halia-mcp-…-windows-x64.exe` (optional) and follow the
             [setup steps](https://github.com/adrian-cytrix/halia/tree/main/tools/halia-mcp#setup).
