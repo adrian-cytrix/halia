@@ -46,7 +46,11 @@ Other platforms can be built from source (see *Getting started* below).
   cost, accumulated depreciation and net value. Assets can be sold or
   disposed of.
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
-  realized gains, cash dividends and live prices.
+  realized gains, cash dividends and live prices. Each stock has a chart
+  (new in 2.6.0): daily candles from 1M to 1Y or 3Y weekly bars, the monthly
+  TPO profile (POC and 70% value area) drawn on the candles or beside them,
+  and indicators you configure yourself (MA, EMA, Bollinger Bands, Ichimoku,
+  volume), with a full-screen mode.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
@@ -72,6 +76,11 @@ Other platforms can be built from source (see *Getting started* below).
 | Income & expenses | Cobalt theme, dark |
 | --- | --- |
 | ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
+
+**Stock chart** (2.6.0): NIKL's December TPO over its daily candles, with
+the VAH, POC and VAL lines.
+
+![Stock chart with TPO](docs/screenshots/stock-chart-tpo.png)
 
 **Side panel forms** (2.5.1): a new expense opens on the right while History
 stays visible behind it.
