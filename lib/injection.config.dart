@@ -17,6 +17,7 @@ import 'package:http/http.dart' as _i519;
 import 'package:injectable/injectable.dart' as _i526;
 
 import 'data/assistant/http_ai_chat_client.dart' as _i763;
+import 'data/assistant/local_mcp_server.dart' as _i813;
 import 'data/assistant/repository_finance_snapshot_source.dart' as _i474;
 import 'data/assistant/secure_assistant_settings_repository.dart' as _i566;
 import 'data/cocoon/user_database.dart' as _i42;
@@ -57,6 +58,7 @@ import 'presentation/bloc/expense/expense_bloc.dart' as _i479;
 import 'presentation/bloc/income/income_bloc.dart' as _i109;
 import 'presentation/bloc/income/income_category_bloc.dart' as _i123;
 import 'presentation/bloc/loan/loan_bloc.dart' as _i535;
+import 'presentation/bloc/mcp/mcp_server_cubit.dart' as _i502;
 import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
 import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
@@ -192,6 +194,10 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i615.IncomeCategoryRepository>(),
           ),
         );
+        gh.lazySingleton<_i106.LocalMcpHost>(
+          () => _i813.LocalMcpServer(gh<_i106.FinanceSnapshotSource>()),
+          dispose: _i813.disposeLocalMcpServer,
+        );
         gh.factory<_i997.AssetBloc>(
           () => _i997.AssetBloc(gh<_i449.AssetRepository>()),
         );
@@ -216,6 +222,12 @@ extension GetItInjectableX on _i174.GetIt {
         );
         gh.factory<_i109.IncomeBloc>(
           () => _i109.IncomeBloc(gh<_i940.IncomeRepository>()),
+        );
+        gh.factory<_i502.McpServerCubit>(
+          () => _i502.McpServerCubit(
+            gh<_i106.AssistantSettingsRepository>(),
+            gh<_i106.LocalMcpHost>(),
+          ),
         );
       },
     );

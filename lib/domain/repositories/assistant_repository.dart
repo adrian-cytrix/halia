@@ -20,6 +20,24 @@ abstract class AssistantSettingsRepository {
   /// Whether the user agreed that their data is sent to the AI service.
   Future<bool> getConsent();
   Future<void> saveConsent(bool consent);
+
+  /// Whether Halia serves its MCP endpoint to AI apps while it is open.
+  Future<bool> getMcpEnabled();
+  Future<void> saveMcpEnabled(bool enabled);
+
+  /// The secret AI apps send to the MCP endpoint; created on first use.
+  Future<String> getMcpToken();
+
+  /// Replaces the token, so apps set up with the old one stop working.
+  Future<String> renewMcpToken();
+}
+
+/// Halia's own MCP server for AI apps on this computer, on 127.0.0.1 only.
+/// Every method may throw a `Failure`.
+abstract class LocalMcpHost {
+  /// Starts serving (restarting if running) and returns the endpoint URL.
+  Future<Uri> start({required int port, required String token});
+  Future<void> stop();
 }
 
 /// One request to an AI service. Every method may throw a `Failure`.

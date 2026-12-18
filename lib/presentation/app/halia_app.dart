@@ -17,6 +17,7 @@ import '../bloc/settings/settings_bloc.dart';
 import '../bloc/asset/asset_bloc.dart';
 import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/loan/loan_bloc.dart';
+import '../bloc/mcp/mcp_server_cubit.dart';
 import '../bloc/stocks/stocks_bloc.dart';
 import '../bloc/transfer/transfer_bloc.dart';
 import '../bloc/stocks/stocks_event.dart';
@@ -104,6 +105,11 @@ class _HomeAppState extends State<HomeApp> {
       providers: [
         BlocProvider<SettingsBloc>(
           create: (_) => getIt<SettingsBloc>()..add(const LoadSettings()),
+        ),
+        // Starts the AI-apps server at launch when the user turned it on.
+        BlocProvider<McpServerCubit>(
+          lazy: false,
+          create: (_) => getIt<McpServerCubit>()..load(),
         ),
         // Created on first use; the chat lasts until the app closes.
         BlocProvider<AssistantBloc>(

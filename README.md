@@ -74,7 +74,14 @@ the system keychain on your device, the app talks to the AI service directly
 saved. The figures the AI looks up are sent to that service with your
 questions.
 
-**From your AI app:** [`tools/halia-mcp`](tools/halia-mcp) is a read-only
+**From your AI app, no API key:** turn on Settings > **Connect AI apps**.
+While Halia is open it serves the same read-only tools to AI apps on your
+computer (Claude Desktop, ChatGPT desktop, Codex, Claude Code, Gemini CLI) at
+`http://127.0.0.1:47811/mcp`, protected by a token, so you can ask in the app
+and plan you already pay for. The screen shows a copy-ready setup for each
+app.
+
+**Without Halia open:** [`tools/halia-mcp`](tools/halia-mcp) is a read-only
 [MCP](https://modelcontextprotocol.io) server that lets Claude (Desktop or
 Code), Codex CLI or Gemini CLI read your Halia data and answer questions such
 as "Where did my money go last month?" or "How much do I still owe?". It runs

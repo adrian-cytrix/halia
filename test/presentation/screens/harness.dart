@@ -26,6 +26,7 @@ import 'package:halia/presentation/bloc/expense/expense_bloc.dart';
 import 'package:halia/presentation/bloc/income/income_bloc.dart';
 import 'package:halia/presentation/bloc/income/income_category_bloc.dart';
 import 'package:halia/presentation/bloc/loan/loan_bloc.dart';
+import 'package:halia/presentation/bloc/mcp/mcp_server_cubit.dart';
 import 'package:halia/presentation/bloc/session/session_cubit.dart';
 import 'package:halia/presentation/bloc/settings/settings_bloc.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_bloc.dart';
@@ -74,6 +75,9 @@ class MockAttachmentBloc extends MockBloc<AttachmentEvent, AttachmentState>
 
 class MockAssistantBloc extends MockBloc<AssistantEvent, AssistantState>
     implements AssistantBloc {}
+
+class MockMcpServerCubit extends MockCubit<McpServerState>
+    implements McpServerCubit {}
 
 class MockSessionCubit extends MockCubit<SessionState>
     implements SessionCubit {}
@@ -186,6 +190,7 @@ class Harness {
   final assets = MockAssetBloc();
   final attachments = MockAttachmentBloc();
   final assistant = MockAssistantBloc();
+  final mcp = MockMcpServerCubit();
   final session = MockSessionCubit();
 
   static void registerFallbacks() {
@@ -220,6 +225,7 @@ class Harness {
     when(() => assets.state).thenReturn(AssetLoaded([laptop]));
     when(() => attachments.state).thenReturn(AttachmentLoaded([lunchReceipt]));
     when(() => assistant.state).thenReturn(const AssistantState(loaded: true));
+    when(() => mcp.state).thenReturn(const McpServerState(loaded: true));
     when(() => session.state).thenReturn(const SessionReady());
     when(() => session.deleteLocalData()).thenAnswer((_) async {});
   }
@@ -258,6 +264,7 @@ class Harness {
           BlocProvider<AssetBloc>.value(value: assets),
           BlocProvider<AttachmentBloc>.value(value: attachments),
           BlocProvider<AssistantBloc>.value(value: assistant),
+          BlocProvider<McpServerCubit>.value(value: mcp),
         ],
         child: HaliaRouterApp(router: router),
       ),

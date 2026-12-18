@@ -1,3 +1,6 @@
+import 'dart:convert';
+import 'dart:math';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:injectable/injectable.dart';
 
@@ -17,6 +20,8 @@ class SecureAssistantSettingsRepository implements AssistantSettingsRepository {
   static const _prefix = 'halia.assistant.';
   static const providerKey = '${_prefix}provider';
   static const consentKey = '${_prefix}consent';
+  static const mcpEnabledKey = '${_prefix}mcp.enabled';
+  static const mcpTokenKey = '${_prefix}mcp.token';
   static String modelKey(AiProvider p) => '${_prefix}model.${p.name}';
   static String apiKeyKey(AiProvider p) => '${_prefix}key.${p.name}';
 
@@ -79,4 +84,33 @@ class SecureAssistantSettingsRepository implements AssistantSettingsRepository {
         ? _storage.write(key: consentKey, value: 'yes')
         : _storage.delete(key: consentKey),
   );
+
+  @override
+  Future<bool> getMcpEnabled() =>
+      _guard(() async => await _storage.read(key: mcpEnabledKey) == 'yes');
+
+  @override
+  Future<void> saveMcpEnabled(bool enabled) => _guard(
+    () => enabled
+        ? _storage.write(key: mcpEnabledKey, value: 'yes')
+        : _storage.delete(key: mcpEnabledKey),
+  );
+
+  @override
+  Future<String> getMcpToken() => _guard(() async {
+    final stored = await _storage.read(key: mcpTokenKey);
+    if (stored != null && stored.isNotEmpty) return stored;
+    return _newToken();
+  });
+
+  @override
+  Future<String> renewMcpToken() => _guard(_newToken);
+
+  Future<String> _newToken() async {
+    final random = Random.secure();
+    final bytes = List<int>.generate(24, (_) => random.nextInt(256));
+    final token = 'halia_${base64Url.encode(bytes).replaceAll('=', '')}';
+    await _storage.write(key: mcpTokenKey, value: token);
+    return token;
+  }
 }

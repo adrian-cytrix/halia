@@ -26,6 +26,7 @@ import '../screens/loans_screen.dart';
 import '../screens/manage_categories_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/cash_dividend_screen.dart';
+import '../screens/connect_ai_apps_screen.dart';
 import '../screens/stock_trade_screen.dart';
 import '../screens/stocks_screen.dart';
 import '../screens/transfer_screen.dart';
@@ -140,6 +141,7 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
       page(Routes.analytics, (_) => const AnalyticsScreen()),
       page(Routes.assistant, (_) => const AssistantScreen()),
       page(Routes.assistantSettings, (_) => const AssistantSettingsScreen()),
+      page(Routes.connectAiApps, (_) => const ConnectAiAppsScreen()),
       page(
         Routes.trade,
         (s) => StockTradeScreen(
