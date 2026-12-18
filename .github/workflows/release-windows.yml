@@ -56,6 +56,23 @@ jobs:
           }
           & "${env:ProgramFiles(x86)}\Inno Setup 6\ISCC.exe" "/DAppVersion=$v" installer/halia.iss
 
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: AI assistant server (halia-mcp.exe)
+        shell: pwsh
+        working-directory: tools/halia-mcp
+        run: |
+          $PSNativeCommandUseErrorActionPreference = $true
+          $v = "$env:TAG".TrimStart("v")
+          npm ci
+          npm test
+          npm run build:exe
+          $env:HALIA_MCP_EXE = "$PWD\dist\halia-mcp.exe"
+          node --test test/exe.test.js
+          Copy-Item dist/halia-mcp.exe "../../halia-mcp-$v-windows-x64.exe"
+
       - name: Publish release
         uses: softprops/action-gh-release@v2
         with:
@@ -70,6 +87,12 @@ jobs:
             open `halia.exe`.
 
             Your data stays on your computer.
+
+            **Ask Claude, Codex or Gemini about your money:** download
+            `halia-mcp-…-windows-x64.exe` (optional) and follow the
+            [setup steps](https://github.com/adrian-cytrix/halia/tree/main/tools/halia-mcp#setup).
+            It reads your Halia data and can't change it.
           files: |
             Halia-*-setup.exe
             Halia-*-windows-portable.zip
+            halia-mcp-*-windows-x64.exe

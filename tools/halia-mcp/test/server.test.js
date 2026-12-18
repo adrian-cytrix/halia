@@ -19,7 +19,9 @@ const file = makeFixture();
 const hash = (f) => createHash('sha256').update(readFileSync(f)).digest('hex');
 
 test('schema.generated.js matches cocoon.lock (run npm run gen-schema)', () => {
-  assert.equal(readFileSync(outPath, 'utf8'), render(parseLock(readFileSync(lockPath, 'utf8'))));
+  // Git may check files out with CRLF on Windows.
+  const lf = (t) => t.replace(/\r\n/g, '\n');
+  assert.equal(lf(readFileSync(outPath, 'utf8')), render(parseLock(readFileSync(lockPath, 'utf8'))));
 });
 
 test('table names follow Cocoon', () => {

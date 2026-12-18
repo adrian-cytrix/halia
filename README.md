@@ -63,7 +63,8 @@ prices are the only thing fetched from the internet.
 [MCP](https://modelcontextprotocol.io) server that lets Claude (Desktop or
 Code), Codex CLI or Gemini CLI read your Halia data and answer questions such
 as "Where did my money go last month?" or "How much do I still owe?". It runs
-on your computer and can't change your data. Setup steps are in its
+on your computer and can't change your data. Windows releases include a
+ready-to-use `halia-mcp-…-windows-x64.exe`; setup steps are in its
 [README](tools/halia-mcp/README.md). What the assistant reads is sent to that
 assistant's AI provider, like anything else you share in a chat.
 

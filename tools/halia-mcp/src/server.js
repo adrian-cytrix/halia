@@ -1,4 +1,3 @@
-#!/usr/bin/env node
 // Halia MCP server: lets AI assistants (Claude, Codex, Gemini) read and
 // analyze the transactions in a Halia database over stdio.
 //
@@ -6,7 +5,7 @@
 // copied into memory, and every tool works on that copy. Nothing here can
 // change the user's data; changes are made in the Halia app.
 //
-//   node src/server.js [--db <path to halia.cocoon>]
+//   node src/main.js [--db <path to halia.cocoon>]   (or the built halia-mcp.exe)
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js';
 import { realpathSync } from 'node:fs';
@@ -155,7 +154,7 @@ export function createServer(cache) {
   return server;
 }
 
-async function main() {
+export async function main() {
   const file = resolveDatabasePath();
   const cache = new SnapshotCache(file);
   const server = createServer(cache);
