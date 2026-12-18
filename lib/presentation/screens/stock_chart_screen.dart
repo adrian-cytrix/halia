@@ -1,5 +1,6 @@
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
@@ -71,15 +72,16 @@ class StockChartScreen extends StatelessWidget {
           title: 'No price history',
           body: 'DragonFi has no trading days for $symbol.',
         ),
-        final StockChartLoaded s => _Charts(state: s),
+        final StockChartLoaded s => _Charts(symbol: symbol, state: s),
       },
     );
   }
 }
 
 class _Charts extends HookWidget {
-  const _Charts({required this.state});
+  const _Charts({required this.symbol, required this.state});
 
+  final String symbol;
   final StockChartLoaded state;
 
   @override
@@ -95,6 +97,56 @@ class _Charts extends HookWidget {
     ];
     final shown = weekly ? weeklyBars(daily) : daily;
     final screen = MediaQuery.sizeOf(context);
+    // Full screen draws the candles over the whole window, above the
+    // page's readable column and the sidebar, through an overlay portal so
+    // it shares this page's state.
+    final full = useMemoized(OverlayPortalController.new);
+    final isFull = useState(false);
+    void setFull(bool on) {
+      on ? full.show() : full.hide();
+      isFull.value = on;
+    }
+
+    Widget controls({required bool inFull}) => Wrap(
+      spacing: MinimalSpacing.s16,
+      runSpacing: MinimalSpacing.s8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        MinimalToggleGroup<int>(
+          small: true,
+          selected: {range.value},
+          items: [
+            for (final (i, (label, _, weekly)) in _ranges.indexed)
+              MinimalToggleItem(
+                i,
+                label: label,
+                semanticLabel: weekly ? '$label, weekly bars' : label,
+              ),
+          ],
+          onChanged: (v) {
+            if (v.isNotEmpty) range.value = v.first;
+          },
+        ),
+        MinimalSwitch(
+          value: overlay.value,
+          label: 'TPO overlay',
+          showLabel: true,
+          onChanged: (v) => overlay.value = v,
+        ),
+        MinimalIconButton(
+          inFull ? LucideIcons.minimize2 : LucideIcons.maximize2,
+          label: inFull ? 'Exit full screen' : 'Full screen',
+          onPressed: () => setFull(!inFull),
+        ),
+      ],
+    );
+
+    Widget panel() => CandlestickPanel(
+      bars: shown,
+      weekly: weekly,
+      overlay: overlay.value ? state.profile : null,
+    );
+    final title = weekly ? 'Weekly candles' : 'Daily candles';
 
     return LayoutBuilder(
       builder: (context, c) {
@@ -108,50 +160,16 @@ class _Charts extends HookWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             MinimalSectionHeader(
-              weekly ? 'Weekly candles' : 'Daily candles',
+              title,
               count: '${shown.length} ${weekly ? 'weeks' : 'days'}',
             ),
             Padding(
               padding: MinimalInsets.horizontal16Vertical8,
-              child: Wrap(
-                spacing: MinimalSpacing.s16,
-                runSpacing: MinimalSpacing.s8,
-                crossAxisAlignment: WrapCrossAlignment.center,
-                children: [
-                  MinimalToggleGroup<int>(
-                    small: true,
-                    selected: {range.value},
-                    items: [
-                      for (final (i, (label, _, weekly)) in _ranges.indexed)
-                        MinimalToggleItem(
-                          i,
-                          label: label,
-                          semanticLabel: weekly ? '$label, weekly bars' : label,
-                        ),
-                    ],
-                    onChanged: (v) {
-                      if (v.isNotEmpty) range.value = v.first;
-                    },
-                  ),
-                  MinimalSwitch(
-                    value: overlay.value,
-                    label: 'TPO overlay',
-                    showLabel: true,
-                    onChanged: (v) => overlay.value = v,
-                  ),
-                ],
-              ),
+              child: controls(inFull: false),
             ),
             Padding(
               padding: MinimalInsets.horizontal16Vertical8,
-              child: SizedBox(
-                height: chartHeight,
-                child: CandlestickPanel(
-                  bars: shown,
-                  weekly: weekly,
-                  overlay: overlay.value ? state.profile : null,
-                ),
-              ),
+              child: SizedBox(height: chartHeight, child: panel()),
             ),
           ],
         );
@@ -160,7 +178,7 @@ class _Charts extends HookWidget {
           height: wide ? chartHeight : null,
         );
 
-        return Column(
+        final page = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             Padding(
@@ -182,7 +200,76 @@ class _Charts extends HookWidget {
             const MinimalGap(MinimalSpacing.s24),
           ],
         );
+        return PopScope(
+          // Back leaves full screen before it leaves the page.
+          canPop: !isFull.value,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setFull(false);
+          },
+          child: OverlayPortal(
+            controller: full,
+            overlayChildBuilder: (context) => _FullScreen(
+              title: '$symbol · $title',
+              controls: controls(inFull: true),
+              onClose: () => setFull(false),
+              child: panel(),
+            ),
+            child: page,
+          ),
+        );
       },
+    );
+  }
+}
+
+/// The candle chart filling the window; Escape closes it.
+class _FullScreen extends StatelessWidget {
+  const _FullScreen({
+    required this.title,
+    required this.controls,
+    required this.onClose,
+    required this.child,
+  });
+
+  final String title;
+  final Widget controls;
+  final VoidCallback onClose;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    return Positioned.fill(
+      child: CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+        child: Focus(
+          autofocus: true,
+          child: ColoredBox(
+            color: t.background,
+            child: SafeArea(
+              child: Padding(
+                padding: MinimalInsets.screen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: MinimalSpacing.s16,
+                      runSpacing: MinimalSpacing.s8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(title, style: t.text.label),
+                        controls,
+                      ],
+                    ),
+                    const MinimalGap(MinimalSpacing.s12),
+                    Expanded(child: child),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
     );
   }
 }

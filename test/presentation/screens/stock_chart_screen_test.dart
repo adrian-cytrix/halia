@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
@@ -66,6 +67,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(panel().weekly, isTrue);
     expect(find.text('WEEKLY CANDLES'), findsOneWidget);
+
+    // Full screen shows the same chart over the whole window; Esc closes.
+    await tester.tap(find.bySemanticsLabel('Full screen'));
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Exit full screen'), findsOneWidget);
+    expect(find.text('NIKL · Weekly candles'), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect(find.bySemanticsLabel('Exit full screen'), findsNothing);
+    expect(find.byType(CandlestickPanel), findsOneWidget);
 
     final earlier = find.bySemanticsLabel('Earlier month');
     await tester.ensureVisible(earlier);
