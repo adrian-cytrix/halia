@@ -7,7 +7,7 @@ enum IndicatorKind {
   bb('Bollinger Bands', 'BB'),
   ichimoku('Ichimoku Cloud', 'Ichimoku'),
   volume('Volume', 'Vol'),
-  tpo('Monthly TPO profile', 'TPO');
+  tpo('Monthly TPO profiles', 'TPO');
 
   const IndicatorKind(this.title, this.short);
 
@@ -56,6 +56,7 @@ class IndicatorConfig extends Equatable {
     this.displacement = 26,
     this.color = 0xFF2563EB,
     this.width = 1.2,
+    this.months = 3,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -94,6 +95,10 @@ class IndicatorConfig extends Equatable {
   final int color;
   final double width;
 
+  /// TPO: how many of the latest months get their own profile on the
+  /// candles, each drawn over its own month.
+  final int months;
+
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
     IndicatorKind.sma || IndicatorKind.ema =>
@@ -102,7 +107,7 @@ class IndicatorConfig extends Equatable {
       'BB $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.ichimoku => 'Ichimoku $conversion $base $spanB $displacement',
     IndicatorKind.volume => 'Vol MA $length',
-    IndicatorKind.tpo => 'TPO',
+    IndicatorKind.tpo => months == 1 ? 'TPO 1 month' : 'TPO $months months',
   };
 
   static String _trim(double v) =>
@@ -122,6 +127,9 @@ class IndicatorConfig extends Equatable {
         if (p < 1 || p > 500) return 'Ichimoku periods must be 1 to 500.';
       }
     }
+    if (kind == IndicatorKind.tpo && (months < 1 || months > 36)) {
+      return 'Months must be 1 to 36.';
+    }
     return null;
   }
 
@@ -136,6 +144,7 @@ class IndicatorConfig extends Equatable {
     int? displacement,
     int? color,
     double? width,
+    int? months,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -149,6 +158,7 @@ class IndicatorConfig extends Equatable {
     displacement: displacement ?? this.displacement,
     color: color ?? this.color,
     width: width ?? this.width,
+    months: months ?? this.months,
   );
 
   Map<String, Object> toJson() => {
@@ -164,6 +174,7 @@ class IndicatorConfig extends Equatable {
     'displacement': displacement,
     'color': color,
     'width': width,
+    'months': months,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -190,6 +201,7 @@ class IndicatorConfig extends Equatable {
       displacement: i('displacement', 26),
       color: i('color', 0xFF2563EB),
       width: f('width', 1.2),
+      months: i('months', 3),
     );
   }
 
@@ -222,5 +234,6 @@ class IndicatorConfig extends Equatable {
     displacement,
     color,
     width,
+    months,
   ];
 }

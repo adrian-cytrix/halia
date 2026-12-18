@@ -102,6 +102,22 @@ class _Charts extends HookWidget {
     ]);
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
+    // One TPO profile per month for the latest months in view, each built
+    // from that month's daily bars.
+    final tpo = indicatorState.visible
+        .where((i) => i.kind == IndicatorKind.tpo)
+        .firstOrNull;
+    final months = tpo?.months ?? 0;
+    final profiles = useMemoized(() {
+      if (months == 0) return const <MarketProfile>[];
+      final inView = <DateTime>{
+        for (final b in shown) DateTime(b.day.year, b.day.month),
+      }.toList();
+      return [
+        for (final m in inView.skip(math.max(0, inView.length - months)))
+          ?MarketProfile.build(bars, m),
+      ];
+    }, [bars, months, start, weekly]);
     final screen = MediaQuery.sizeOf(context);
     // Full screen draws the candles over the whole window, above the
     // page's readable column and the sidebar, through an overlay portal so
@@ -171,9 +187,7 @@ class _Charts extends HookWidget {
                   from: start,
                   weekly: weekly,
                   indicators: active,
-                  overlay: active.any((i) => i.kind == IndicatorKind.tpo)
-                      ? state.profile
-                      : null,
+                  profiles: profiles,
                 ),
               ),
               // What's on the chart, each with hide, settings and remove.
