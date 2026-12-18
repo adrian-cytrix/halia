@@ -64,11 +64,19 @@ Other platforms can be built from source (see *Getting started* below).
 - **Themes**: Standard, Graphite, Ember, Cobalt, Lagoon, Midnight, Olive and
   Sunset, each in light and dark, with readable colours for money in and out.
 - **Adaptive layout**: a collapsible sidebar on wide windows, a rail on
-  tablets and a bottom bar on phones.
+  tablets and a bottom bar on phones. On tablets and desktops (new in 2.5.1),
+  the expense, income, trade and cash dividend forms open in a panel on the
+  right, so the page you came from stays in view; Esc or a click outside
+  closes it. Phones show the form full screen.
 
 | Income & expenses | Cobalt theme, dark |
 | --- | --- |
 | ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
+
+**Side panel forms** (2.5.1): a new expense opens on the right while History
+stays visible behind it.
+
+![New expense in the side panel](docs/screenshots/side-sheet-desktop.png)
 
 **Read a receipt:** after reading a Jollibee receipt, the amount (₱243.00),
 the date and the shop are already filled in. Pick the account, check the

@@ -88,6 +88,10 @@ jobs:
 
             Your data stays on your computer.
 
+            **New in 2.5.1:** expense, income, trade and cash dividend forms
+            open in a panel on the right, so the page you came from stays in
+            view. Press Esc or click outside the panel to close it.
+
             **Read a receipt:** on a new expense or income, pick a receipt or
             payslip photo or PDF and Halia fills in the amount, date and shop
             using Windows' own text recognition, offline. With an Ask AI key
