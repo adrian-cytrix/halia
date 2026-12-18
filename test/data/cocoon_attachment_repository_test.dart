@@ -51,13 +51,16 @@ void main() {
   test('deleting one removes its record and file', () async {
     await repo.addAttachment(ownerId: 'e1', fileName: 'a.jpg', bytes: pdf);
     await repo.addAttachment(ownerId: 'e1', fileName: 'b.png', bytes: pdf);
+    // Both share the fixed clock's addedAt, so list order is not defined:
+    // pick by name.
     final all = await repo.watchAttachments().first;
-    await repo.deleteAttachment(all.first.id);
+    final a = all.singleWhere((x) => x.fileName == 'a.jpg');
+    await repo.deleteAttachment(a.id);
     final left = await repo.watchAttachments().first;
-    expect(left.map((a) => a.fileName), ['b.png']);
-    expect(await storedFiles(), [left.single.path.split('/').last]);
+    expect(left.map((x) => x.fileName), ['b.png']);
+    expect(await storedFiles(), [File(left.single.path).uri.pathSegments.last]);
     // Deleting again is a no-op.
-    await repo.deleteAttachment(all.first.id);
+    await repo.deleteAttachment(a.id);
   });
 
   test('deleting an owner\'s files keeps the others', () async {
