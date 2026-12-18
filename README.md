@@ -17,6 +17,10 @@ Windows shows "Windows protected your PC", click **More info → Run anyway**.
 If you'd rather not install anything, the portable `.zip` works too: unzip it
 and open `halia.exe`.
 
+The release also has `halia-mcp-…-windows-x64.exe`. It's optional: you only
+need it to ask an AI app about your money while Halia is closed (see
+*Ask an AI about your money* below).
+
 Other platforms can be built from source (see *Getting started* below).
 
 ## Features
@@ -43,6 +47,11 @@ Other platforms can be built from source (see *Getting started* below).
     money in your accounts and plain-language commentary.
   - Any month or year can be picked. On a desktop window everything fits on
     one screen without scrolling.
+- **Ask AI** about your money: chat with Claude, ChatGPT or Gemini inside
+  the app using your own API key, or turn on **Connect AI apps** so Claude
+  Desktop, ChatGPT desktop, Codex, Claude Code or Gemini CLI can read your
+  data with no API key. Either way the AI can only read, never change, your
+  records.
 - **Hide amounts** with the eye button. Every figure, chart and note shows
   `₱*****` instead, which is handy in public or for screenshots.
 - **Themes**: Standard, Graphite, Ember, Cobalt, Lagoon, Midnight, Olive and
