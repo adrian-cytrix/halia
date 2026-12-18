@@ -57,6 +57,14 @@ add_subdirectory("runner")
 # them to the application.
 include(flutter/generated_plugins.cmake)
 
+# flutter_ocr_native builds C++/WinRT as C++17, which pulls in the
+# experimental coroutine headers that Visual Studio 2026 (MSVC 14.5x)
+# refuses unless this is defined.
+if(TARGET flutter_ocr_native_plugin)
+  target_compile_definitions(flutter_ocr_native_plugin PRIVATE
+    _SILENCE_EXPERIMENTAL_COROUTINE_DEPRECATION_WARNINGS)
+endif()
+
 
 # === Installation ===
 # Support files are copied into place next to the executable, so that it can
