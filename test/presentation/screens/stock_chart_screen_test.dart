@@ -76,13 +76,25 @@ void main() {
     expect(find.text('MONTHLY TPO'), findsOneWidget);
     expect(find.text('Dec 2026'), findsOneWidget);
 
-    // The month's TPO is drawn over the candles until switched off.
+    // The latest 3 months each get their own TPO over the candles; the
+    // number of months is a setting, and the TPO can be switched off.
     CandlestickPanel panel() =>
         tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
-    expect(panel().overlay?.month, DateTime(2026, 12));
-    await tester.tap(find.bySemanticsLabel('Hide TPO'));
+    expect(
+      [for (final p in panel().profiles) p.month],
+      [DateTime(2026, 10), DateTime(2026, 11), DateTime(2026, 12)],
+    );
+    await tester.tap(find.bySemanticsLabel('TPO 3 months settings'));
     await tester.pumpAndSettle();
-    expect(panel().overlay, isNull);
+    await tester.enterText(find.byType(MinimalTextField).first, '1');
+    await tester.pumpAndSettle();
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape);
+    await tester.pumpAndSettle();
+    expect([for (final p in panel().profiles) p.month], [DateTime(2026, 12)]);
+    expect(saved.last.single.months, 1);
+    await tester.tap(find.bySemanticsLabel('Hide TPO 1 month'));
+    await tester.pumpAndSettle();
+    expect(panel().profiles, isEmpty);
 
     // Add an MA from the Indicators sheet; its settings open, and a new
     // length shows on the chart as it's typed, and is saved.

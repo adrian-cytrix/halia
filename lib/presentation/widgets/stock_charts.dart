@@ -93,10 +93,10 @@ int _decimalsFor(double step) {
 /// Daily candlesticks for [bars] (oldest first): white bodies for up days,
 /// black for down days, black wicks. Drag-free; tap a candle for its prices.
 ///
-/// With an [overlay], that month's TPO profile is drawn over the candles on
-/// the same price scale: a histogram of letters per row along the right
-/// edge, the value area as a band across the chart, the point of control
-/// as a line, and the month's candles shaded.
+/// Each of [profiles] (monthly TPO profiles) is drawn over its own month's
+/// candles on the same price scale: letter blocks from the month's first
+/// candle, its value area as a grey band and its VAH, POC and VAL as lines
+/// across that month. The latest month's levels are labelled on the right.
 ///
 /// [indicators] adds moving averages, Bollinger bands, Ichimoku and a
 /// volume pane, computed over [history] (the whole series at the same bar
@@ -106,7 +106,7 @@ class CandlestickPanel extends StatelessWidget {
   const CandlestickPanel({
     super.key,
     required this.bars,
-    this.overlay,
+    this.profiles = const [],
     this.weekly = false,
     this.indicators = const [],
     this.history,
@@ -116,14 +116,14 @@ class CandlestickPanel extends StatelessWidget {
   final List<PriceBar> bars;
 
   /// Visible indicators, in drawing order. A TPO entry is drawn from
-  /// [overlay]; the others are computed here.
+  /// [profiles]; the others are computed here.
   final List<IndicatorConfig> indicators;
   final List<PriceBar>? history;
   final int from;
 
   /// Each bar is a week, dated on its first trading day.
   final bool weekly;
-  final MarketProfile? overlay;
+  final List<MarketProfile> profiles;
 
   /// Room the price axis takes on the right and the dates below.
   static const _rightAxis = 48.0;
@@ -139,10 +139,17 @@ class CandlestickPanel extends StatelessWidget {
       lo = math.min(lo, b.low.toDouble());
       hi = math.max(hi, b.high.toDouble());
     }
-    final profile = overlay;
-    if (profile != null) {
-      lo = math.min(lo, profile.low.toDouble());
-      hi = math.max(hi, profile.high.toDouble());
+    // Each profile over the candles of its own month.
+    final segments = <_ProfileSegment>[];
+    for (final p in profiles) {
+      final inMonth = [
+        for (final (i, b) in bars.indexed)
+          if (b.day.year == p.month.year && b.day.month == p.month.month) i,
+      ];
+      if (inMonth.isEmpty) continue;
+      segments.add(_ProfileSegment(p, inMonth.first, inMonth.last));
+      lo = math.min(lo, p.low.toDouble());
+      hi = math.max(hi, p.high.toDouble());
     }
     final lines = _IndicatorLines.of(
       history ?? bars,
@@ -193,33 +200,6 @@ class CandlestickPanel extends StatelessWidget {
         lastYear = d.year;
       }
       return labels;
-    }
-
-    final annotations = <HorizontalRangeAnnotation>[];
-    final monthBand = <VerticalRangeAnnotation>[];
-    if (profile != null) {
-      annotations.add(
-        HorizontalRangeAnnotation(
-          y1: profile.valueAreaLowPrice.toDouble(),
-          y2: profile.valueAreaHighPrice.toDouble(),
-          color: CandleInk.valueArea,
-        ),
-      );
-      final inMonth = [
-        for (final (i, b) in bars.indexed)
-          if (b.day.year == profile.month.year &&
-              b.day.month == profile.month.month)
-            i,
-      ];
-      if (inMonth.isNotEmpty) {
-        monthBand.add(
-          VerticalRangeAnnotation(
-            x1: inMonth.first - 0.5,
-            x2: inMonth.last + 0.5,
-            color: CandleInk.month,
-          ),
-        );
-      }
     }
 
     return DecoratedBox(
@@ -274,10 +254,6 @@ class CandlestickPanel extends StatelessWidget {
                       const FlLine(color: CandleInk.grid, strokeWidth: 0.6),
                 ),
                 borderData: FlBorderData(show: false),
-                rangeAnnotations: RangeAnnotations(
-                  horizontalRangeAnnotations: annotations,
-                  verticalRangeAnnotations: monthBand,
-                ),
                 titlesData: FlTitlesData(
                   topTitles: const AxisTitles(),
                   leftTitles: const AxisTitles(),
@@ -343,7 +319,7 @@ class CandlestickPanel extends StatelessWidget {
             );
             final priced = Stack(
               children: [
-                if (profile != null)
+                if (segments.isNotEmpty)
                   Positioned(
                     left: 0,
                     top: 0,
@@ -352,7 +328,8 @@ class CandlestickPanel extends StatelessWidget {
                     child: IgnorePointer(
                       child: CustomPaint(
                         painter: _ProfileOverlayPainter(
-                          profile: profile,
+                          segments: segments,
+                          maxX: maxX,
                           minY: minY,
                           maxY: maxY,
                           letters: false,
@@ -365,7 +342,7 @@ class CandlestickPanel extends StatelessWidget {
                 // Candles draw over the TPO lines; the letter blocks go on
                 // top, at the left edge, as on a market-profile chart.
                 Positioned.fill(child: chart),
-                if (profile != null)
+                if (segments.isNotEmpty)
                   Positioned(
                     left: 0,
                     top: 0,
@@ -374,7 +351,8 @@ class CandlestickPanel extends StatelessWidget {
                     child: IgnorePointer(
                       child: CustomPaint(
                         painter: _ProfileOverlayPainter(
-                          profile: profile,
+                          segments: segments,
+                          maxX: maxX,
                           minY: minY,
                           maxY: maxY,
                           letters: true,
@@ -716,16 +694,38 @@ class _VolumePainter extends CustomPainter {
       old.bars != bars || old.average != average || old.maxX != maxX;
 }
 
-/// The month's TPO drawn on the candle chart, the usual market-profile
-/// way: letter blocks from the left edge (green outside the value area,
-/// blue inside it, red on the point of control), and the value-area high,
-/// POC and value-area low as lines across the chart with their prices.
+/// One month's profile and the first and last bar of that month on the
+/// candle chart.
+class _ProfileSegment {
+  const _ProfileSegment(this.profile, this.first, this.last);
+
+  final MarketProfile profile;
+  final int first;
+  final int last;
+
+  @override
+  bool operator ==(Object other) =>
+      other is _ProfileSegment &&
+      other.profile == profile &&
+      other.first == first &&
+      other.last == last;
+
+  @override
+  int get hashCode => Object.hash(profile, first, last);
+}
+
+/// Monthly TPO profiles over the candles, each across its own month as on
+/// GoCharting: letter blocks from the month's first candle (green outside
+/// the value area, blue inside it, red on the point of control), the value
+/// area as a grey band, and VAH, POC and VAL lines across the month. The
+/// latest month's prices are labelled at the right edge.
 ///
-/// [letters] picks the layer: the lines go under the candles, the letter
-/// blocks over them.
+/// [letters] picks the layer: band and lines go under the candles, letter
+/// blocks and labels over them.
 class _ProfileOverlayPainter extends CustomPainter {
   _ProfileOverlayPainter({
-    required this.profile,
+    required this.segments,
+    required this.maxX,
     required this.minY,
     required this.maxY,
     required this.letters,
@@ -733,41 +733,66 @@ class _ProfileOverlayPainter extends CustomPainter {
     this.decimals = 2,
   });
 
-  final MarketProfile profile;
+  final List<_ProfileSegment> segments;
+  final double maxX;
   final double minY;
   final double maxY;
   final bool letters;
   final TextStyle label;
   final int decimals;
 
-  /// Share of the plot's width the longest row may take.
-  static const reach = 0.4;
+  /// Share of its month's width the longest row may take.
+  static const reach = 0.85;
 
   @override
   void paint(Canvas canvas, Size size) {
     double y(double price) =>
         size.height - (price - minY) / (maxY - minY) * size.height;
-    if (letters) {
-      _letters(canvas, size, y);
-      _labels(canvas, size, y);
-    } else {
-      _lines(canvas, size, y);
+    // Bar i is centred at i on an axis from -0.5 to maxX.
+    final slot = size.width / (maxX + 0.5);
+    for (final seg in segments) {
+      final left = seg.first * slot;
+      final right = math.min(size.width, (seg.last + 1) * slot);
+      if (letters) {
+        _letters(canvas, seg.profile, left, right, y);
+      } else {
+        _lines(canvas, seg.profile, left, right, y);
+      }
+    }
+    if (letters && segments.isNotEmpty) {
+      _labels(canvas, size, segments.last.profile, y);
     }
   }
 
-  List<(double, Color, String)> get _levels => [
-    (profile.valueAreaHighPrice.toDouble(), CandleInk.vahLine, 'VAH'),
-    (profile.pocPrice.toDouble(), CandleInk.pocLine, 'POC'),
-    (profile.valueAreaLowPrice.toDouble(), CandleInk.valLine, 'VAL'),
+  static List<(double, Color, String)> _levels(MarketProfile p) => [
+    (p.valueAreaHighPrice.toDouble(), CandleInk.vahLine, 'VAH'),
+    (p.pocPrice.toDouble(), CandleInk.pocLine, 'POC'),
+    (p.valueAreaLowPrice.toDouble(), CandleInk.valLine, 'VAL'),
   ];
 
-  /// The VAH, POC and VAL lines, drawn under the candles.
-  void _lines(Canvas canvas, Size size, double Function(double) y) {
-    for (final (price, color, _) in _levels) {
+  /// The value-area band and the VAH, POC and VAL lines across the month.
+  void _lines(
+    Canvas canvas,
+    MarketProfile p,
+    double left,
+    double right,
+    double Function(double) y,
+  ) {
+    final rowSize = p.rowSize.toDouble();
+    canvas.drawRect(
+      Rect.fromLTRB(
+        left,
+        y(p.valueAreaHighPrice.toDouble() + rowSize / 2),
+        right,
+        y(p.valueAreaLowPrice.toDouble() - rowSize / 2),
+      ),
+      Paint()..color = CandleInk.valueArea,
+    );
+    for (final (price, color, _) in _levels(p)) {
       final at = y(price);
       canvas.drawLine(
-        Offset(0, at),
-        Offset(size.width, at),
+        Offset(left, at),
+        Offset(right, at),
         Paint()
           ..color = color
           ..strokeWidth = 1,
@@ -775,11 +800,17 @@ class _ProfileOverlayPainter extends CustomPainter {
     }
   }
 
-  /// Their price labels at the right, drawn over the candles. Labels that
-  /// would overlap are pushed apart, keeping VAH above POC above VAL.
-  void _labels(Canvas canvas, Size size, double Function(double) y) {
+  /// The latest month's prices at the right, pushed apart where they
+  /// would overlap, keeping VAH above POC above VAL.
+  void _labels(
+    Canvas canvas,
+    Size size,
+    MarketProfile p,
+    double Function(double) y,
+  ) {
+    final levels = _levels(p);
     final painters = [
-      for (final (price, color, name) in _levels)
+      for (final (price, color, name) in levels)
         TextPainter(
           text: TextSpan(
             text: '$name ${price.toStringAsFixed(decimals)}',
@@ -789,7 +820,7 @@ class _ProfileOverlayPainter extends CustomPainter {
         )..layout(),
     ];
     // Bottom edge of each label, starting just above its line.
-    final bottoms = [for (final (price, _, _) in _levels) y(price)];
+    final bottoms = [for (final (price, _, _) in levels) y(price)];
     for (var i = 1; i < bottoms.length; i++) {
       final lowest = bottoms[i - 1] + painters[i].height + 2;
       if (bottoms[i] < lowest) bottoms[i] = lowest;
@@ -809,28 +840,37 @@ class _ProfileOverlayPainter extends CustomPainter {
     }
   }
 
-  void _letters(Canvas canvas, Size size, double Function(double) y) {
-    final rows = profile.rows;
-    final widest = rows.fold<int>(1, (m, r) => math.max(m, r.count));
-    final rowSize = profile.rowSize.toDouble();
+  void _letters(
+    Canvas canvas,
+    MarketProfile p,
+    double left,
+    double right,
+    double Function(double) y,
+  ) {
+    final widest = p.rows.fold<int>(1, (m, r) => math.max(m, r.count));
+    final rowSize = p.rowSize.toDouble();
     final rowH = (y(0) - y(rowSize)).abs();
-    // Square-ish cells, narrowed when the widest row wouldn't fit.
-    final cellW = math.min(math.max(rowH, 10.0), size.width * reach / widest);
+    // Square-ish cells, narrowed when the widest row wouldn't fit its
+    // month.
+    final cellW = math.min(
+      math.max(rowH, 10.0),
+      (right - left) * reach / widest,
+    );
     final fontSize = math.min(cellW, rowH) * 0.72;
     final fill = Paint();
     final edge = Paint()
       ..color = CandleInk.paper
       ..style = PaintingStyle.stroke
-      ..strokeWidth = 0.6;
-    for (final (r, row) in rows.indexed) {
+      ..strokeWidth = cellW < 4 ? 0.3 : 0.6;
+    for (final (r, row) in p.rows.indexed) {
       final top = y(row.low.toDouble() + rowSize);
-      fill.color = r == profile.pocIndex
+      fill.color = r == p.pocIndex
           ? CandleInk.tpoPoc
-          : r >= profile.valueAreaLow && r <= profile.valueAreaHigh
+          : r >= p.valueAreaLow && r <= p.valueAreaHigh
           ? CandleInk.tpoValue
           : CandleInk.tpoOutside;
       for (final (j, letter) in row.letters.indexed) {
-        final cell = Rect.fromLTWH(j * cellW, top, cellW, rowH);
+        final cell = Rect.fromLTWH(left + j * cellW, top, cellW, rowH);
         canvas
           ..drawRect(cell, fill)
           ..drawRect(cell, edge);
@@ -853,10 +893,19 @@ class _ProfileOverlayPainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ProfileOverlayPainter old) =>
-      old.profile != profile ||
+      !_sameSegments(old.segments, segments) ||
+      old.maxX != maxX ||
       old.minY != minY ||
       old.maxY != maxY ||
       old.letters != letters;
+
+  static bool _sameSegments(List<_ProfileSegment> a, List<_ProfileSegment> b) {
+    if (a.length != b.length) return false;
+    for (var i = 0; i < a.length; i++) {
+      if (a[i] != b[i]) return false;
+    }
+    return true;
+  }
 }
 
 /// A monthly TPO (market profile) chart: one letter per trading day in

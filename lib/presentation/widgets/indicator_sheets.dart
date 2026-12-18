@@ -144,13 +144,12 @@ class IndicatorChips extends StatelessWidget {
                 size: MinimalButtonSize.small,
                 onPressed: () => cubit.toggle(c.id),
               ),
-              if (c.kind != IndicatorKind.tpo)
-                MinimalIconButton(
-                  LucideIcons.settings,
-                  label: '${c.label} settings',
-                  size: MinimalButtonSize.small,
-                  onPressed: () => openIndicatorSettings(context, c.id),
-                ),
+              MinimalIconButton(
+                LucideIcons.settings,
+                label: '${c.label} settings',
+                size: MinimalButtonSize.small,
+                onPressed: () => openIndicatorSettings(context, c.id),
+              ),
               MinimalIconButton(
                 LucideIcons.x,
                 label: 'Remove ${c.label}',
@@ -269,6 +268,22 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
+        if (kind == IndicatorKind.tpo) ...[
+          number(
+            'Months shown',
+            first.months,
+            (v) => config.copyWith(months: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s4),
+          Text(
+            'Each of the latest months gets its own profile over its own '
+            'candles, with its value area, POC and VAH/VAL lines.',
+            style: context.minimalTheme.text.caption.copyWith(
+              color: context.minimalTheme.mutedForeground,
+            ),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
         if (error.value case final e?) ...[
           Text(
             e,
@@ -278,32 +293,34 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        Text('Line width', style: context.minimalTheme.text.label),
-        const MinimalGap(MinimalSpacing.s8),
-        MinimalSegmentedButton<double>(
-          value: config.width <= 1.2
-              ? 1.2
-              : config.width <= 2
-              ? 2
-              : 3,
-          small: true,
-          segments: const [
-            MinimalButtonSegment(1.2, 'Thin'),
-            MinimalButtonSegment(2, 'Medium'),
-            MinimalButtonSegment(3, 'Thick'),
-          ],
-          onChanged: (w) => apply(config.copyWith(width: w)),
-        ),
-        if (kind != IndicatorKind.ichimoku) ...[
-          const MinimalGap(MinimalSpacing.s16),
-          Text('Colour', style: context.minimalTheme.text.label),
+        if (kind != IndicatorKind.tpo) ...[
+          Text('Line width', style: context.minimalTheme.text.label),
           const MinimalGap(MinimalSpacing.s8),
-          MinimalColorPicker(
-            value: Color(config.color),
-            swatches: [for (final c in IndicatorConfig.palette) Color(c)],
-            areaHeight: 120,
-            onChanged: (c) => apply(config.copyWith(color: c.toARGB32())),
+          MinimalSegmentedButton<double>(
+            value: config.width <= 1.2
+                ? 1.2
+                : config.width <= 2
+                ? 2
+                : 3,
+            small: true,
+            segments: const [
+              MinimalButtonSegment(1.2, 'Thin'),
+              MinimalButtonSegment(2, 'Medium'),
+              MinimalButtonSegment(3, 'Thick'),
+            ],
+            onChanged: (w) => apply(config.copyWith(width: w)),
           ),
+          if (kind != IndicatorKind.ichimoku) ...[
+            const MinimalGap(MinimalSpacing.s16),
+            Text('Colour', style: context.minimalTheme.text.label),
+            const MinimalGap(MinimalSpacing.s8),
+            MinimalColorPicker(
+              value: Color(config.color),
+              swatches: [for (final c in IndicatorConfig.palette) Color(c)],
+              areaHeight: 120,
+              onChanged: (c) => apply(config.copyWith(color: c.toARGB32())),
+            ),
+          ],
         ],
       ],
     );
@@ -417,12 +434,11 @@ class ChartIndicatorLegend extends StatelessWidget {
                     c.visible ? 'Hide ${c.label}' : 'Show ${c.label}',
                     () => cubit.toggle(c.id),
                   ),
-                  if (c.kind != IndicatorKind.tpo)
-                    tap(
-                      LucideIcons.settings,
-                      '${c.label} settings',
-                      () => openIndicatorSettings(context, c.id),
-                    ),
+                  tap(
+                    LucideIcons.settings,
+                    '${c.label} settings',
+                    () => openIndicatorSettings(context, c.id),
+                  ),
                   tap(
                     LucideIcons.x,
                     'Remove ${c.label}',

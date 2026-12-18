@@ -130,5 +130,13 @@ void main() {
       const IndicatorConfig(id: 5, kind: IndicatorKind.ichimoku).label,
       'Ichimoku 9 26 52 26',
     );
+    // The TPO's months: 3 by default (also for a TPO saved before the
+    // setting existed), 1 to 36.
+    const tpo = IndicatorConfig(id: 6, kind: IndicatorKind.tpo, months: 12);
+    expect(tpo.label, 'TPO 12 months');
+    expect(IndicatorConfig.fromJson(tpo.toJson()), tpo);
+    expect(IndicatorConfig.fromJson({'id': 1, 'kind': 'tpo'})?.months, 3);
+    expect(tpo.copyWith(months: 0).problem, isNotNull);
+    expect(tpo.copyWith(months: 37).problem, isNotNull);
   });
 }
