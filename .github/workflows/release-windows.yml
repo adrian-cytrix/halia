@@ -40,6 +40,10 @@ jobs:
       - name: Build
         run: flutter build windows --release
 
+      - name: Start-up check
+        shell: pwsh
+        run: ./.github/scripts/startup-check.ps1
+
       - name: Portable zip
         shell: pwsh
         run: |

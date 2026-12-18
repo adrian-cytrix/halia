@@ -10,6 +10,7 @@
 analyzer:
   exclude:
     - build/**
+    - third_party/**
     - lib/**/*.cocoon.dart
     - lib/cocoon_schema.g.dart
     - lib/**/*.config.dart

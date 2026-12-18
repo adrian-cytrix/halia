@@ -462,10 +462,9 @@ packages:
   flutter_ocr_native:
     dependency: "direct main"
     description:
-      name: flutter_ocr_native
-      sha256: f2f7c0196463ea6deed0bea3e7a74ea605b5bdb44e6243448f092480a6a4975a
-      url: "https://pub.dev"
-    source: hosted
+      path: "third_party/flutter_ocr_native"
+      relative: true
+    source: path
     version: "0.3.8"
   flutter_plugin_android_lifecycle:
     dependency: transitive

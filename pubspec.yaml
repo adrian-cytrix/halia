@@ -59,7 +59,9 @@ dependencies:
   url_launcher: ^6.3.3
   flutter_markdown_plus: ^1.1.0
   flutter_secure_storage: ^11.2.0
-  flutter_ocr_native: ^0.3.8
+  # Vendored 0.3.8 with a Windows startup fix; see third_party/README.md.
+  flutter_ocr_native:
+    path: third_party/flutter_ocr_native
 
 dev_dependencies:
   flutter_test:
