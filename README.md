@@ -57,6 +57,16 @@ There is no account and no sign-in, and Halia uses no Firebase or other cloud
 service. All data lives in one local database file (`halia.cocoon`). Stock
 prices are the only thing fetched from the internet.
 
+## Ask an AI about your money
+
+[`tools/halia-mcp`](tools/halia-mcp) is a read-only
+[MCP](https://modelcontextprotocol.io) server that lets Claude (Desktop or
+Code), Codex CLI or Gemini CLI read your Halia data and answer questions such
+as "Where did my money go last month?" or "How much do I still owe?". It runs
+on your computer and can't change your data. Setup steps are in its
+[README](tools/halia-mcp/README.md). What the assistant reads is sent to that
+assistant's AI provider, like anything else you share in a chat.
+
 ## Tech
 
 - Flutter (Android, iOS, macOS, Windows and Linux; no web build)
@@ -90,6 +100,7 @@ lib/
   data/          Cocoon docs, mappers and repositories
   presentation/  blocs, screens, widgets, router, theme
 test/            domain, data and widget tests
+tools/halia-mcp/ read-only MCP server for AI assistants (Node.js)
 docs/            design notes (start with CLAUDE.md)
 ```
 
