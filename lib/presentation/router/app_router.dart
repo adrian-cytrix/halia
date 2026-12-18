@@ -32,6 +32,7 @@ import '../screens/stocks_screen.dart';
 import '../screens/transfer_screen.dart';
 import '../screens/wallet_screen.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/side_sheet.dart';
 import 'main_shell.dart';
 import 'routes.dart';
 
@@ -47,6 +48,14 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
     builder: (_, s) => ReadableWidth(child: build(s)),
   );
 
+  // Record forms slide in from the right on wider windows.
+  GoRoute sheet(Routes r, Widget Function(GoRouterState s) build) => GoRoute(
+    path: r.path,
+    name: r.name,
+    pageBuilder: (_, s) =>
+        SideSheetPage<void>(key: s.pageKey, name: r.name, child: build(s)),
+  );
+
   return GoRouter(
     initialLocation: initialLocation,
     routes: [
@@ -60,25 +69,25 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         Routes.editTransfer,
         (s) => EditTransferScreen(transferId: s.pathParameters['transferId']!),
       ),
-      page(
+      sheet(
         Routes.addExpense,
         (s) => AddExpenseScreen(
           loanId: s.uri.queryParameters['loan'] ?? '',
           note: s.uri.queryParameters['note'] ?? '',
         ),
       ),
-      page(
+      sheet(
         Routes.editExpense,
         (s) => EditExpenseScreen(expenseId: s.pathParameters['expenseId']!),
       ),
-      page(
+      sheet(
         Routes.addIncome,
         (s) => AddIncomeScreen(
           loanId: s.uri.queryParameters['loan'] ?? '',
           note: s.uri.queryParameters['note'] ?? '',
         ),
       ),
-      page(
+      sheet(
         Routes.editIncome,
         (s) => EditIncomeScreen(incomeId: s.pathParameters['incomeId']!),
       ),
@@ -142,7 +151,7 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
       page(Routes.assistant, (_) => const AssistantScreen()),
       page(Routes.assistantSettings, (_) => const AssistantSettingsScreen()),
       page(Routes.connectAiApps, (_) => const ConnectAiAppsScreen()),
-      page(
+      sheet(
         Routes.trade,
         (s) => StockTradeScreen(
           initialSymbol: s.uri.queryParameters['symbol'],
@@ -150,12 +159,12 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
           initialIsBuy: s.uri.queryParameters['side'] != 'sell',
         ),
       ),
-      page(
+      sheet(
         Routes.cashDividend,
         (s) =>
             CashDividendScreen(initialSymbol: s.uri.queryParameters['symbol']),
       ),
-      page(
+      sheet(
         Routes.editTrade,
         (s) => StockTradeScreen(editingTradeId: s.pathParameters['tradeId']),
       ),

@@ -9,6 +9,7 @@ import '../icons.dart';
 import '../widgets/lookups.dart';
 import '../widgets/transaction_form.dart';
 import 'assets_screen.dart';
+import '../widgets/side_sheet.dart';
 
 class EditExpenseScreen extends StatelessWidget {
   const EditExpenseScreen({super.key, required this.expenseId});
@@ -23,7 +24,10 @@ class EditExpenseScreen extends StatelessWidget {
         : null;
     if (expense == null) {
       return MinimalScaffold(
-        topBar: const MinimalAppBar(title: 'Expense'),
+        topBar: MinimalAppBar(
+          title: 'Expense',
+          leading: sideSheetLeading(context),
+        ),
         body: state is ExpenseLoaded
             ? const MinimalEmptyState(
                 icon: LucideIcons.receipt,

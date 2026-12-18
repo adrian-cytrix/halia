@@ -19,6 +19,7 @@ import '../router/routes.dart';
 import '../screens/assets_screen.dart' show lifeYearsText, parseLifeYears;
 import 'attachments_field.dart';
 import 'lookups.dart';
+import 'side_sheet.dart';
 
 /// What a [TransactionForm] hands back on save.
 typedef TransactionDraft = ({
@@ -193,7 +194,7 @@ class TransactionForm extends HookWidget {
 
     if (accounts.isEmpty) {
       return MinimalScaffold(
-        topBar: MinimalAppBar(title: title),
+        topBar: MinimalAppBar(title: title, leading: sideSheetLeading(context)),
         body: MinimalEmptyState(
           icon: LucideIcons.wallet,
           title: 'Add an account first',
@@ -254,6 +255,7 @@ class TransactionForm extends HookWidget {
       child: MinimalScaffold(
         topBar: MinimalAppBar(
           title: title,
+          leading: sideSheetLeading(context),
           actions: [
             if (onDelete != null)
               MinimalIconButton(

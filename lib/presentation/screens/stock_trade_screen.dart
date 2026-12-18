@@ -14,6 +14,7 @@ import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../router/routes.dart';
 import '../widgets/lookups.dart';
+import '../widgets/side_sheet.dart';
 
 /// Records a PSE buy or sell, or edits a saved one when [editingTradeId] is
 /// set. Trades are in PHP.
@@ -41,7 +42,10 @@ class StockTradeScreen extends HookWidget {
               .firstOrNull;
     if (editingTradeId != null && editing == null) {
       return MinimalScaffold(
-        topBar: const MinimalAppBar(title: 'Edit trade'),
+        topBar: MinimalAppBar(
+          title: 'Edit trade',
+          leading: sideSheetLeading(context),
+        ),
         body: const MinimalEmptyState(
           icon: LucideIcons.chartCandlestick,
           title: 'Trade not found',
@@ -228,6 +232,7 @@ class _TradeForm extends HookWidget {
     }
 
     final topBar = MinimalAppBar(
+      leading: sideSheetLeading(context),
       title: editing == null ? 'Trade' : 'Edit trade',
       actions: [
         if (editing != null)
@@ -241,7 +246,10 @@ class _TradeForm extends HookWidget {
 
     if (accounts.isEmpty && editing == null) {
       return MinimalScaffold(
-        topBar: const MinimalAppBar(title: 'Trade'),
+        topBar: MinimalAppBar(
+          title: 'Trade',
+          leading: sideSheetLeading(context),
+        ),
         body: MinimalEmptyState(
           icon: LucideIcons.wallet,
           title: 'Add a PHP account first',
