@@ -23,6 +23,9 @@ Other platforms can be built from source (see *Getting started* below).
 
 - **Expenses, income and transfers** across your bank, e-wallet and cash
   accounts, with editable categories and a searchable history.
+- **Receipts and payslips**: attach photos or PDFs to any expense or income
+  (or take a photo on a phone), open them from the record, and spot them in
+  History by the paperclip.
 - **Budgets** by category over a date range, with what's spent and what's left.
 - **Loans** you owe: borrowing and repayments move your account balances
   without counting as income or expenses. A loan can have a monthly payment,
@@ -54,8 +57,9 @@ Other platforms can be built from source (see *Getting started* below).
 ## Privacy
 
 There is no account and no sign-in, and Halia uses no Firebase or other cloud
-service. All data lives in one local database file (`halia.cocoon`). Stock
-prices are the only thing fetched from the internet.
+service. All data lives in one local database file (`halia.cocoon`), with
+attached receipts and payslips in a `halia-attachments` folder next to it.
+Stock prices are the only thing fetched from the internet.
 
 ## Ask an AI about your money
 
