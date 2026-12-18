@@ -70,6 +70,14 @@ Other platforms can be built from source (see *Getting started* below).
 | --- | --- |
 | ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
 
+<img src="docs/screenshots/read-receipt.png" alt="A new expense filled in from a receipt: amount, date and shop" width="320" align="right">
+
+**Read a receipt:** after reading a Jollibee receipt, the amount (₱243.00),
+the date and the shop are already filled in. Pick the account, check the
+fields and save. With an AI key saved, **Read with Claude** sits right below.
+
+<br clear="right">
+
 ## Privacy
 
 There is no account and no sign-in, and Halia uses no Firebase or other cloud
