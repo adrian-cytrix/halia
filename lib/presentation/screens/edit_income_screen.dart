@@ -2,6 +2,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
+import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/income/income_bloc.dart';
 import '../icons.dart';
 import '../widgets/lookups.dart';
@@ -34,6 +35,7 @@ class EditIncomeScreen extends StatelessWidget {
       key: ValueKey(income.id),
       title: 'Edit income',
       isExpense: false,
+      recordId: income.id,
       categories: watchIncomeCategories(context),
       initial: (
         amount: income.amount,
@@ -46,19 +48,25 @@ class EditIncomeScreen extends StatelessWidget {
         date: income.date,
         note: income.note,
       ),
-      onSave: (d) => bloc.add(
-        UpdateIncome(
-          income.copyWith(
-            amount: d.amount,
-            categoryId: d.categoryId,
-            accountId: d.accountId,
-            loanId: d.loanId,
-            date: d.date,
-            note: d.note,
+      onSave: (d, files) {
+        bloc.add(
+          UpdateIncome(
+            income.copyWith(
+              amount: d.amount,
+              categoryId: d.categoryId,
+              accountId: d.accountId,
+              loanId: d.loanId,
+              date: d.date,
+              note: d.note,
+            ),
           ),
-        ),
-      ),
-      onDelete: () => bloc.add(DeleteIncome(income.id)),
+        );
+        applyAttachmentChanges(context, income.id, files);
+      },
+      onDelete: () {
+        bloc.add(DeleteIncome(income.id));
+        context.read<AttachmentBloc>().add(DeleteAttachmentsOf(income.id));
+      },
     );
   }
 }

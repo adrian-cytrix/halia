@@ -5,6 +5,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
 import 'package:halia/domain/models/account.dart';
+import 'package:halia/domain/models/attachment.dart';
 import 'package:halia/domain/models/budget_goal.dart';
 import 'package:halia/domain/models/expense.dart';
 import 'package:halia/domain/models/income.dart';
@@ -15,6 +16,7 @@ import 'package:halia/domain/money/money.dart';
 import 'package:halia/presentation/app/halia_app.dart';
 import 'package:halia/presentation/bloc/account/account_bloc.dart';
 import 'package:halia/presentation/bloc/asset/asset_bloc.dart';
+import 'package:halia/presentation/bloc/attachment/attachment_bloc.dart';
 import 'package:halia/presentation/bloc/budget/budget_bloc.dart';
 import 'package:halia/presentation/bloc/category/category_bloc.dart';
 import 'package:halia/presentation/bloc/category/category_event.dart';
@@ -65,6 +67,9 @@ class MockTransferBloc extends MockBloc<TransferEvent, TransferState>
 
 class MockAssetBloc extends MockBloc<AssetEvent, AssetState>
     implements AssetBloc {}
+
+class MockAttachmentBloc extends MockBloc<AttachmentEvent, AttachmentState>
+    implements AttachmentBloc {}
 
 class MockSessionCubit extends MockCubit<SessionState>
     implements SessionCubit {}
@@ -153,6 +158,15 @@ final laptop = PersonalAsset(
   usefulLifeMonths: 36,
 );
 
+final lunchReceipt = Attachment(
+  id: 'f1',
+  ownerId: 'e1',
+  fileName: 'lunch-receipt.pdf',
+  sizeBytes: 48213,
+  addedAt: today,
+  path: '/nowhere/f1.pdf',
+);
+
 /// Every bloc the app provides, mocked, with loaded data by default.
 class Harness {
   final settings = MockSettingsBloc();
@@ -166,6 +180,7 @@ class Harness {
   final transfers = MockTransferBloc();
   final loans = MockLoanBloc();
   final assets = MockAssetBloc();
+  final attachments = MockAttachmentBloc();
   final session = MockSessionCubit();
 
   static void registerFallbacks() {
@@ -180,6 +195,7 @@ class Harness {
     registerFallbackValue(const LoadTransfers());
     registerFallbackValue(const LoadLoans());
     registerFallbackValue(const LoadAssets());
+    registerFallbackValue(const LoadAttachments());
   }
 
   Harness({String themeMode = 'light'}) {
@@ -196,6 +212,7 @@ class Harness {
     when(() => transfers.state).thenReturn(TransferLoaded([toSavings]));
     when(() => loans.state).thenReturn(LoanLoaded([gemma, sam]));
     when(() => assets.state).thenReturn(AssetLoaded([laptop]));
+    when(() => attachments.state).thenReturn(AttachmentLoaded([lunchReceipt]));
     when(() => session.state).thenReturn(const SessionReady());
     when(() => session.deleteLocalData()).thenAnswer((_) async {});
   }
@@ -232,6 +249,7 @@ class Harness {
           BlocProvider<TransferBloc>.value(value: transfers),
           BlocProvider<LoanBloc>.value(value: loans),
           BlocProvider<AssetBloc>.value(value: assets),
+          BlocProvider<AttachmentBloc>.value(value: attachments),
         ],
         child: HaliaRouterApp(router: router),
       ),

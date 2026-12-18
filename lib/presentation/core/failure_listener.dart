@@ -5,6 +5,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 import '../../domain/failures.dart';
 import '../bloc/account/account_bloc.dart';
 import '../bloc/asset/asset_bloc.dart';
+import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/budget/budget_bloc.dart';
 import '../bloc/expense/expense_bloc.dart';
 import '../bloc/income/income_bloc.dart';
@@ -46,6 +47,9 @@ class FailureListener extends StatelessWidget {
         ),
         BlocListener<AssetBloc, AssetState>(
           listener: (c, s) => show(c, s is AssetLoaded ? s.failure : null),
+        ),
+        BlocListener<AttachmentBloc, AttachmentState>(
+          listener: (c, s) => show(c, s is AttachmentLoaded ? s.failure : null),
         ),
         BlocListener<TransferBloc, TransferState>(
           listener: (c, s) => show(c, s is TransferLoaded ? s.failure : null),

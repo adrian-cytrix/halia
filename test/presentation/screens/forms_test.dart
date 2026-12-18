@@ -3,12 +3,14 @@ import 'package:flutter/widgets.dart' show Scrollable;
 import 'package:halia/domain/models/loan_entry.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/presentation/bloc/attachment/attachment_bloc.dart';
 import 'package:halia/presentation/bloc/budget/budget_bloc.dart';
 import 'package:halia/presentation/bloc/expense/expense_bloc.dart';
 import 'package:halia/presentation/bloc/income/income_bloc.dart';
 import 'package:halia/presentation/bloc/loan/loan_bloc.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_event.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
+import 'package:halia/presentation/icons.dart';
 import 'package:halia/presentation/router/routes.dart';
 import 'package:halia/presentation/screens/dashboard_screen.dart';
 import 'package:minimal_ui/minimal_ui.dart';
@@ -381,5 +383,74 @@ void main() {
     expect(e.stockDividend, isTrue);
     expect(e.replacesExisting, isTrue);
     expect(e.shares, 1300);
+  });
+
+  group('attachments', () {
+    Future<Harness> openLunch(WidgetTester tester) async {
+      final h = Harness();
+      await h.pump(tester);
+      await h.push(
+        tester,
+        Routes.editExpense.name,
+        pathParameters: {'expenseId': lunch.id},
+      );
+      await tester.ensureVisible(find.text('lunch-receipt.pdf'));
+      await tester.pumpAndSettle();
+      return h;
+    }
+
+    testWidgets('an expense lists its receipt and opens it', (tester) async {
+      final h = await openLunch(tester);
+      expect(find.text('Attach another file'), findsOneWidget);
+      await tester.tap(find.text('lunch-receipt.pdf'));
+      await tester.pumpAndSettle();
+      final event =
+          verify(() => h.attachments.add(captureAny())).captured.last
+              as OpenAttachment;
+      expect(event.attachment, lunchReceipt);
+    });
+
+    testWidgets('a removed receipt is deleted only on save', (tester) async {
+      final h = await openLunch(tester);
+      await tester.tap(find.bySemanticsLabel('Remove lunch-receipt.pdf'));
+      await tester.pumpAndSettle();
+      expect(find.text('lunch-receipt.pdf'), findsNothing);
+      expect(find.text('Attach a receipt'), findsOneWidget);
+      verifyNever(() => h.attachments.add(any()));
+
+      await tester.tap(find.text('Save expense'));
+      await tester.pumpAndSettle();
+      final event =
+          verify(() => h.attachments.add(captureAny())).captured.last
+              as DeleteAttachments;
+      expect(event.ids, ['f1']);
+    });
+
+    testWidgets('deleting the expense deletes its files', (tester) async {
+      final h = await openLunch(tester);
+      await tester.tap(find.bySemanticsLabel('Delete'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Delete').last);
+      await tester.pumpAndSettle();
+      final event =
+          verify(() => h.attachments.add(captureAny())).captured.last
+              as DeleteAttachmentsOf;
+      expect(event.ownerId, lunch.id);
+    });
+
+    testWidgets('a new income offers to attach a payslip', (tester) async {
+      final h = Harness();
+      await h.pump(tester);
+      await h.push(tester, Routes.addIncome.name);
+      await tester.ensureVisible(find.text('Attach a payslip'));
+      expect(find.text('Attach a payslip'), findsOneWidget);
+      expect(find.text('Choose an image or PDF'), findsOneWidget);
+    });
+
+    testWidgets('history marks records that have files', (tester) async {
+      final h = Harness();
+      await h.pump(tester, location: '/history');
+      expect(find.byIcon(LucideIcons.paperclip), findsOneWidget);
+    });
   });
 }

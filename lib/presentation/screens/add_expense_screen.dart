@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../domain/models/expense.dart';
+import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/expense/expense_bloc.dart';
 import 'assets_screen.dart';
 import '../widgets/lookups.dart';
@@ -25,7 +26,7 @@ class AddExpenseScreen extends StatelessWidget {
       presetNote: note,
       categories: categories,
       // Saves the expense and debits the account in one transaction.
-      onSave: (d) {
+      onSave: (d, files) {
         final expense = Expense(
           id: const Uuid().v4(),
           amount: d.amount,
@@ -38,6 +39,11 @@ class AddExpenseScreen extends StatelessWidget {
           paidByLender: d.paidByLender,
         );
         context.read<ExpenseBloc>().add(AddExpense(expense));
+        if (files.added.isNotEmpty) {
+          context.read<AttachmentBloc>().add(
+            AddAttachments(expense.id, files.added),
+          );
+        }
         syncExpenseAsset(
           context,
           expense,

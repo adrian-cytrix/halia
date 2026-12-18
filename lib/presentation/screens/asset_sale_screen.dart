@@ -7,6 +7,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 import '../../domain/models/income.dart';
 import '../../domain/models/personal_asset.dart';
 import '../../domain/money/money.dart';
+import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/asset/asset_bloc.dart';
 import '../bloc/income/income_bloc.dart';
 import '../format/money_formatter.dart';
@@ -217,6 +218,7 @@ class AssetSaleScreen extends HookWidget {
 void undoAssetSale(BuildContext context, PersonalAsset asset) {
   if (asset.saleIncomeId.isNotEmpty) {
     context.read<IncomeBloc>().add(DeleteIncome(asset.saleIncomeId));
+    context.read<AttachmentBloc>().add(DeleteAttachmentsOf(asset.saleIncomeId));
   }
   context.read<AssetBloc>().add(
     SaveAsset(

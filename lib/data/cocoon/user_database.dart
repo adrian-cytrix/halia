@@ -37,13 +37,27 @@ class UserDatabase {
     loans,
     loan_entries,
     assets,
+    attachments,
   ];
 
   static const fileName = 'halia.cocoon';
 
-  Future<String> path() async {
-    final dir = directoryOverride ?? await getApplicationSupportDirectory();
-    return '${dir.path}/$fileName';
+  /// Receipts and payslips are stored as files in this folder, beside the
+  /// database file.
+  static const attachmentsFolder = 'halia-attachments';
+
+  Future<Directory> _directory() async =>
+      directoryOverride ?? await getApplicationSupportDirectory();
+
+  Future<String> path() async => '${(await _directory()).path}/$fileName';
+
+  /// The folder for attached files; created on first use.
+  Future<Directory> attachmentsDirectory() async {
+    final dir = Directory(
+      '${(await _directory()).path}${Platform.pathSeparator}$attachmentsFolder',
+    );
+    if (!await dir.exists()) await dir.create(recursive: true);
+    return dir;
   }
 
   Future<Cocoon> open() async => Cocoon.open(
@@ -59,12 +73,17 @@ class UserDatabase {
     ),
   );
 
-  /// "Delete my data on this device". Call only while the file is closed.
+  /// "Delete my data on this device", attached files included. Call only
+  /// while the file is closed.
   Future<void> deleteFile() async {
     final base = await path();
     for (final suffix in ['', '-wal', '-shm']) {
       final f = File('$base$suffix');
       if (await f.exists()) await f.delete();
     }
+    final files = Directory(
+      '${(await _directory()).path}${Platform.pathSeparator}$attachmentsFolder',
+    );
+    if (await files.exists()) await files.delete(recursive: true);
   }
 }
