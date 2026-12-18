@@ -24,3 +24,7 @@ jobs:
           cache-dependency-path: tools/halia-mcp/package-lock.json
       - run: npm ci
       - run: npm test
+      - name: Build and test the standalone executable
+        run: |
+          npm run build:exe
+          HALIA_MCP_EXE="$PWD/dist/halia-mcp" node --test test/exe.test.js

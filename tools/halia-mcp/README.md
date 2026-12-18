@@ -37,19 +37,24 @@ transfers and loan borrowing/repayments are not counted as income or spending.
 
 ## Setup
 
-### 1. Install Node.js 22.13 or newer
+### 1. Get the server
 
-Windows: `winget install OpenJS.NodeJS.LTS` (or the installer from
-[nodejs.org](https://nodejs.org)). Check with `node --version`.
+**Windows (easiest):** download `halia-mcp-…-windows-x64.exe` from the
+[latest release](https://github.com/adrian-cytrix/halia/releases/latest) and
+save it somewhere permanent, for example `C:\Tools\halia-mcp.exe`. Nothing
+else needs installing. Windows may warn the first time because the file isn't
+code-signed.
 
-### 2. Get the server and install its packages
-
-From your copy of the Halia source (a `git clone` or the source zip):
+**From source (any OS):** install Node.js 22.13 or newer, then
 
 ```powershell
 cd C:\path\to\halia\tools\halia-mcp
 npm install
 ```
+
+and use `node C:\path\to\halia\tools\halia-mcp\src\main.js` wherever the steps
+below say `C:\Tools\halia-mcp.exe`. (`npm run build:exe` builds the exe
+yourself, into `dist\`.)
 
 The server finds your database by itself:
 
@@ -59,12 +64,10 @@ The server finds your database by itself:
 | macOS | `~/Library/Containers/com.example.zerosum/Data/Library/Application Support/com.example.zerosum/halia.cocoon` |
 | Linux | `~/.local/share/com.example.zerosum/halia.cocoon` |
 
-If yours is elsewhere, add `--db "D:\somewhere\halia.cocoon"` after
-`server.js` in the commands below, or set the `HALIA_DB` environment variable.
+If yours is elsewhere, add `--db "D:\somewhere\halia.cocoon"` after the
+server in the commands below, or set the `HALIA_DB` environment variable.
 
-In the examples, replace `C:\path\to\halia` with where your copy is.
-
-### 3. Connect your assistant
+### 2. Connect your assistant
 
 **Claude Desktop.** Settings → Developer → Edit Config opens
 `%APPDATA%\Claude\claude_desktop_config.json`. Add:
@@ -73,8 +76,7 @@ In the examples, replace `C:\path\to\halia` with where your copy is.
 {
   "mcpServers": {
     "halia": {
-      "command": "node",
-      "args": ["C:\\path\\to\\halia\\tools\\halia-mcp\\src\\server.js"]
+      "command": "C:\\Tools\\halia-mcp.exe"
     }
   }
 }
@@ -85,7 +87,7 @@ Restart Claude Desktop. "halia" appears under the tools button in a chat.
 **Claude Code.**
 
 ```powershell
-claude mcp add --scope user halia -- node C:\path\to\halia\tools\halia-mcp\src\server.js
+claude mcp add --scope user halia -- C:\Tools\halia-mcp.exe
 ```
 
 Check with `claude mcp list`, or `/mcp` inside a session.
@@ -93,15 +95,14 @@ Check with `claude mcp list`, or `/mcp` inside a session.
 **Codex CLI.**
 
 ```powershell
-codex mcp add halia -- node C:\path\to\halia\tools\halia-mcp\src\server.js
+codex mcp add halia -- C:\Tools\halia-mcp.exe
 ```
 
 or add this to `~/.codex/config.toml` (`%USERPROFILE%\.codex\config.toml`):
 
 ```toml
 [mcp_servers.halia]
-command = "node"
-args = ['C:\path\to\halia\tools\halia-mcp\src\server.js']
+command = 'C:\Tools\halia-mcp.exe'
 ```
 
 Check with `codex mcp list`, or `/mcp` inside a session.
@@ -109,7 +110,7 @@ Check with `codex mcp list`, or `/mcp` inside a session.
 **Gemini CLI.**
 
 ```powershell
-gemini mcp add --scope user halia node C:\path\to\halia\tools\halia-mcp\src\server.js
+gemini mcp add --scope user halia C:\Tools\halia-mcp.exe
 ```
 
 or add this to `~/.gemini/settings.json` (`%USERPROFILE%\.gemini\settings.json`):
@@ -118,8 +119,7 @@ or add this to `~/.gemini/settings.json` (`%USERPROFILE%\.gemini\settings.json`)
 {
   "mcpServers": {
     "halia": {
-      "command": "node",
-      "args": ["C:\\path\\to\\halia\\tools\\halia-mcp\\src\\server.js"]
+      "command": "C:\\Tools\\halia-mcp.exe"
     }
   }
 }
@@ -127,7 +127,10 @@ or add this to `~/.gemini/settings.json` (`%USERPROFILE%\.gemini\settings.json`)
 
 Check with `gemini mcp list`, or `/mcp` inside a session.
 
-### 4. Ask away
+Each assistant uses its own sign-in (your Claude, ChatGPT or Google account,
+or an API key you give it). The server itself needs no key or account.
+
+### 3. Ask away
 
 - "Give me an overview of my finances in Halia."
 - "Summarize my spending last month by category and tell me what stands out."
@@ -140,6 +143,7 @@ Check with `gemini mcp list`, or `/mcp` inside a session.
 
 ```bash
 npm test            # decoder, tools and an MCP round trip on a fixture database
+npm run build:exe   # standalone executable in dist/ (Node single executable application)
 npm run gen-schema  # after any Cocoon *Doc change: regenerates src/schema.generated.js from cocoon.lock
 ```
 
