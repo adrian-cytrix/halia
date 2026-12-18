@@ -70,13 +70,13 @@ Other platforms can be built from source (see *Getting started* below).
 | --- | --- |
 | ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
 
-<img src="docs/screenshots/read-receipt.png" alt="A new expense filled in from a receipt: amount, date and shop" width="320" align="right">
-
 **Read a receipt:** after reading a Jollibee receipt, the amount (₱243.00),
 the date and the shop are already filled in. Pick the account, check the
 fields and save. With an AI key saved, **Read with Claude** sits right below.
 
-<br clear="right">
+| Desktop | Phone |
+| --- | --- |
+| <img src="docs/screenshots/read-receipt-desktop.png" alt="Read a receipt on desktop: a new expense filled in from a receipt" width="560"> | <img src="docs/screenshots/read-receipt.png" alt="Read a receipt on a phone: a new expense filled in from a receipt" width="220"> |
 
 ## Privacy
 
