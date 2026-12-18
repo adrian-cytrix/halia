@@ -88,7 +88,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.6.0:** a chart for every stock. On Invest, click the
+            **New in 2.6.1:** the TPO on the stock chart is drawn month by
+            month: each month gets its own profile, value area and VAH, POC
+            and VAL lines over its own candles. Choose how many months to
+            show with the gear beside TPO in the chart legend (3 by default).
+
+            **2.6.0:** a chart for every stock. On Invest, click the
             candlestick icon beside a stock to see its daily candles (1M to
             1Y, or 3Y as weekly bars), the monthly TPO profile with its POC
             and value area, and indicators you set up yourself: moving

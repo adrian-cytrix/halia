@@ -48,8 +48,8 @@ Other platforms can be built from source (see *Getting started* below).
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
   realized gains, cash dividends and live prices. Each stock has a chart
   (new in 2.6.0): daily candles from 1M to 1Y or 3Y weekly bars, the monthly
-  TPO profile (POC and 70% value area) drawn on the candles or beside them,
-  and indicators you configure yourself (MA, EMA, Bollinger Bands, Ichimoku,
+  TPO profile (POC and 70% value area) beside the candles and on them, one
+  profile per month for as many months as you choose (2.6.1), and indicators you configure yourself (MA, EMA, Bollinger Bands, Ichimoku,
   volume), with a full-screen mode.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
