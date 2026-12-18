@@ -22,6 +22,8 @@ class AttachmentsField extends StatelessWidget {
     required this.onRemovePending,
     required this.onOpen,
     this.hint = 'Receipt',
+    this.onRead,
+    this.reading = false,
   });
 
   final List<Attachment> existing;
@@ -34,10 +36,40 @@ class AttachmentsField extends StatelessWidget {
   /// What the files usually are: "Receipt" or "Payslip".
   final String hint;
 
+  /// Reads a file's text to fill in the form; null hides "Read".
+  final ValueChanged<NewAttachment>? onRead;
+
+  /// A file is being read: the read actions wait.
+  final bool reading;
+
+  static bool _readable(String fileName) {
+    final ext = Attachment.extensionOf(fileName);
+    return ext == 'pdf' || Attachment.imageExtensions.contains(ext);
+  }
+
   static bool get _hasCamera =>
       !kIsWeb && (Platform.isAndroid || Platform.isIOS);
 
-  Future<void> _add(BuildContext context) async {
+  /// Picks a file, attaches it and reads it.
+  Future<void> _scan(BuildContext context) async {
+    final picked = await _add(context);
+    final first = picked.where((f) => _readable(f.fileName)).firstOrNull;
+    if (first != null) onRead?.call(first);
+  }
+
+  /// Reads a stored file again.
+  Future<void> _readStored(BuildContext context, Attachment a) async {
+    try {
+      final bytes = await File(a.path).readAsBytes();
+      onRead?.call(NewAttachment(fileName: a.fileName, bytes: bytes));
+    } catch (_) {
+      if (context.mounted) {
+        showMinimalSnackBar(context, "Couldn't open ${a.fileName}.");
+      }
+    }
+  }
+
+  Future<List<NewAttachment>> _add(BuildContext context) async {
     try {
       final List<NewAttachment> picked;
       if (_hasCamera) {
@@ -58,17 +90,40 @@ class AttachmentsField extends StatelessWidget {
             ),
           ],
         );
-        if (camera == null) return;
+        if (camera == null) return const [];
         picked = camera! ? await _takePhoto() : await _pickFiles();
       } else {
         picked = await _pickFiles();
       }
       if (picked.isNotEmpty) onAdd(picked);
+      return picked;
     } catch (_) {
       if (context.mounted) {
         showMinimalSnackBar(context, "Couldn't read that file.");
       }
+      return const [];
     }
+  }
+
+  /// The row's actions: Read (when it can be read) and Remove.
+  Widget _actions(String fileName, VoidCallback onRemove, VoidCallback read) {
+    final remove = MinimalIconButton(
+      LucideIcons.x,
+      label: 'Remove $fileName',
+      onPressed: onRemove,
+    );
+    if (onRead == null || !_readable(fileName)) return remove;
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        MinimalIconButton(
+          LucideIcons.scanText,
+          label: 'Read $fileName',
+          onPressed: reading ? null : read,
+        ),
+        remove,
+      ],
+    );
   }
 
   static Future<List<NewAttachment>> _pickFiles() async {
@@ -112,6 +167,18 @@ class AttachmentsField extends StatelessWidget {
     return MinimalFormSection(
       title: 'Attachments',
       children: [
+        if (onRead != null)
+          MinimalListTile(
+            key: const ValueKey('read-receipt'),
+            title: reading ? 'Reading…' : 'Read a ${hint.toLowerCase()}',
+            subtitle: reading
+                ? 'Looking for the amount, date and name'
+                : 'Fills in the amount, date and note from a photo or PDF. '
+                      'Read on this device.',
+            icon: LucideIcons.scanText,
+            enabled: !reading,
+            onTap: () => _scan(context),
+          ),
         for (final a in existing)
           MinimalListTile(
             key: ValueKey('attachment-${a.id}'),
@@ -122,10 +189,10 @@ class AttachmentsField extends StatelessWidget {
               isPdf: a.extension == 'pdf',
             ),
             leadingWidth: 40,
-            trailing: MinimalIconButton(
-              LucideIcons.x,
-              label: 'Remove ${a.fileName}',
-              onPressed: () => onRemoveExisting(a),
+            trailing: _actions(
+              a.fileName,
+              () => onRemoveExisting(a),
+              () => _readStored(context, a),
             ),
             onTap: () => onOpen(a),
           ),
@@ -143,10 +210,10 @@ class AttachmentsField extends StatelessWidget {
               isPdf: Attachment.extensionOf(f.fileName) == 'pdf',
             ),
             leadingWidth: 40,
-            trailing: MinimalIconButton(
-              LucideIcons.x,
-              label: 'Remove ${f.fileName}',
-              onPressed: () => onRemovePending(f),
+            trailing: _actions(
+              f.fileName,
+              () => onRemovePending(f),
+              () => onRead?.call(f),
             ),
           ),
         MinimalListTile(

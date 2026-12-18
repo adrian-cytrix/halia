@@ -27,6 +27,7 @@ import 'package:halia/presentation/bloc/income/income_bloc.dart';
 import 'package:halia/presentation/bloc/income/income_category_bloc.dart';
 import 'package:halia/presentation/bloc/loan/loan_bloc.dart';
 import 'package:halia/presentation/bloc/mcp/mcp_server_cubit.dart';
+import 'package:halia/presentation/bloc/receipt/receipt_scan_cubit.dart';
 import 'package:halia/presentation/bloc/session/session_cubit.dart';
 import 'package:halia/presentation/bloc/settings/settings_bloc.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_bloc.dart';
@@ -78,6 +79,9 @@ class MockAssistantBloc extends MockBloc<AssistantEvent, AssistantState>
 
 class MockMcpServerCubit extends MockCubit<McpServerState>
     implements McpServerCubit {}
+
+class MockReceiptScanCubit extends MockCubit<ReceiptScanState>
+    implements ReceiptScanCubit {}
 
 class MockSessionCubit extends MockCubit<SessionState>
     implements SessionCubit {}
@@ -192,6 +196,7 @@ class Harness {
   final assistant = MockAssistantBloc();
   final mcp = MockMcpServerCubit();
   final session = MockSessionCubit();
+  final receipts = MockReceiptScanCubit();
 
   static void registerFallbacks() {
     registerFallbackValue(const LoadSettings());
@@ -227,6 +232,7 @@ class Harness {
     when(() => assistant.state).thenReturn(const AssistantState(loaded: true));
     when(() => mcp.state).thenReturn(const McpServerState(loaded: true));
     when(() => session.state).thenReturn(const SessionReady());
+    when(() => receipts.state).thenReturn(const ReceiptScanIdle());
     when(() => session.deleteLocalData()).thenAnswer((_) async {});
   }
 
@@ -265,6 +271,7 @@ class Harness {
           BlocProvider<AttachmentBloc>.value(value: attachments),
           BlocProvider<AssistantBloc>.value(value: assistant),
           BlocProvider<McpServerCubit>.value(value: mcp),
+          BlocProvider<ReceiptScanCubit>.value(value: receipts),
         ],
         child: HaliaRouterApp(router: router),
       ),

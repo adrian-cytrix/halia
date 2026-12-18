@@ -12,6 +12,7 @@ import '../bloc/category/category_event.dart';
 import '../bloc/expense/expense_bloc.dart';
 import '../bloc/income/income_bloc.dart';
 import '../bloc/income/income_category_bloc.dart';
+import '../bloc/receipt/receipt_scan_cubit.dart';
 import '../bloc/session/session_cubit.dart';
 import '../bloc/settings/settings_bloc.dart';
 import '../bloc/asset/asset_bloc.dart';
@@ -142,6 +143,9 @@ class _HomeAppState extends State<HomeApp> {
         ),
         BlocProvider<AttachmentBloc>(
           create: (_) => getIt<AttachmentBloc>()..add(const LoadAttachments()),
+        ),
+        BlocProvider<ReceiptScanCubit>(
+          create: (_) => getIt<ReceiptScanCubit>(),
         ),
         BlocProvider<TransferBloc>(
           create: (_) => getIt<TransferBloc>()..add(const LoadTransfers()),
