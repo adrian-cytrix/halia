@@ -26,6 +26,7 @@ Read the doc for the area you touch before changing anything:
 - DI: `injectable` codegen into `lib/injection.config.dart`, locator `getIt` in `lib/injection.dart`. `openSession`/`closeSession` push and pop the `'session'` scope; `AppModule` provides `http.Client` and `Clock`.
 - Totals across accounts (wallet, dashboard, history, analytics) cover the **default currency** only; a budget's spent counts only expenses in the budget's currency. Stock trades are PHP.
 - Deleting an expense or income now refunds the account (the old app did not).
+- Attachments (receipts, payslips): `AttachmentDoc` records in Cocoon, the files themselves in `halia-attachments/` beside `halia.cocoon` (Cocoon's advice for large binaries). `AttachmentBloc` applies a form's file changes on save, deletes an owner's files when the record is deleted, and tidies stray files at start-up. "Delete my data" removes the folder too.
 - Tests: `test/domain/money/`, Cocoon repository tests on a temp file (`test/data/`), bloc tests (`test/presentation/bloc/`), and an app smoke test (`test/widget_test.dart`).
 
 ## Stack and boundaries

@@ -6,6 +6,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/account.dart';
 import '../../domain/money/money.dart';
+import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/expense/expense_bloc.dart';
 import '../bloc/income/income_bloc.dart';
 import '../bloc/loan/loan_bloc.dart';
@@ -348,6 +349,10 @@ class _RecordTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final cat = categoryById(categories.cast(), item.categoryId);
+    final hasFiles = context.select<AttachmentBloc, bool>((b) {
+      final s = b.state;
+      return s is AttachmentLoaded && s.ownerIds.contains(item.id);
+    });
     final parts = [
       formatDay(item.date),
       ?accountName,
@@ -358,6 +363,14 @@ class _RecordTile extends StatelessWidget {
       subtitle: parts.join(' · '),
       icon: iconForKey(cat.iconKey),
       iconColor: HaliaTheme.user(cat.colorHex),
+      trailing: hasFiles
+          ? Icon(
+              LucideIcons.paperclip,
+              size: 14,
+              color: context.minimalTheme.mutedForeground,
+              semanticLabel: 'Has attachments',
+            )
+          : null,
       meta: context.amount(item.signed, signed: true),
       onTap: () => item.kind == _Kind.income
           ? context.pushNamed(

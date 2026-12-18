@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../bloc/asset/asset_bloc.dart';
+import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/expense/expense_bloc.dart';
 import '../icons.dart';
 import '../widgets/lookups.dart';
@@ -43,6 +44,7 @@ class EditExpenseScreen extends StatelessWidget {
       key: ValueKey(expense.id),
       title: 'Edit expense',
       isExpense: true,
+      recordId: expense.id,
       categories: categories,
       initial: (
         amount: expense.amount,
@@ -57,7 +59,7 @@ class EditExpenseScreen extends StatelessWidget {
       ),
       // The repository refunds the old amount and charges the new one in
       // one transaction.
-      onSave: (d) {
+      onSave: (d, files) {
         final updated = expense.copyWith(
           amount: d.amount,
           categoryId: d.categoryId,
@@ -69,6 +71,7 @@ class EditExpenseScreen extends StatelessWidget {
           note: d.note,
         );
         bloc.add(UpdateExpense(updated));
+        applyAttachmentChanges(context, expense.id, files);
         syncExpenseAsset(
           context,
           updated,
@@ -78,6 +81,7 @@ class EditExpenseScreen extends StatelessWidget {
       },
       onDelete: () {
         bloc.add(DeleteExpense(expense.id));
+        context.read<AttachmentBloc>().add(DeleteAttachmentsOf(expense.id));
         syncExpenseAsset(context, expense, lifeMonths: 0, categoryName: '');
       },
     );

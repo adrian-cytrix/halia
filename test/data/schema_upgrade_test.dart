@@ -79,4 +79,29 @@ void main() {
       isEmpty,
     );
   });
+
+  test('a file from before attachments opens with none', () async {
+    final dir = await Directory.systemTemp.createTemp('halia_upgrade_');
+    addTearDown(() => dir.delete(recursive: true));
+    final udb = UserDatabase()
+      ..directoryOverride = dir
+      ..strictIndexes = true;
+    final old = await Cocoon.open(
+      await udb.path(),
+      collections: [
+        for (final c in UserDatabase.collections)
+          if (!identical(c, attachments)) c,
+      ],
+      schemaVersion: 11,
+    );
+    await old.close();
+
+    final db = await udb.open();
+    addTearDown(db.close);
+    expect(
+      (await db.collection(attachments).orderBy(AttachmentDoc$.addedAt).get())
+          .docs,
+      isEmpty,
+    );
+  });
 }
