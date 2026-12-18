@@ -7,6 +7,8 @@ import '../screens/add_budget_screen.dart';
 import '../screens/add_expense_screen.dart';
 import '../screens/add_income_screen.dart';
 import '../screens/analytics_screen.dart';
+import '../screens/assistant_screen.dart';
+import '../screens/assistant_settings_screen.dart';
 import '../screens/budget_details_screen.dart';
 import '../screens/budgets_screen.dart';
 import '../screens/dashboard_screen.dart';
@@ -136,6 +138,8 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         (s) => EditBudgetScreen(budgetId: s.pathParameters['budgetId']!),
       ),
       page(Routes.analytics, (_) => const AnalyticsScreen()),
+      page(Routes.assistant, (_) => const AssistantScreen()),
+      page(Routes.assistantSettings, (_) => const AssistantSettingsScreen()),
       page(
         Routes.trade,
         (s) => StockTradeScreen(

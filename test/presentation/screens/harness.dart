@@ -16,6 +16,7 @@ import 'package:halia/domain/money/money.dart';
 import 'package:halia/presentation/app/halia_app.dart';
 import 'package:halia/presentation/bloc/account/account_bloc.dart';
 import 'package:halia/presentation/bloc/asset/asset_bloc.dart';
+import 'package:halia/presentation/bloc/assistant/assistant_bloc.dart';
 import 'package:halia/presentation/bloc/attachment/attachment_bloc.dart';
 import 'package:halia/presentation/bloc/budget/budget_bloc.dart';
 import 'package:halia/presentation/bloc/category/category_bloc.dart';
@@ -70,6 +71,9 @@ class MockAssetBloc extends MockBloc<AssetEvent, AssetState>
 
 class MockAttachmentBloc extends MockBloc<AttachmentEvent, AttachmentState>
     implements AttachmentBloc {}
+
+class MockAssistantBloc extends MockBloc<AssistantEvent, AssistantState>
+    implements AssistantBloc {}
 
 class MockSessionCubit extends MockCubit<SessionState>
     implements SessionCubit {}
@@ -181,6 +185,7 @@ class Harness {
   final loans = MockLoanBloc();
   final assets = MockAssetBloc();
   final attachments = MockAttachmentBloc();
+  final assistant = MockAssistantBloc();
   final session = MockSessionCubit();
 
   static void registerFallbacks() {
@@ -196,6 +201,7 @@ class Harness {
     registerFallbackValue(const LoadLoans());
     registerFallbackValue(const LoadAssets());
     registerFallbackValue(const LoadAttachments());
+    registerFallbackValue(const AssistantStarted());
   }
 
   Harness({String themeMode = 'light'}) {
@@ -213,6 +219,7 @@ class Harness {
     when(() => loans.state).thenReturn(LoanLoaded([gemma, sam]));
     when(() => assets.state).thenReturn(AssetLoaded([laptop]));
     when(() => attachments.state).thenReturn(AttachmentLoaded([lunchReceipt]));
+    when(() => assistant.state).thenReturn(const AssistantState(loaded: true));
     when(() => session.state).thenReturn(const SessionReady());
     when(() => session.deleteLocalData()).thenAnswer((_) async {});
   }
@@ -250,6 +257,7 @@ class Harness {
           BlocProvider<LoanBloc>.value(value: loans),
           BlocProvider<AssetBloc>.value(value: assets),
           BlocProvider<AttachmentBloc>.value(value: attachments),
+          BlocProvider<AssistantBloc>.value(value: assistant),
         ],
         child: HaliaRouterApp(router: router),
       ),

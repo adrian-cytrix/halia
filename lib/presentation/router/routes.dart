@@ -38,6 +38,8 @@ enum Routes {
   sellAsset('/assets/:assetId/sell'),
 
   analytics('/analytics'),
+  assistant('/assistant'),
+  assistantSettings('/assistant/settings'),
   trade('/stocks/trade'),
   editTrade('/stocks/trades/:tradeId/edit'),
   cashDividend('/stocks/dividend'),

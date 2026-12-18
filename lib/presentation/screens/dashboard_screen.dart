@@ -114,6 +114,11 @@ class DashboardScreen extends StatelessWidget {
         actions: [
           const HideAmountsButton(),
           MinimalIconButton(
+            LucideIcons.sparkles,
+            label: 'Ask AI',
+            onPressed: () => context.pushNamed(Routes.assistant.name),
+          ),
+          MinimalIconButton(
             LucideIcons.chartPie,
             label: 'Analytics',
             onPressed: () => context.pushNamed(Routes.analytics.name),

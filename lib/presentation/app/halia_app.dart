@@ -5,6 +5,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../injection.dart';
 import '../bloc/account/account_bloc.dart';
+import '../bloc/assistant/assistant_bloc.dart';
 import '../bloc/budget/budget_bloc.dart';
 import '../bloc/category/category_bloc.dart';
 import '../bloc/category/category_event.dart';
@@ -103,6 +104,10 @@ class _HomeAppState extends State<HomeApp> {
       providers: [
         BlocProvider<SettingsBloc>(
           create: (_) => getIt<SettingsBloc>()..add(const LoadSettings()),
+        ),
+        // Created on first use; the chat lasts until the app closes.
+        BlocProvider<AssistantBloc>(
+          create: (_) => getIt<AssistantBloc>()..add(const AssistantStarted()),
         ),
         BlocProvider<BudgetBloc>(
           create: (_) => getIt<BudgetBloc>()..add(const LoadBudgets()),
