@@ -4,6 +4,7 @@ import 'package:injectable/injectable.dart';
 import '../../domain/clock.dart';
 import '../../domain/failures.dart';
 import '../../domain/models/market_mover.dart';
+import '../../domain/models/price_bar.dart';
 import '../../domain/models/stock_data.dart';
 import '../../domain/models/stock_transaction.dart';
 import '../../domain/repositories/stock_repository.dart';
@@ -28,6 +29,10 @@ final class CocoonStockRepository implements StockRepository {
   @override
   Future<StockData> getLatestPrice(String symbol) =>
       _market.latestPrice(symbol);
+
+  @override
+  Future<List<PriceBar>> getDailyBars(String symbol) =>
+      _market.dailyBars(symbol);
 
   @override
   Future<MarketMoversData> getMarketMovers() => _market.marketMovers();

@@ -1,7 +1,10 @@
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../domain/money/money.dart';
+import '../../injection.dart';
+import '../bloc/stocks/stock_chart_cubit.dart';
 import '../screens/add_account_screen.dart';
 import '../screens/add_budget_screen.dart';
 import '../screens/add_expense_screen.dart';
@@ -27,6 +30,7 @@ import '../screens/manage_categories_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/cash_dividend_screen.dart';
 import '../screens/connect_ai_apps_screen.dart';
+import '../screens/stock_chart_screen.dart';
 import '../screens/stock_trade_screen.dart';
 import '../screens/stocks_screen.dart';
 import '../screens/transfer_screen.dart';
@@ -168,6 +172,13 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         Routes.editTrade,
         (s) => StockTradeScreen(editingTradeId: s.pathParameters['tradeId']),
       ),
+      page(Routes.stockChart, (s) {
+        final symbol = s.pathParameters['symbol']!.toUpperCase();
+        return BlocProvider(
+          create: (_) => getIt<StockChartCubit>()..load(symbol),
+          child: StockChartScreen(symbol: symbol),
+        );
+      }),
       page(
         Routes.expenseCategories,
         (_) => const ManageCategoriesScreen(kind: CategoryKind.expense),

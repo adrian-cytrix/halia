@@ -1,0 +1,294 @@
+import 'dart:math' as math;
+
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
+
+import '../../domain/models/price_bar.dart';
+import '../../domain/money/money.dart';
+import '../../domain/stocks/market_profile.dart';
+import '../bloc/stocks/stock_chart_cubit.dart';
+import '../format/money_formatter.dart';
+import '../icons.dart';
+import '../widgets/charts.dart';
+import '../widgets/stock_charts.dart';
+import 'stocks_screen.dart' show openTrade;
+
+/// How far back the candlestick chart reaches, in calendar days.
+const _ranges = <(String, int)>[
+  ('1M', 31),
+  ('3M', 92),
+  ('6M', 183),
+  ('1Y', 366),
+];
+
+/// One stock's chart page: daily candlesticks and its monthly TPO
+/// profile. Opened from the chart icon beside each stock on Invest.
+class StockChartScreen extends StatelessWidget {
+  const StockChartScreen({super.key, required this.symbol});
+
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<StockChartCubit>().state;
+    return MinimalScaffold(
+      topBar: MinimalAppBar(
+        title: symbol,
+        subtitle: 'Daily prices · PSE',
+        actions: [
+          MinimalIconButton(
+            LucideIcons.refreshCw,
+            label: 'Reload prices',
+            onPressed: () => context.read<StockChartCubit>().load(symbol),
+          ),
+          MinimalIconButton(
+            LucideIcons.plus,
+            label: 'New trade',
+            onPressed: () => openTrade(
+              context,
+              symbol: symbol,
+              price: state is StockChartLoaded ? state.bars.last.close : null,
+            ),
+          ),
+        ],
+      ),
+      body: switch (state) {
+        StockChartLoading() => const MinimalLoadingState(
+          message: 'Fetching price history…',
+        ),
+        StockChartFailed(:final failure) => MinimalErrorState(
+          title: "Couldn't load $symbol's prices",
+          message: failure.userMessage,
+          onRetry: () => context.read<StockChartCubit>().load(symbol),
+        ),
+        StockChartEmpty() => MinimalEmptyState(
+          icon: LucideIcons.chartCandlestick,
+          title: 'No price history',
+          body: 'DragonFi has no trading days for $symbol.',
+        ),
+        final StockChartLoaded s => _Charts(state: s),
+      },
+    );
+  }
+}
+
+class _Charts extends HookWidget {
+  const _Charts({required this.state});
+
+  final StockChartLoaded state;
+
+  @override
+  Widget build(BuildContext context) {
+    final range = useState(1);
+    final bars = state.bars;
+    final days = _ranges[range.value].$2;
+    final from = bars.last.day.subtract(Duration(days: days));
+    final shown = [
+      for (final b in bars)
+        if (!b.day.isBefore(from)) b,
+    ];
+    final screen = MediaQuery.sizeOf(context);
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= 900;
+        // On a desktop window both charts fit on one screen.
+        final chartHeight = wide
+            ? (screen.height - 410).clamp(260.0, 640.0)
+            : 300.0;
+
+        final candles = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MinimalSectionHeader(
+              'Daily candles',
+              count: '${shown.length} days',
+            ),
+            Padding(
+              padding: MinimalInsets.horizontal16Vertical8,
+              child: MinimalSegmentedButton<int>(
+                value: range.value,
+                small: true,
+                segments: [
+                  for (final (i, (label, _)) in _ranges.indexed)
+                    MinimalButtonSegment(i, label),
+                ],
+                onChanged: (i) => range.value = i,
+              ),
+            ),
+            Padding(
+              padding: MinimalInsets.horizontal16Vertical8,
+              child: SizedBox(
+                height: chartHeight,
+                child: CandlestickPanel(bars: shown),
+              ),
+            ),
+          ],
+        );
+        final tpo = _TpoSection(
+          state: state,
+          height: wide ? chartHeight : null,
+        );
+
+        return Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: MinimalInsets.screen,
+              child: _Summary(bars: bars, profile: state.profile),
+            ),
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: candles),
+                  Expanded(flex: 2, child: tpo),
+                ],
+              )
+            else ...[
+              candles,
+              tpo,
+            ],
+            const MinimalGap(MinimalSpacing.s24),
+          ],
+        );
+      },
+    );
+  }
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.bars, required this.profile});
+
+  final List<PriceBar> bars;
+  final MarketProfile? profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = bars.last;
+    final prev = bars.length > 1 ? bars[bars.length - 2] : null;
+    final change = prev == null ? null : last.close - prev.close;
+    String? pct;
+    if (change != null && prev!.close > Decimal.zero) {
+      // Display-only ratio.
+      final p = change.toDouble() / prev.close.toDouble() * 100;
+      pct = '${p >= 0 ? '+' : ''}${p.toStringAsFixed(2)}%';
+    }
+    return MinimalStatRow(
+      children: [
+        MinimalStat(
+          label: 'Close ${chartDay(last.day)}',
+          value: MoneyFormatter.price(last.close),
+        ),
+        MinimalStat(
+          label: 'Day change',
+          value: change == null
+              ? '—'
+              : '${change >= Decimal.zero ? '+' : ''}${MoneyFormatter.price(change)}',
+          delta: pct,
+          deltaUp: change == null || change >= Decimal.zero,
+        ),
+        if (profile case final p?)
+          MinimalStat(
+            label: 'POC ${chartMonth(p.month)}',
+            value: MoneyFormatter.price(p.pocPrice),
+          ),
+      ],
+    );
+  }
+}
+
+class _TpoSection extends StatelessWidget {
+  const _TpoSection({required this.state, this.height});
+
+  final StockChartLoaded state;
+
+  /// Fixed chart height on wide windows; null lets rows set it.
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    final months = state.months;
+    final at = months.indexOf(state.month);
+    final profile = state.profile;
+    final cubit = context.read<StockChartCubit>();
+    final note = profile == null
+        ? null
+        : 'POC ${MoneyFormatter.price(profile.pocPrice)} · value area '
+              '${MoneyFormatter.price(profile.valueAreaLowPrice)}–'
+              '${MoneyFormatter.price(profile.valueAreaHighPrice)} · '
+              '${profile.days.length} trading days, '
+              'A = ${chartDay(profile.days.first.day)}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MinimalSectionHeader('Monthly TPO'),
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: Row(
+            children: [
+              MinimalIconButton(
+                LucideIcons.chevronLeft,
+                label: 'Earlier month',
+                onPressed: at < months.length - 1
+                    ? () => cubit.selectMonth(months[at + 1])
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  chartMonth(state.month),
+                  textAlign: TextAlign.center,
+                  style: t.text.label,
+                ),
+              ),
+              MinimalIconButton(
+                LucideIcons.chevronRight,
+                label: 'Later month',
+                onPressed: at > 0
+                    ? () => cubit.selectMonth(months[at - 1])
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        if (profile == null)
+          const MinimalEmptyState(
+            icon: LucideIcons.chartColumn,
+            title: 'No trading days this month',
+          )
+        else ...[
+          Padding(
+            padding: MinimalInsets.horizontal16Vertical8,
+            child: SizedBox(
+              height: height == null ? null : math.max(0, height! - 40),
+              child: TpoPanel(profile: profile),
+            ),
+          ),
+          Padding(
+            padding: MinimalInsets.horizontal16Vertical8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ChartLegend([
+                  ('Point of control', t.foreground),
+                  ('Value area (70%)', t.muted),
+                ]),
+                if (note != null) ...[
+                  const MinimalGap(MinimalSpacing.s4),
+                  Text(
+                    note,
+                    style: t.text.caption.copyWith(color: t.mutedForeground),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}
