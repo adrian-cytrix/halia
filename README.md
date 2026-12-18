@@ -29,9 +29,14 @@ Other platforms can be built from source (see *Getting started* below).
   accounts, with editable categories and a searchable history.
 - **Receipts and payslips**: attach photos or PDFs to any expense or income
   (or take a photo on a phone), open them from the record, and spot them in
-  History by the paperclip. **Read a receipt** fills in the amount, date and
-  shop from the photo or PDF with your device's own text recognition, offline,
-  or with your own Claude, ChatGPT or Gemini key, which also picks a category.
+  History by the paperclip.
+- **Read a receipt** (new in 2.5.0): pick or snap a receipt or payslip and
+  Halia fills in the amount (the total, or net pay on a payslip), the date and
+  the shop as the note. It uses your device's own text recognition (Windows
+  OCR, ML Kit on Android, Vision on Apple), so it works offline and nothing
+  leaves your device. If you've saved an Ask AI key, **Read with Claude**,
+  ChatGPT or Gemini reads harder receipts too and also picks one of your
+  categories. Either way you check the fields before saving.
 - **Budgets** by category over a date range, with what's spent and what's left.
 - **Loans** you owe: borrowing and repayments move your account balances
   without counting as income or expenses. A loan can have a monthly payment,
@@ -71,7 +76,9 @@ There is no account and no sign-in, and Halia uses no Firebase or other cloud
 service. All data lives in one local database file (`halia.cocoon`), with
 attached receipts and payslips in a `halia-attachments` folder next to it.
 Stock prices are the only thing fetched from the internet, unless you turn on
-the AI assistant (below).
+the AI assistant (below) or choose **Read with Claude/ChatGPT/Gemini** on a
+receipt, which sends that one file to the service with your key. The
+ordinary **Read a receipt** runs on your device.
 
 ## Ask an AI about your money
 
@@ -110,6 +117,8 @@ assistant's AI provider, like anything else you share in a chat.
   injectable for dependency injection
 - [minimal_ui](https://pub.dev/packages/minimal_ui) components, Lucide icons
   and fl_chart charts
+- On-device OCR through [flutter_ocr_native](https://pub.dev/packages/flutter_ocr_native)
+  (Windows.Media.Ocr, ML Kit, Apple Vision, Tesseract on Linux)
 - Money is stored as integer minor units and handled with `Decimal`. Stock
   prices use 4 decimal places.
 
@@ -121,6 +130,9 @@ dart run build_runner build --delete-conflicting-outputs
 flutter test
 flutter run -d windows   # or macos, linux, an Android or iOS device
 ```
+
+Building for Linux needs Tesseract for receipt reading:
+`sudo apt install libtesseract-dev libleptonica-dev tesseract-ocr-eng`.
 
 After changing a Cocoon `*Doc` model, run `dart run cocoon_generator:migrate`
 and commit the updated `cocoon.lock`. A schema change means an older build
