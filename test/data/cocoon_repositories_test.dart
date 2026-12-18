@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/data/repositories/cocoon_account_repository.dart';
 import 'package:halia/data/repositories/cocoon_budget_repository.dart';
 import 'package:halia/data/repositories/cocoon_expense_repository.dart';
@@ -434,6 +435,25 @@ void main() {
     expect(await settings.getHideAmounts(), isFalse);
     await settings.saveHideAmounts(true);
     expect(await CocoonSettingsRepository(t.db).getHideAmounts(), isTrue);
+  });
+
+  test('chart indicators are remembered, starting with the TPO', () async {
+    final settings = CocoonSettingsRepository(t.db);
+    expect(await settings.getChartIndicators(), IndicatorConfig.starter);
+    const mine = [
+      IndicatorConfig(id: 1, kind: IndicatorKind.tpo, visible: false),
+      IndicatorConfig(
+        id: 2,
+        kind: IndicatorKind.sma,
+        length: 50,
+        source: PriceSource.hlc3,
+        color: 0xFFF59E0B,
+        width: 2,
+      ),
+      IndicatorConfig(id: 3, kind: IndicatorKind.bb, stdDev: 2.5),
+    ];
+    await settings.saveChartIndicators(mine);
+    expect(await CocoonSettingsRepository(t.db).getChartIndicators(), mine);
   });
 
   test('a cash dividend keeps its stock and credits the account', () async {

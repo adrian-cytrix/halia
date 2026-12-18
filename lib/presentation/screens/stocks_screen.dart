@@ -32,6 +32,26 @@ void openTrade(
   },
 );
 
+/// Opens [symbol]'s candlestick and monthly TPO charts.
+void openChart(BuildContext context, String symbol) => context.pushNamed(
+  Routes.stockChart.name,
+  pathParameters: {'symbol': symbol},
+);
+
+/// A chart icon that opens [symbol]'s chart page.
+class ChartButton extends StatelessWidget {
+  const ChartButton(this.symbol, {super.key});
+
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) => MinimalIconButton(
+    LucideIcons.chartCandlestick,
+    label: '$symbol chart',
+    onPressed: () => openChart(context, symbol),
+  );
+}
+
 /// PSE portfolio and market movers. Prices are PHP.
 class StocksScreen extends HookWidget {
   const StocksScreen({super.key});
@@ -136,6 +156,7 @@ class _PortfolioTab extends HookWidget {
                 subtitle: 'Latest price',
                 icon: LucideIcons.chartLine,
                 meta: MoneyFormatter.price(quote.latestPrice),
+                trailing: ChartButton(quote.symbol),
                 below: Row(
                   children: [
                     MinimalButton(
@@ -277,16 +298,21 @@ class _HoldingTile extends StatelessWidget {
         ],
         if (price != null) 'now ${MoneyFormatter.price(price)}',
       ].join(' · '),
-      icon: LucideIcons.chartCandlestick,
+      icon: LucideIcons.briefcase,
       meta: pnl == null ? '—' : context.amount(pnl, signed: true),
-      trailing: pnl == null
-          ? null
-          : MinimalTag(
+      trailing: Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          if (pnl != null)
+            MinimalTag(
               pnl.isNegative ? 'Loss' : 'Gain',
               tone: pnl.isNegative
                   ? MinimalTone.destructive
                   : MinimalTone.success,
             ),
+          ChartButton(symbol),
+        ],
+      ),
       onTap: onTap,
     );
   }
@@ -379,11 +405,17 @@ class _MoverList extends StatelessWidget {
           title: m.symbol,
           subtitle: m.name,
           meta: MoneyFormatter.price(m.currentPrice),
-          trailing: MinimalTag(
-            '${m.changePercent >= 0 ? '+' : ''}${m.changePercent.toStringAsFixed(2)}%',
-            tone: m.changePercent >= 0
-                ? MinimalTone.success
-                : MinimalTone.destructive,
+          trailing: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              MinimalTag(
+                '${m.changePercent >= 0 ? '+' : ''}${m.changePercent.toStringAsFixed(2)}%',
+                tone: m.changePercent >= 0
+                    ? MinimalTone.success
+                    : MinimalTone.destructive,
+              ),
+              ChartButton(m.symbol),
+            ],
           ),
           onTap: () =>
               openTrade(context, symbol: m.symbol, price: m.currentPrice),

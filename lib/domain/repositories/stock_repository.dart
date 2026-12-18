@@ -1,9 +1,14 @@
 import '../models/market_mover.dart';
+import '../models/price_bar.dart';
 import '../models/stock_data.dart';
 import '../models/stock_transaction.dart';
 
 abstract class StockRepository {
   Future<StockData> getLatestPrice(String symbol);
+
+  /// Daily open/high/low/close for [symbol], oldest first, from the
+  /// market data service. Not stored.
+  Future<List<PriceBar>> getDailyBars(String symbol);
 
   /// Every trade, newest first.
   Stream<List<StockTransaction>> watchTransactions();

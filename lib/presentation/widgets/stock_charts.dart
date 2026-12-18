@@ -1,0 +1,1007 @@
+import 'dart:math' as math;
+
+import 'package:fl_chart/fl_chart.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
+
+import '../../domain/models/price_bar.dart';
+import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/indicators.dart';
+import '../../domain/stocks/market_profile.dart';
+import 'charts.dart';
+
+/// Daily candlesticks and the monthly TPO profile of one stock, drawn with
+/// fl_chart.
+
+const _monthAbbr = [
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
+];
+
+/// "5 Dec 2026".
+String chartDay(DateTime d) => '${d.day} ${_monthAbbr[d.month - 1]} ${d.year}';
+
+/// "Dec 2026".
+String chartMonth(DateTime d) => '${_monthAbbr[d.month - 1]} ${d.year}';
+
+/// Candle colours the owner chose: a plain black-and-white chart. Up days
+/// have a white body, down days a black one, and every wick is pure black,
+/// so the chart sits on white paper in light and dark mode alike.
+abstract final class CandleInk {
+  static const ink = Color(0xFF000000);
+  static const paper = Color(0xFFFFFFFF);
+  static const grid = Color(0xFFE4E4E7);
+  static const muted = Color(0xFF52525B);
+
+  // TPO overlay: the value-area band and the month's candles, in greys
+  // light enough for the candles to read through.
+  static const valueArea = Color(0x1F000000);
+  static const month = Color(0x0A000000);
+
+  // TPO letter blocks and levels, market-profile style.
+  static const tpoOutside = Color(0xE67CB342);
+  static const tpoValue = Color(0xE64A7EC2);
+  static const tpoPoc = Color(0xF2D9534F);
+  static const vahLine = Color(0xFF65A30D);
+  static const pocLine = Color(0xFFE11D48);
+  static const valLine = Color(0xFF7C3AED);
+
+  // Ichimoku lines: fixed hues over the white paper.
+  static const tenkan = Color(0xFFE11D48);
+  static const kijun = Color(0xFF1E40AF);
+  static const spanA = Color(0xFF16A34A);
+  static const spanB = Color(0xFFDC2626);
+  static const cloud = Color(0x1A16A34A);
+  static const lagging = Color(0xFF84CC16);
+  static const volumeUp = Color(0xFFA1A1AA);
+  static const volumeDown = Color(0xFF3F3F46);
+}
+
+/// Legend entries for [c]: the lines it draws and their colours.
+List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
+  IndicatorKind.tpo => const [
+    ('TPO', CandleInk.tpoValue),
+    ('POC', CandleInk.tpoPoc),
+    ('Outside VA', CandleInk.tpoOutside),
+  ],
+  IndicatorKind.ichimoku => [
+    ('Tenkan ${c.conversion}', CandleInk.tenkan),
+    ('Kijun ${c.base}', CandleInk.kijun),
+    ('Span A', CandleInk.spanA),
+    ('Span B ${c.spanB}', CandleInk.spanB),
+    ('Chikou ${c.displacement}', CandleInk.lagging),
+  ],
+  _ => [(c.label, Color(c.color))],
+};
+
+/// Decimals that show a step of [step] on an axis.
+int _decimalsFor(double step) {
+  if (step >= 1) return 0;
+  return math.min(4, (-math.log(step) / math.ln10).ceil());
+}
+
+/// Daily candlesticks for [bars] (oldest first): white bodies for up days,
+/// black for down days, black wicks. Drag-free; tap a candle for its prices.
+///
+/// With an [overlay], that month's TPO profile is drawn over the candles on
+/// the same price scale: a histogram of letters per row along the right
+/// edge, the value area as a band across the chart, the point of control
+/// as a line, and the month's candles shaded.
+///
+/// [indicators] adds moving averages, Bollinger bands, Ichimoku and a
+/// volume pane, computed over [history] (the whole series at the same bar
+/// size, where `history[from]` is `bars[0]`) so they are already settled at
+/// the left edge.
+class CandlestickPanel extends StatelessWidget {
+  const CandlestickPanel({
+    super.key,
+    required this.bars,
+    this.overlay,
+    this.weekly = false,
+    this.indicators = const [],
+    this.history,
+    this.from = 0,
+  });
+
+  final List<PriceBar> bars;
+
+  /// Visible indicators, in drawing order. A TPO entry is drawn from
+  /// [overlay]; the others are computed here.
+  final List<IndicatorConfig> indicators;
+  final List<PriceBar>? history;
+  final int from;
+
+  /// Each bar is a week, dated on its first trading day.
+  final bool weekly;
+  final MarketProfile? overlay;
+
+  /// Room the price axis takes on the right and the dates below.
+  static const _rightAxis = 48.0;
+  static const _bottomAxis = 22.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    if (bars.isEmpty) return const SizedBox.shrink();
+    var lo = bars.first.low.toDouble();
+    var hi = bars.first.high.toDouble();
+    for (final b in bars) {
+      lo = math.min(lo, b.low.toDouble());
+      hi = math.max(hi, b.high.toDouble());
+    }
+    final profile = overlay;
+    if (profile != null) {
+      lo = math.min(lo, profile.low.toDouble());
+      hi = math.max(hi, profile.high.toDouble());
+    }
+    final lines = _IndicatorLines.of(
+      history ?? bars,
+      from: history == null ? 0 : from,
+      count: bars.length,
+      indicators: indicators,
+    );
+    for (final v in lines.priceValues) {
+      lo = math.min(lo, v);
+      hi = math.max(hi, v);
+    }
+    final ahead = [
+      for (final i in indicators)
+        if (i.kind == IndicatorKind.ichimoku) i.displacement,
+    ].fold<int>(0, math.max);
+    final maxX = bars.length - 0.5 + ahead;
+    final span = hi - lo;
+    final step = niceStep(span == 0 ? hi.abs() + 1 : span);
+    final minY = (lo / step).floor() * step;
+    final maxY = math.max((hi / step).ceil() * step, minY + step);
+    final decimals = _decimalsFor(step);
+
+    // A month label under the first candle of each month, thinned out so
+    // labels don't collide.
+    // The first candle's month is left unlabelled: its label would hang
+    // off the chart's left edge.
+    final monthStarts = <int>[
+      for (var i = 1; i < bars.length; i++)
+        if (bars[i].day.month != bars[i - 1].day.month) i,
+    ];
+
+    final axis = t.text.caption.copyWith(color: CandleInk.muted, fontSize: 10);
+    // About one label per 80 px, so they never run into each other.
+    Map<int, String> labelsFor(double width) {
+      final everyMonth = math.max(
+        1,
+        (monthStarts.length / math.max(2, width ~/ 80)).ceil(),
+      );
+      // The year shows on the first label and wherever it changes.
+      final labels = <int, String>{};
+      int? lastYear;
+      for (final (n, i) in monthStarts.indexed) {
+        if (n % everyMonth != 0) continue;
+        final d = bars[i].day;
+        labels[i] = d.year == lastYear
+            ? _monthAbbr[d.month - 1]
+            : chartMonth(d);
+        lastYear = d.year;
+      }
+      return labels;
+    }
+
+    final annotations = <HorizontalRangeAnnotation>[];
+    final monthBand = <VerticalRangeAnnotation>[];
+    if (profile != null) {
+      annotations.add(
+        HorizontalRangeAnnotation(
+          y1: profile.valueAreaLowPrice.toDouble(),
+          y2: profile.valueAreaHighPrice.toDouble(),
+          color: CandleInk.valueArea,
+        ),
+      );
+      final inMonth = [
+        for (final (i, b) in bars.indexed)
+          if (b.day.year == profile.month.year &&
+              b.day.month == profile.month.month)
+            i,
+      ];
+      if (inMonth.isNotEmpty) {
+        monthBand.add(
+          VerticalRangeAnnotation(
+            x1: inMonth.first - 0.5,
+            x2: inMonth.last + 0.5,
+            color: CandleInk.month,
+          ),
+        );
+      }
+    }
+
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CandleInk.paper,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(color: t.border),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(
+          MinimalSpacing.s8,
+          MinimalSpacing.s16,
+          MinimalSpacing.s4,
+          MinimalSpacing.s8,
+        ),
+        child: LayoutBuilder(
+          builder: (context, c) {
+            final slot = (c.maxWidth - 52) / (bars.length + ahead);
+            final body = (slot * 0.7).clamp(1.0, 14.0);
+            final labels = labelsFor(c.maxWidth - _rightAxis);
+            final chart = CandlestickChart(
+              CandlestickChartData(
+                minX: -0.5,
+                maxX: maxX,
+                minY: minY,
+                maxY: maxY,
+                candlestickSpots: [
+                  for (final (i, b) in bars.indexed)
+                    CandlestickSpot(
+                      x: i.toDouble(),
+                      open: b.open.toDouble(),
+                      high: b.high.toDouble(),
+                      low: b.low.toDouble(),
+                      close: b.close.toDouble(),
+                    ),
+                ],
+                candlestickPainter: DefaultCandlestickPainter(
+                  candlestickStyleProvider: (spot, _) => CandlestickStyle(
+                    lineColor: CandleInk.ink,
+                    lineWidth: 1,
+                    bodyStrokeColor: CandleInk.ink,
+                    bodyStrokeWidth: 1,
+                    bodyFillColor: spot.isUp ? CandleInk.paper : CandleInk.ink,
+                    bodyWidth: body,
+                    bodyRadius: 0,
+                  ),
+                ),
+                gridData: FlGridData(
+                  drawVerticalLine: false,
+                  horizontalInterval: step,
+                  getDrawingHorizontalLine: (_) =>
+                      const FlLine(color: CandleInk.grid, strokeWidth: 0.6),
+                ),
+                borderData: FlBorderData(show: false),
+                rangeAnnotations: RangeAnnotations(
+                  horizontalRangeAnnotations: annotations,
+                  verticalRangeAnnotations: monthBand,
+                ),
+                titlesData: FlTitlesData(
+                  topTitles: const AxisTitles(),
+                  leftTitles: const AxisTitles(),
+                  rightTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: _rightAxis,
+                      interval: step,
+                      getTitlesWidget: (v, meta) => SideTitleWidget(
+                        meta: meta,
+                        child: Text(v.toStringAsFixed(decimals), style: axis),
+                      ),
+                    ),
+                  ),
+                  bottomTitles: AxisTitles(
+                    sideTitles: SideTitles(
+                      showTitles: true,
+                      reservedSize: _bottomAxis,
+                      interval: 1,
+                      getTitlesWidget: (v, meta) {
+                        final i = v.round();
+                        if (i != v || !labels.containsKey(i)) {
+                          return const SizedBox.shrink();
+                        }
+                        final label = labels[i]!;
+                        return SideTitleWidget(
+                          meta: meta,
+                          child: Text(label, style: axis),
+                        );
+                      },
+                    ),
+                  ),
+                ),
+                candlestickTouchData: CandlestickTouchData(
+                  touchTooltipData: CandlestickTouchTooltipData(
+                    fitInsideHorizontally: true,
+                    fitInsideVertically: true,
+                    getTooltipColor: (_) => CandleInk.ink,
+                    getTooltipItems: (painter, spot, i) {
+                      final b = bars[i];
+                      final style = t.text.caption.copyWith(
+                        color: CandleInk.paper,
+                      );
+                      String p(double v) =>
+                          v.toStringAsFixed(math.max(2, _decimalsFor(step)));
+                      return CandlestickTooltipItem(
+                        '${weekly ? 'Week of ' : ''}${chartDay(b.day)}\n',
+                        textStyle: style.copyWith(fontWeight: FontWeight.w600),
+                        textAlign: TextAlign.left,
+                        children: [
+                          TextSpan(
+                            text:
+                                'O ${p(spot.open)}  H ${p(spot.high)}\n'
+                                'L ${p(spot.low)}  C ${p(spot.close)}',
+                            style: style,
+                          ),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              ),
+            );
+            final priced = Stack(
+              children: [
+                if (profile != null)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    right: _rightAxis,
+                    bottom: _bottomAxis,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _ProfileOverlayPainter(
+                          profile: profile,
+                          minY: minY,
+                          maxY: maxY,
+                          letters: false,
+                          label: axis,
+                          decimals: math.max(2, decimals),
+                        ),
+                      ),
+                    ),
+                  ),
+                // Candles draw over the TPO lines; the letter blocks go on
+                // top, at the left edge, as on a market-profile chart.
+                Positioned.fill(child: chart),
+                if (profile != null)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    right: _rightAxis,
+                    bottom: _bottomAxis,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _ProfileOverlayPainter(
+                          profile: profile,
+                          minY: minY,
+                          maxY: maxY,
+                          letters: true,
+                          label: axis,
+                          decimals: math.max(2, decimals),
+                        ),
+                      ),
+                    ),
+                  ),
+
+                if (lines.bars.isNotEmpty)
+                  Positioned.fill(
+                    child: IgnorePointer(
+                      child: LineChart(
+                        LineChartData(
+                          minX: -0.5,
+                          maxX: maxX,
+                          minY: minY,
+                          maxY: maxY,
+                          lineBarsData: lines.bars,
+                          betweenBarsData: lines.fills,
+                          lineTouchData: const LineTouchData(enabled: false),
+                          gridData: const FlGridData(show: false),
+                          borderData: FlBorderData(show: false),
+                          clipData: const FlClipData.all(),
+                          titlesData: const FlTitlesData(
+                            topTitles: AxisTitles(),
+                            leftTitles: AxisTitles(),
+                            rightTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: _rightAxis,
+                                getTitlesWidget: _noTitle,
+                              ),
+                            ),
+                            bottomTitles: AxisTitles(
+                              sideTitles: SideTitles(
+                                showTitles: true,
+                                reservedSize: _bottomAxis,
+                                getTitlesWidget: _noTitle,
+                              ),
+                            ),
+                          ),
+                        ),
+                        duration: Duration.zero,
+                      ),
+                    ),
+                  ),
+              ],
+            );
+            if (!indicators.any((i) => i.kind == IndicatorKind.volume)) {
+              return priced;
+            }
+            return Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(child: priced),
+                SizedBox(
+                  height: math.max(48, c.maxHeight * 0.2),
+                  child: Padding(
+                    padding: const EdgeInsets.only(top: MinimalSpacing.s4),
+                    child: CustomPaint(
+                      painter: _VolumePainter(
+                        bars: bars,
+                        average: lines.volumeAverage,
+                        averageColor: lines.volumeColor,
+                        maxX: maxX,
+                        rightAxis: _rightAxis,
+                        bodyWidth: body,
+                        label: axis,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  static Widget _noTitle(double value, TitleMeta meta) =>
+      const SizedBox.shrink();
+}
+
+/// The indicator lines for the shown bars, from the whole history.
+class _IndicatorLines {
+  _IndicatorLines(
+    this.bars,
+    this.fills,
+    this.priceValues,
+    this.volumeAverage,
+    this.volumeColor,
+  );
+
+  final List<LineChartBarData> bars;
+  final List<BetweenBarsData> fills;
+
+  /// Every plotted price, to fit the y axis.
+  final List<double> priceValues;
+
+  /// The volume average for the shown bars (null where unsettled).
+  final List<double?> volumeAverage;
+  final Color volumeColor;
+
+  static List<double> _source(List<PriceBar> h, PriceSource s) => [
+    for (final b in h)
+      switch (s) {
+        PriceSource.close => b.close.toDouble(),
+        PriceSource.open => b.open.toDouble(),
+        PriceSource.high => b.high.toDouble(),
+        PriceSource.low => b.low.toDouble(),
+        PriceSource.hl2 => (b.high.toDouble() + b.low.toDouble()) / 2,
+        PriceSource.hlc3 =>
+          (b.high.toDouble() + b.low.toDouble() + b.close.toDouble()) / 3,
+        PriceSource.ohlc4 =>
+          (b.open.toDouble() +
+                  b.high.toDouble() +
+                  b.low.toDouble() +
+                  b.close.toDouble()) /
+              4,
+      },
+  ];
+
+  static _IndicatorLines of(
+    List<PriceBar> history, {
+    required int from,
+    required int count,
+    required List<IndicatorConfig> indicators,
+  }) {
+    final bars = <LineChartBarData>[];
+    final fills = <BetweenBarsData>[];
+    final values = <double>[];
+
+    // x of history index i is i - from; only shown x (and the cloud ahead)
+    // are kept.
+    LineChartBarData line(
+      List<double?> v,
+      Color color, {
+      double width = 1.2,
+      List<int>? dash,
+      int extra = 0,
+    }) {
+      final spots = <FlSpot>[];
+      for (var i = from; i < math.min(v.length, from + count + extra); i++) {
+        final y = v[i];
+        if (y == null) {
+          if (spots.isNotEmpty && spots.last != FlSpot.nullSpot) {
+            spots.add(FlSpot.nullSpot);
+          }
+          continue;
+        }
+        spots.add(FlSpot((i - from).toDouble(), y));
+        values.add(y);
+      }
+      while (spots.isNotEmpty && spots.last == FlSpot.nullSpot) {
+        spots.removeLast();
+      }
+      return LineChartBarData(
+        spots: spots,
+        color: color,
+        barWidth: width,
+        dashArray: dash,
+        dotData: const FlDotData(show: false),
+        isCurved: false,
+      );
+    }
+
+    void add(LineChartBarData l) {
+      if (l.spots.isNotEmpty) bars.add(l);
+    }
+
+    void band(LineChartBarData upper, LineChartBarData lower, Color fill) {
+      if (upper.spots.isEmpty || lower.spots.isEmpty) return;
+      bars
+        ..add(upper)
+        ..add(lower);
+      fills.add(
+        BetweenBarsData(
+          fromIndex: bars.length - 2,
+          toIndex: bars.length - 1,
+          color: fill,
+        ),
+      );
+    }
+
+    List<double?> volumeAverage = const [];
+    var volumeColor = CandleInk.volumeDown;
+    for (final c in indicators) {
+      final color = Color(c.color);
+      switch (c.kind) {
+        case IndicatorKind.sma:
+          add(
+            line(
+              sma(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.ema:
+          add(
+            line(
+              ema(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.bb:
+          final b = bollinger(
+            _source(history, c.source),
+            n: c.length,
+            width: c.stdDev,
+          );
+          band(
+            line(b.upper, color, width: c.width),
+            line(b.lower, color, width: c.width),
+            color.withValues(alpha: 0.08),
+          );
+          add(line(b.middle, color, width: 1, dash: const [4, 3]));
+        case IndicatorKind.ichimoku:
+          final k = ichimoku(
+            [for (final b in history) b.high.toDouble()],
+            [for (final b in history) b.low.toDouble()],
+            [for (final b in history) b.close.toDouble()],
+            conversionPeriod: c.conversion,
+            basePeriod: c.base,
+            spanBPeriod: c.spanB,
+            displacement: c.displacement,
+          );
+          // The cloud is drawn only where both spans exist, so the fill
+          // between them lines up.
+          List<double?> both(List<double?> v) => [
+            for (var i = 0; i < v.length; i++)
+              k.spanA[i] != null && k.spanB[i] != null ? v[i] : null,
+          ];
+          band(
+            line(
+              both(k.spanA),
+              CandleInk.spanA,
+              width: 0.8,
+              extra: c.displacement,
+            ),
+            line(
+              both(k.spanB),
+              CandleInk.spanB,
+              width: 0.8,
+              extra: c.displacement,
+            ),
+            CandleInk.cloud,
+          );
+          add(line(k.conversion, CandleInk.tenkan, width: c.width));
+          add(line(k.base, CandleInk.kijun, width: c.width));
+          add(line(k.lagging, CandleInk.lagging, width: 1));
+        case IndicatorKind.volume:
+          final avg = sma([
+            for (final b in history) b.volume.toDouble(),
+          ], c.length);
+          volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
+          volumeColor = color;
+        case IndicatorKind.tpo:
+          break;
+      }
+    }
+    return _IndicatorLines(bars, fills, values, volumeAverage, volumeColor);
+  }
+}
+
+/// Volume bars under the candles on the same x positions, with their
+/// 20-bar average as a line and the largest bar's size on the right.
+class _VolumePainter extends CustomPainter {
+  _VolumePainter({
+    required this.bars,
+    required this.average,
+    required this.averageColor,
+    required this.maxX,
+    required this.rightAxis,
+    required this.bodyWidth,
+    required this.label,
+  });
+
+  final List<PriceBar> bars;
+  final List<double?> average;
+  final Color averageColor;
+  final double maxX;
+  final double rightAxis;
+  final double bodyWidth;
+  final TextStyle label;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final plotW = size.width - rightAxis;
+    final top = math.max(
+      bars.fold<int>(0, (m, b) => math.max(m, b.volume)).toDouble(),
+      average.fold<double>(0, (m, v) => math.max(m, v ?? 0)),
+    );
+    if (top <= 0) return;
+    double x(int i) => (i + 0.5) / (maxX + 0.5) * plotW;
+    double y(double v) => size.height - v / top * size.height;
+    final paint = Paint();
+    for (final (i, b) in bars.indexed) {
+      paint.color = b.isUp ? CandleInk.volumeUp : CandleInk.volumeDown;
+      canvas.drawRect(
+        Rect.fromLTRB(
+          x(i) - bodyWidth / 2,
+          y(b.volume.toDouble()),
+          x(i) + bodyWidth / 2,
+          size.height,
+        ),
+        paint,
+      );
+    }
+    final path = Path();
+    var started = false;
+    for (final (i, v) in average.indexed) {
+      if (v == null) {
+        started = false;
+        continue;
+      }
+      started ? path.lineTo(x(i), y(v)) : path.moveTo(x(i), y(v));
+      started = true;
+    }
+    canvas.drawPath(
+      path,
+      Paint()
+        ..color = averageColor
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 1.2,
+    );
+    final tp = TextPainter(
+      text: TextSpan(text: 'Vol ${compactAmount(top)}', style: label),
+      textDirection: TextDirection.ltr,
+    )..layout(maxWidth: rightAxis);
+    tp.paint(canvas, Offset(plotW + 4, 0));
+  }
+
+  @override
+  bool shouldRepaint(_VolumePainter old) =>
+      old.bars != bars || old.average != average || old.maxX != maxX;
+}
+
+/// The month's TPO drawn on the candle chart, the usual market-profile
+/// way: letter blocks from the left edge (green outside the value area,
+/// blue inside it, red on the point of control), and the value-area high,
+/// POC and value-area low as lines across the chart with their prices.
+///
+/// [letters] picks the layer: the lines go under the candles, the letter
+/// blocks over them.
+class _ProfileOverlayPainter extends CustomPainter {
+  _ProfileOverlayPainter({
+    required this.profile,
+    required this.minY,
+    required this.maxY,
+    required this.letters,
+    required this.label,
+    this.decimals = 2,
+  });
+
+  final MarketProfile profile;
+  final double minY;
+  final double maxY;
+  final bool letters;
+  final TextStyle label;
+  final int decimals;
+
+  /// Share of the plot's width the longest row may take.
+  static const reach = 0.4;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    double y(double price) =>
+        size.height - (price - minY) / (maxY - minY) * size.height;
+    if (letters) {
+      _letters(canvas, size, y);
+      _labels(canvas, size, y);
+    } else {
+      _lines(canvas, size, y);
+    }
+  }
+
+  List<(double, Color, String)> get _levels => [
+    (profile.valueAreaHighPrice.toDouble(), CandleInk.vahLine, 'VAH'),
+    (profile.pocPrice.toDouble(), CandleInk.pocLine, 'POC'),
+    (profile.valueAreaLowPrice.toDouble(), CandleInk.valLine, 'VAL'),
+  ];
+
+  /// The VAH, POC and VAL lines, drawn under the candles.
+  void _lines(Canvas canvas, Size size, double Function(double) y) {
+    for (final (price, color, _) in _levels) {
+      final at = y(price);
+      canvas.drawLine(
+        Offset(0, at),
+        Offset(size.width, at),
+        Paint()
+          ..color = color
+          ..strokeWidth = 1,
+      );
+    }
+  }
+
+  /// Their price labels at the right, drawn over the candles.
+  void _labels(Canvas canvas, Size size, double Function(double) y) {
+    for (final (price, color, name) in _levels) {
+      final at = y(price);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$name ${price.toStringAsFixed(decimals)}',
+          style: label.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final box = Rect.fromLTWH(
+        size.width - tp.width - 8,
+        at - tp.height - 2,
+        tp.width + 6,
+        tp.height + 2,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, const Radius.circular(3)),
+        Paint()..color = CandleInk.paper.withValues(alpha: 0.9),
+      );
+      tp.paint(canvas, box.topLeft + const Offset(3, 1));
+    }
+  }
+
+  void _letters(Canvas canvas, Size size, double Function(double) y) {
+    final rows = profile.rows;
+    final widest = rows.fold<int>(1, (m, r) => math.max(m, r.count));
+    final rowSize = profile.rowSize.toDouble();
+    final rowH = (y(0) - y(rowSize)).abs();
+    // Square-ish cells, narrowed when the widest row wouldn't fit.
+    final cellW = math.min(math.max(rowH, 10.0), size.width * reach / widest);
+    final fontSize = math.min(cellW, rowH) * 0.72;
+    final fill = Paint();
+    final edge = Paint()
+      ..color = CandleInk.paper
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6;
+    for (final (r, row) in rows.indexed) {
+      final top = y(row.low.toDouble() + rowSize);
+      fill.color = r == profile.pocIndex
+          ? CandleInk.tpoPoc
+          : r >= profile.valueAreaLow && r <= profile.valueAreaHigh
+          ? CandleInk.tpoValue
+          : CandleInk.tpoOutside;
+      for (final (j, letter) in row.letters.indexed) {
+        final cell = Rect.fromLTWH(j * cellW, top, cellW, rowH);
+        canvas
+          ..drawRect(cell, fill)
+          ..drawRect(cell, edge);
+        if (fontSize < 6) continue;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: letter,
+            style: label.copyWith(
+              color: CandleInk.paper,
+              fontSize: fontSize,
+              height: 1,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, cell.center - Offset(tp.width / 2, tp.height / 2));
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ProfileOverlayPainter old) =>
+      old.profile != profile ||
+      old.minY != minY ||
+      old.maxY != maxY ||
+      old.letters != letters;
+}
+
+/// A monthly TPO (market profile) chart: one letter per trading day in
+/// every price row its range touched, the value area shaded and the point
+/// of control filled.
+class TpoPanel extends StatelessWidget {
+  const TpoPanel({super.key, required this.profile});
+
+  final MarketProfile profile;
+
+  /// Height of one price row where the panel picks its own height.
+  static const rowHeight = 16.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    final rows = profile.rows;
+    final widest = rows.fold<int>(0, (m, r) => math.max(m, r.count));
+    final columns = math.max(widest + 1, 12);
+    final decimals = _decimalsFor(profile.rowSize.toDouble());
+    final every = math.max(1, (rows.length / 12).ceil());
+    final axis = t.text.caption.copyWith(
+      color: t.mutedForeground,
+      fontSize: 10,
+    );
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        const leftAxis = 48.0;
+        final cellW = (c.maxWidth - leftAxis) / columns;
+        final cellH = c.hasBoundedHeight
+            ? (c.maxHeight - 8) / rows.length
+            : rowHeight;
+        final cell = Size(cellW, cellH);
+        final fontSize = math.min(11.0, math.min(cellW, cellH) * 0.72);
+        final spots = <ScatterSpot>[];
+        for (final (r, row) in rows.indexed) {
+          final isPoc = r == profile.pocIndex;
+          final inValue =
+              r >= profile.valueAreaLow && r <= profile.valueAreaHigh;
+          for (final (j, letter) in row.letters.indexed) {
+            spots.add(
+              ScatterSpot(
+                j + 0.5,
+                r + 0.5,
+                dotPainter: TpoLetterPainter(
+                  letter: letter,
+                  size: cell,
+                  fill: isPoc
+                      ? t.foreground
+                      : inValue
+                      ? t.muted
+                      : null,
+                  style: t.text.caption.copyWith(
+                    fontSize: fontSize,
+                    height: 1,
+                    fontWeight: isPoc ? FontWeight.w600 : FontWeight.w400,
+                    color: isPoc ? t.background : t.foreground,
+                    fontFeatures: const [FontFeature.tabularFigures()],
+                  ),
+                ),
+              ),
+            );
+          }
+        }
+        final chart = ScatterChart(
+          ScatterChartData(
+            minX: 0,
+            maxX: columns.toDouble(),
+            minY: 0,
+            maxY: rows.length.toDouble(),
+            scatterSpots: spots,
+            scatterTouchData: ScatterTouchData(enabled: false),
+            gridData: const FlGridData(show: false),
+            borderData: FlBorderData(
+              show: true,
+              border: Border(left: BorderSide(color: t.border)),
+            ),
+            titlesData: FlTitlesData(
+              topTitles: const AxisTitles(),
+              rightTitles: const AxisTitles(),
+              bottomTitles: const AxisTitles(),
+              leftTitles: AxisTitles(
+                sideTitles: SideTitles(
+                  showTitles: true,
+                  reservedSize: leftAxis,
+                  interval: 1,
+                  getTitlesWidget: (v, meta) {
+                    final r = v.round();
+                    if (r != v || r < 0 || r >= rows.length || r % every != 0) {
+                      return const SizedBox.shrink();
+                    }
+                    return SideTitleWidget(
+                      meta: meta,
+                      child: Text(
+                        rows[r].low.toDouble().toStringAsFixed(decimals),
+                        style: axis,
+                      ),
+                    );
+                  },
+                ),
+              ),
+            ),
+          ),
+        );
+        if (c.hasBoundedHeight) return chart;
+        return SizedBox(height: rows.length * rowHeight + 8, child: chart);
+      },
+    );
+  }
+}
+
+/// Draws one TPO letter centred in its cell, on [fill] when given.
+class TpoLetterPainter extends FlDotPainter {
+  TpoLetterPainter({
+    required this.letter,
+    required this.size,
+    required this.style,
+    this.fill,
+  });
+
+  final String letter;
+  final Size size;
+  final TextStyle style;
+  final Color? fill;
+
+  @override
+  void draw(Canvas canvas, FlSpot spot, Offset offsetInCanvas) {
+    if (fill case final f?) {
+      canvas.drawRect(
+        Rect.fromCenter(
+          center: offsetInCanvas,
+          width: size.width,
+          height: size.height,
+        ),
+        Paint()..color = f,
+      );
+    }
+    final tp = TextPainter(
+      text: TextSpan(text: letter, style: style),
+      textDirection: TextDirection.ltr,
+    )..layout();
+    tp.paint(canvas, offsetInCanvas - Offset(tp.width / 2, tp.height / 2));
+  }
+
+  @override
+  Size getSize(FlSpot spot) => size;
+
+  @override
+  Color get mainColor => style.color ?? fill ?? const Color(0xFF000000);
+
+  @override
+  FlDotPainter lerp(FlDotPainter a, FlDotPainter b, double t) => b;
+
+  @override
+  List<Object?> get props => [letter, size, style, fill];
+}

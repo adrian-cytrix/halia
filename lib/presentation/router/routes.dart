@@ -44,6 +44,7 @@ enum Routes {
   trade('/stocks/trade'),
   editTrade('/stocks/trades/:tradeId/edit'),
   cashDividend('/stocks/dividend'),
+  stockChart('/stocks/:symbol/chart'),
 
   expenseCategories('/settings/categories/expenses'),
   incomeCategories('/settings/categories/incomes');

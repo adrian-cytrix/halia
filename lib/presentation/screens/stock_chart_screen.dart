@@ -1,0 +1,451 @@
+import 'dart:math' as math;
+
+import 'package:flutter/services.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
+
+import '../../domain/models/price_bar.dart';
+import '../../domain/money/money.dart';
+import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/weekly_bars.dart';
+import '../../domain/stocks/chart_indicator.dart';
+import '../bloc/stocks/chart_indicators_cubit.dart';
+import '../bloc/stocks/stock_chart_cubit.dart';
+import '../format/money_formatter.dart';
+import '../icons.dart';
+import '../widgets/charts.dart';
+import '../widgets/indicator_sheets.dart';
+import '../widgets/stock_charts.dart';
+import 'stocks_screen.dart' show openTrade;
+
+/// How far back the candlestick chart reaches, in calendar days, and
+/// whether it draws weekly bars instead of daily ones.
+const _ranges = <(String, int, bool)>[
+  ('1M', 31, false),
+  ('3M', 92, false),
+  ('6M', 183, false),
+  ('1Y', 366, false),
+  ('3Y', 1096, true),
+];
+
+/// One stock's chart page: daily candlesticks and its monthly TPO
+/// profile. Opened from the chart icon beside each stock on Invest.
+class StockChartScreen extends StatelessWidget {
+  const StockChartScreen({super.key, required this.symbol});
+
+  final String symbol;
+
+  @override
+  Widget build(BuildContext context) {
+    final state = context.watch<StockChartCubit>().state;
+    return MinimalScaffold(
+      topBar: MinimalAppBar(
+        title: symbol,
+        subtitle: 'Daily prices · PSE',
+        actions: [
+          MinimalIconButton(
+            LucideIcons.refreshCw,
+            label: 'Reload prices',
+            onPressed: () => context.read<StockChartCubit>().load(symbol),
+          ),
+          MinimalIconButton(
+            LucideIcons.plus,
+            label: 'New trade',
+            onPressed: () => openTrade(
+              context,
+              symbol: symbol,
+              price: state is StockChartLoaded ? state.bars.last.close : null,
+            ),
+          ),
+        ],
+      ),
+      body: switch (state) {
+        StockChartLoading() => const MinimalLoadingState(
+          message: 'Fetching price history…',
+        ),
+        StockChartFailed(:final failure) => MinimalErrorState(
+          title: "Couldn't load $symbol's prices",
+          message: failure.userMessage,
+          onRetry: () => context.read<StockChartCubit>().load(symbol),
+        ),
+        StockChartEmpty() => MinimalEmptyState(
+          icon: LucideIcons.chartCandlestick,
+          title: 'No price history',
+          body: 'DragonFi has no trading days for $symbol.',
+        ),
+        final StockChartLoaded s => _Charts(symbol: symbol, state: s),
+      },
+    );
+  }
+}
+
+class _Charts extends HookWidget {
+  const _Charts({required this.symbol, required this.state});
+
+  final String symbol;
+  final StockChartLoaded state;
+
+  @override
+  Widget build(BuildContext context) {
+    final range = useState(1);
+    final indicatorState = context.watch<ChartIndicatorsCubit>().state;
+    final bars = state.bars;
+    final (_, days, weekly) = _ranges[range.value];
+    final from = bars.last.day.subtract(Duration(days: days));
+    // Indicators read the whole series, so they are settled at the left
+    // edge of the range.
+    final history = useMemoized(() => weekly ? weeklyBars(bars) : bars, [
+      bars,
+      weekly,
+    ]);
+    final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
+    final shown = history.sublist(start);
+    final screen = MediaQuery.sizeOf(context);
+    // Full screen draws the candles over the whole window, above the
+    // page's readable column and the sidebar, through an overlay portal so
+    // it shares this page's state.
+    final full = useMemoized(OverlayPortalController.new);
+    final isFull = useState(false);
+    void setFull(bool on) {
+      on ? full.show() : full.hide();
+      isFull.value = on;
+    }
+
+    Widget controls({required bool inFull}) => Wrap(
+      spacing: MinimalSpacing.s16,
+      runSpacing: MinimalSpacing.s8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        MinimalToggleGroup<int>(
+          small: true,
+          selected: {range.value},
+          items: [
+            for (final (i, (label, _, weekly)) in _ranges.indexed)
+              MinimalToggleItem(
+                i,
+                label: label,
+                semanticLabel: weekly ? '$label, weekly bars' : label,
+              ),
+          ],
+          onChanged: (v) {
+            if (v.isNotEmpty) range.value = v.first;
+          },
+        ),
+        MinimalButton(
+          'Indicators',
+          icon: LucideIcons.chartSpline,
+          size: MinimalButtonSize.small,
+          variant: MinimalButtonVariant.secondary,
+          onPressed: () => openIndicatorsSheet(context),
+        ),
+        MinimalIconButton(
+          inFull ? LucideIcons.minimize2 : LucideIcons.maximize2,
+          label: inFull ? 'Exit full screen' : 'Full screen',
+          onPressed: () => setFull(!inFull),
+        ),
+      ],
+    );
+
+    final active = indicatorState.visible;
+    Widget panel() => Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (indicatorState.failure case final f?) ...[
+          Text(
+            "Couldn't save the indicators: ${f.userMessage}",
+            style: context.minimalTheme.text.caption.copyWith(
+              color: context.minimalTheme.destructive,
+            ),
+          ),
+          const MinimalGap(MinimalSpacing.s4),
+        ],
+        Expanded(
+          child: Stack(
+            children: [
+              Positioned.fill(
+                child: CandlestickPanel(
+                  bars: shown,
+                  history: history,
+                  from: start,
+                  weekly: weekly,
+                  indicators: active,
+                  overlay: active.any((i) => i.kind == IndicatorKind.tpo)
+                      ? state.profile
+                      : null,
+                ),
+              ),
+              // What's on the chart, each with hide, settings and remove.
+              if (indicatorState.items.isNotEmpty)
+                Positioned(
+                  left: MinimalSpacing.s8,
+                  top: MinimalSpacing.s4,
+                  child: ChartIndicatorLegend(items: indicatorState.items),
+                ),
+            ],
+          ),
+        ),
+      ],
+    );
+    final title = weekly ? 'Weekly candles' : 'Daily candles';
+
+    return LayoutBuilder(
+      builder: (context, c) {
+        final wide = c.maxWidth >= 900;
+        // On a desktop window both charts fit on one screen.
+        final chartHeight = wide
+            ? (screen.height - 410).clamp(260.0, 640.0)
+            : 380.0;
+
+        final candles = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            MinimalSectionHeader(
+              title,
+              count: '${shown.length} ${weekly ? 'weeks' : 'days'}',
+            ),
+            Padding(
+              padding: MinimalInsets.horizontal16Vertical8,
+              child: controls(inFull: false),
+            ),
+            Padding(
+              padding: MinimalInsets.horizontal16Vertical8,
+              child: SizedBox(height: chartHeight, child: panel()),
+            ),
+          ],
+        );
+        final tpo = _TpoSection(
+          state: state,
+          height: wide ? chartHeight : null,
+        );
+
+        final page = Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: MinimalInsets.screen,
+              child: _Summary(bars: bars, profile: state.profile),
+            ),
+            if (wide)
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(flex: 3, child: candles),
+                  Expanded(flex: 2, child: tpo),
+                ],
+              )
+            else ...[
+              candles,
+              tpo,
+            ],
+            const MinimalGap(MinimalSpacing.s24),
+          ],
+        );
+        return PopScope(
+          // Back leaves full screen before it leaves the page.
+          canPop: !isFull.value,
+          onPopInvokedWithResult: (didPop, _) {
+            if (!didPop) setFull(false);
+          },
+          child: OverlayPortal(
+            controller: full,
+            overlayChildBuilder: (context) => _FullScreen(
+              title: '$symbol · $title',
+              controls: controls(inFull: true),
+              onClose: () => setFull(false),
+              child: panel(),
+            ),
+            child: page,
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The candle chart filling the window; Escape closes it.
+class _FullScreen extends StatelessWidget {
+  const _FullScreen({
+    required this.title,
+    required this.controls,
+    required this.onClose,
+    required this.child,
+  });
+
+  final String title;
+  final Widget controls;
+  final VoidCallback onClose;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    return Positioned.fill(
+      child: CallbackShortcuts(
+        bindings: {const SingleActivator(LogicalKeyboardKey.escape): onClose},
+        child: Focus(
+          autofocus: true,
+          child: ColoredBox(
+            color: t.background,
+            child: SafeArea(
+              child: Padding(
+                padding: MinimalInsets.screen,
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Wrap(
+                      spacing: MinimalSpacing.s16,
+                      runSpacing: MinimalSpacing.s8,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(title, style: t.text.label),
+                        controls,
+                      ],
+                    ),
+                    const MinimalGap(MinimalSpacing.s12),
+                    Expanded(child: child),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Summary extends StatelessWidget {
+  const _Summary({required this.bars, required this.profile});
+
+  final List<PriceBar> bars;
+  final MarketProfile? profile;
+
+  @override
+  Widget build(BuildContext context) {
+    final last = bars.last;
+    final prev = bars.length > 1 ? bars[bars.length - 2] : null;
+    final change = prev == null ? null : last.close - prev.close;
+    String? pct;
+    if (change != null && prev!.close > Decimal.zero) {
+      // Display-only ratio.
+      final p = change.toDouble() / prev.close.toDouble() * 100;
+      pct = '${p >= 0 ? '+' : ''}${p.toStringAsFixed(2)}%';
+    }
+    return MinimalStatRow(
+      children: [
+        MinimalStat(
+          label: 'Close ${chartDay(last.day)}',
+          value: MoneyFormatter.price(last.close),
+        ),
+        MinimalStat(
+          label: 'Day change',
+          value: change == null
+              ? '—'
+              : '${change >= Decimal.zero ? '+' : ''}${MoneyFormatter.price(change)}',
+          delta: pct,
+          deltaUp: change == null || change >= Decimal.zero,
+        ),
+        if (profile case final p?)
+          MinimalStat(
+            label: 'POC ${chartMonth(p.month)}',
+            value: MoneyFormatter.price(p.pocPrice),
+          ),
+      ],
+    );
+  }
+}
+
+class _TpoSection extends StatelessWidget {
+  const _TpoSection({required this.state, this.height});
+
+  final StockChartLoaded state;
+
+  /// Fixed chart height on wide windows; null lets rows set it.
+  final double? height;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    final months = state.months;
+    final at = months.indexOf(state.month);
+    final profile = state.profile;
+    final cubit = context.read<StockChartCubit>();
+    final note = profile == null
+        ? null
+        : 'POC ${MoneyFormatter.price(profile.pocPrice)} · value area '
+              '${MoneyFormatter.price(profile.valueAreaLowPrice)}–'
+              '${MoneyFormatter.price(profile.valueAreaHighPrice)} · '
+              '${profile.days.length} trading days, '
+              'A = ${chartDay(profile.days.first.day)}';
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        const MinimalSectionHeader('Monthly TPO'),
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: Row(
+            children: [
+              MinimalIconButton(
+                LucideIcons.chevronLeft,
+                label: 'Earlier month',
+                onPressed: at < months.length - 1
+                    ? () => cubit.selectMonth(months[at + 1])
+                    : null,
+              ),
+              Expanded(
+                child: Text(
+                  chartMonth(state.month),
+                  textAlign: TextAlign.center,
+                  style: t.text.label,
+                ),
+              ),
+              MinimalIconButton(
+                LucideIcons.chevronRight,
+                label: 'Later month',
+                onPressed: at > 0
+                    ? () => cubit.selectMonth(months[at - 1])
+                    : null,
+              ),
+            ],
+          ),
+        ),
+        if (profile == null)
+          const MinimalEmptyState(
+            icon: LucideIcons.chartColumn,
+            title: 'No trading days this month',
+          )
+        else ...[
+          Padding(
+            padding: MinimalInsets.horizontal16Vertical8,
+            child: SizedBox(
+              height: height == null ? null : math.max(0, height! - 40),
+              child: TpoPanel(profile: profile),
+            ),
+          ),
+          Padding(
+            padding: MinimalInsets.horizontal16Vertical8,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                ChartLegend([
+                  ('Point of control', t.foreground),
+                  ('Value area (70%)', t.muted),
+                ]),
+                if (note != null) ...[
+                  const MinimalGap(MinimalSpacing.s4),
+                  Text(
+                    note,
+                    style: t.text.caption.copyWith(color: t.mutedForeground),
+                  ),
+                ],
+              ],
+            ),
+          ),
+        ],
+      ],
+    );
+  }
+}

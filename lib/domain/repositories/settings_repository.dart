@@ -1,3 +1,5 @@
+import '../stocks/chart_indicator.dart';
+
 /// App settings, stored with the data on this device.
 abstract class SettingsRepository {
   /// ISO 4217 code used as the default for new records.
@@ -15,4 +17,9 @@ abstract class SettingsRepository {
   /// Whether amounts are masked on the overview screens.
   Future<bool> getHideAmounts();
   Future<void> saveHideAmounts(bool hide);
+
+  /// The stock chart's indicators and their settings, in drawing order.
+  /// A new install gets [IndicatorConfig.starter].
+  Future<List<IndicatorConfig>> getChartIndicators();
+  Future<void> saveChartIndicators(List<IndicatorConfig> indicators);
 }

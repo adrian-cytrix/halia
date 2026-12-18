@@ -1,0 +1,134 @@
+import 'package:bloc_test/bloc_test.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/failures.dart';
+import 'package:halia/domain/repositories/settings_repository.dart';
+import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
+import 'package:mocktail/mocktail.dart';
+
+class _MockSettings extends Mock implements SettingsRepository {}
+
+void main() {
+  late _MockSettings settings;
+  const tpo = IndicatorConfig(id: 1, kind: IndicatorKind.tpo);
+
+  setUp(() {
+    settings = _MockSettings();
+    when(() => settings.getChartIndicators()).thenAnswer((_) async => [tpo]);
+    when(() => settings.saveChartIndicators(any())).thenAnswer((_) async {});
+  });
+
+  ChartIndicatorsCubit build() => ChartIndicatorsCubit(settings);
+
+  test('starts empty and not loaded', () {
+    expect(build().state, const ChartIndicatorsState());
+  });
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'loads the saved indicators',
+    build: build,
+    act: (c) => c.load(),
+    expect: () => [
+      const ChartIndicatorsState(items: [tpo], loaded: true),
+    ],
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'a failed load falls back to the starter set and says so',
+    setUp: () =>
+        when(() => settings.getChartIndicators())
+            .thenThrow(const StorageFailure('prefs')),
+    build: build,
+    act: (c) => c.load(),
+    expect: () => [
+      const ChartIndicatorsState(
+        items: IndicatorConfig.starter,
+        loaded: true,
+        failure: StorageFailure('prefs'),
+      ),
+    ],
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'adds several MAs with their own ids and colours, and saves',
+    seed: () => const ChartIndicatorsState(items: [tpo], loaded: true),
+    build: build,
+    act: (c) async {
+      await c.add(IndicatorKind.sma);
+      await c.add(IndicatorKind.sma);
+    },
+    verify: (c) {
+      final mas = c.state.items.skip(1).toList();
+      expect([for (final m in mas) m.id], [2, 3]);
+      expect(mas[0].color, isNot(mas[1].color));
+      verify(() => settings.saveChartIndicators(any())).called(2);
+    },
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'a second TPO, Ichimoku or volume is not added',
+    seed: () => const ChartIndicatorsState(items: [tpo], loaded: true),
+    build: build,
+    act: (c) => c.add(IndicatorKind.tpo),
+    expect: () => const <ChartIndicatorsState>[],
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'edits, hides and removes; out-of-range settings are not saved',
+    seed: () => const ChartIndicatorsState(
+      items: [
+        tpo,
+        IndicatorConfig(id: 2, kind: IndicatorKind.ema, length: 9),
+      ],
+      loaded: true,
+    ),
+    build: build,
+    act: (c) async {
+      final ema = c.state.items[1];
+      await c.update(ema.copyWith(length: 0));
+      await c.update(ema.copyWith(length: 21, source: PriceSource.hl2));
+      await c.toggle(1);
+      await c.remove(2);
+    },
+    verify: (c) {
+      expect(c.state.items, [tpo.copyWith(visible: false)]);
+      expect(c.state.visible, isEmpty);
+      verify(() => settings.saveChartIndicators(any())).called(3);
+    },
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'a failed save keeps the change on screen and reports it',
+    setUp: () =>
+        when(() => settings.saveChartIndicators(any()))
+            .thenThrow(const StorageFailure('prefs')),
+    seed: () => const ChartIndicatorsState(items: [tpo], loaded: true),
+    build: build,
+    act: (c) => c.toggle(1),
+    expect: () => [
+      ChartIndicatorsState(items: [tpo.copyWith(visible: false)], loaded: true),
+      ChartIndicatorsState(
+        items: [tpo.copyWith(visible: false)],
+        loaded: true,
+        failure: const StorageFailure('prefs'),
+      ),
+    ],
+  );
+
+  test('labels and JSON round trip', () {
+    const bb = IndicatorConfig(
+      id: 4,
+      kind: IndicatorKind.bb,
+      length: 20,
+      stdDev: 2.5,
+      source: PriceSource.hlc3,
+    );
+    expect(bb.label, 'BB 20 2.5 hlc3');
+    expect(IndicatorConfig.fromJson(bb.toJson()), bb);
+    expect(IndicatorConfig.fromJson({'id': 1, 'kind': 'rsi'}), isNull);
+    expect(
+      const IndicatorConfig(id: 5, kind: IndicatorKind.ichimoku).label,
+      'Ichimoku 9 26 52 26',
+    );
+  });
+}
