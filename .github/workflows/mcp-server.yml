@@ -11,9 +11,14 @@ on:
 
 jobs:
   test:
-    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
     defaults:
       run:
+        shell: bash
         working-directory: tools/halia-mcp
     steps:
       - uses: actions/checkout@v4
@@ -27,4 +32,5 @@ jobs:
       - name: Build and test the standalone executable
         run: |
           npm run build:exe
-          HALIA_MCP_EXE="$PWD/dist/halia-mcp" node --test test/exe.test.js
+          exe=dist/halia-mcp; [ -f dist/halia-mcp.exe ] && exe=dist/halia-mcp.exe
+          HALIA_MCP_EXE="$PWD/$exe" node --test test/exe.test.js
