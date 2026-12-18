@@ -43,13 +43,18 @@ abstract final class CandleInk {
   static const grid = Color(0xFFE4E4E7);
   static const muted = Color(0xFF52525B);
 
-  // TPO overlay: greys over the white paper, see-through so the candles
-  // beneath stay readable.
-  static const valueArea = Color(0x14000000);
+  // TPO overlay: the value-area band and the month's candles, in greys
+  // light enough for the candles to read through.
+  static const valueArea = Color(0x1F000000);
   static const month = Color(0x0A000000);
-  static const bar = Color(0x26000000);
-  static const valueBar = Color(0x40000000);
-  static const pocBar = Color(0x8C000000);
+
+  // TPO letter blocks and levels, market-profile style.
+  static const tpoOutside = Color(0xE67CB342);
+  static const tpoValue = Color(0xE64A7EC2);
+  static const tpoPoc = Color(0xF2D9534F);
+  static const vahLine = Color(0xFF65A30D);
+  static const pocLine = Color(0xFFE11D48);
+  static const valLine = Color(0xFF7C3AED);
 
   // Ichimoku lines: fixed hues over the white paper.
   static const tenkan = Color(0xFFE11D48);
@@ -64,7 +69,11 @@ abstract final class CandleInk {
 
 /// Legend entries for [c]: the lines it draws and their colours.
 List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
-  IndicatorKind.tpo => const [('TPO', CandleInk.pocBar)],
+  IndicatorKind.tpo => const [
+    ('TPO', CandleInk.tpoValue),
+    ('POC', CandleInk.tpoPoc),
+    ('Outside VA', CandleInk.tpoOutside),
+  ],
   IndicatorKind.ichimoku => [
     ('Tenkan ${c.conversion}', CandleInk.tenkan),
     ('Kijun ${c.base}', CandleInk.kijun),
@@ -346,12 +355,36 @@ class CandlestickPanel extends StatelessWidget {
                           profile: profile,
                           minY: minY,
                           maxY: maxY,
+                          letters: false,
+                          label: axis,
+                          decimals: math.max(2, decimals),
                         ),
                       ),
                     ),
                   ),
-                // Candles draw over the profile, so none are hidden.
+                // Candles draw over the TPO lines; the letter blocks go on
+                // top, at the left edge, as on a market-profile chart.
                 Positioned.fill(child: chart),
+                if (profile != null)
+                  Positioned(
+                    left: 0,
+                    top: 0,
+                    right: _rightAxis,
+                    bottom: _bottomAxis,
+                    child: IgnorePointer(
+                      child: CustomPaint(
+                        painter: _ProfileOverlayPainter(
+                          profile: profile,
+                          minY: minY,
+                          maxY: maxY,
+                          letters: true,
+                          label: axis,
+                          decimals: math.max(2, decimals),
+                        ),
+                      ),
+                    ),
+                  ),
+
                 if (lines.bars.isNotEmpty)
                   Positioned.fill(
                     child: IgnorePointer(
@@ -683,61 +716,138 @@ class _VolumePainter extends CustomPainter {
       old.bars != bars || old.average != average || old.maxX != maxX;
 }
 
-/// The TPO histogram along the right edge of the candle plot, and the
-/// point of control as a line across it.
+/// The month's TPO drawn on the candle chart, the usual market-profile
+/// way: letter blocks from the left edge (green outside the value area,
+/// blue inside it, red on the point of control), and the value-area high,
+/// POC and value-area low as lines across the chart with their prices.
+///
+/// [letters] picks the layer: the lines go under the candles, the letter
+/// blocks over them.
 class _ProfileOverlayPainter extends CustomPainter {
   _ProfileOverlayPainter({
     required this.profile,
     required this.minY,
     required this.maxY,
+    required this.letters,
+    required this.label,
+    this.decimals = 2,
   });
 
   final MarketProfile profile;
   final double minY;
   final double maxY;
+  final bool letters;
+  final TextStyle label;
+  final int decimals;
 
-  /// Share of the plot's width the longest row takes.
-  static const reach = 0.3;
+  /// Share of the plot's width the longest row may take.
+  static const reach = 0.4;
 
   @override
   void paint(Canvas canvas, Size size) {
     double y(double price) =>
         size.height - (price - minY) / (maxY - minY) * size.height;
+    if (letters) {
+      _letters(canvas, size, y);
+      _labels(canvas, size, y);
+    } else {
+      _lines(canvas, size, y);
+    }
+  }
+
+  List<(double, Color, String)> get _levels => [
+    (profile.valueAreaHighPrice.toDouble(), CandleInk.vahLine, 'VAH'),
+    (profile.pocPrice.toDouble(), CandleInk.pocLine, 'POC'),
+    (profile.valueAreaLowPrice.toDouble(), CandleInk.valLine, 'VAL'),
+  ];
+
+  /// The VAH, POC and VAL lines, drawn under the candles.
+  void _lines(Canvas canvas, Size size, double Function(double) y) {
+    for (final (price, color, _) in _levels) {
+      final at = y(price);
+      canvas.drawLine(
+        Offset(0, at),
+        Offset(size.width, at),
+        Paint()
+          ..color = color
+          ..strokeWidth = 1,
+      );
+    }
+  }
+
+  /// Their price labels at the right, drawn over the candles.
+  void _labels(Canvas canvas, Size size, double Function(double) y) {
+    for (final (price, color, name) in _levels) {
+      final at = y(price);
+      final tp = TextPainter(
+        text: TextSpan(
+          text: '$name ${price.toStringAsFixed(decimals)}',
+          style: label.copyWith(color: color, fontWeight: FontWeight.w600),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      final box = Rect.fromLTWH(
+        size.width - tp.width - 8,
+        at - tp.height - 2,
+        tp.width + 6,
+        tp.height + 2,
+      );
+      canvas.drawRRect(
+        RRect.fromRectAndRadius(box, const Radius.circular(3)),
+        Paint()..color = CandleInk.paper.withValues(alpha: 0.9),
+      );
+      tp.paint(canvas, box.topLeft + const Offset(3, 1));
+    }
+  }
+
+  void _letters(Canvas canvas, Size size, double Function(double) y) {
     final rows = profile.rows;
     final widest = rows.fold<int>(1, (m, r) => math.max(m, r.count));
     final rowSize = profile.rowSize.toDouble();
-    final paint = Paint();
+    final rowH = (y(0) - y(rowSize)).abs();
+    // Square-ish cells, narrowed when the widest row wouldn't fit.
+    final cellW = math.min(math.max(rowH, 10.0), size.width * reach / widest);
+    final fontSize = math.min(cellW, rowH) * 0.72;
+    final fill = Paint();
+    final edge = Paint()
+      ..color = CandleInk.paper
+      ..style = PaintingStyle.stroke
+      ..strokeWidth = 0.6;
     for (final (r, row) in rows.indexed) {
-      if (row.count == 0) continue;
-      final low = row.low.toDouble();
-      final top = y(low + rowSize);
-      final bottom = y(low);
-      final width = size.width * reach * row.count / widest;
-      paint.color = r == profile.pocIndex
-          ? CandleInk.pocBar
+      final top = y(row.low.toDouble() + rowSize);
+      fill.color = r == profile.pocIndex
+          ? CandleInk.tpoPoc
           : r >= profile.valueAreaLow && r <= profile.valueAreaHigh
-          ? CandleInk.valueBar
-          : CandleInk.bar;
-      // A hairline between rows keeps them apart when they're thin.
-      final gap = (bottom - top) > 3 ? 0.5 : 0.0;
-      canvas.drawRect(
-        Rect.fromLTRB(size.width - width, top + gap, size.width, bottom - gap),
-        paint,
-      );
+          ? CandleInk.tpoValue
+          : CandleInk.tpoOutside;
+      for (final (j, letter) in row.letters.indexed) {
+        final cell = Rect.fromLTWH(j * cellW, top, cellW, rowH);
+        canvas
+          ..drawRect(cell, fill)
+          ..drawRect(cell, edge);
+        if (fontSize < 6) continue;
+        final tp = TextPainter(
+          text: TextSpan(
+            text: letter,
+            style: label.copyWith(
+              color: CandleInk.paper,
+              fontSize: fontSize,
+              height: 1,
+            ),
+          ),
+          textDirection: TextDirection.ltr,
+        )..layout();
+        tp.paint(canvas, cell.center - Offset(tp.width / 2, tp.height / 2));
+      }
     }
-    final poc = y(profile.pocPrice.toDouble());
-    canvas.drawLine(
-      Offset(0, poc),
-      Offset(size.width, poc),
-      Paint()
-        ..color = CandleInk.ink
-        ..strokeWidth = 1,
-    );
   }
 
   @override
   bool shouldRepaint(_ProfileOverlayPainter old) =>
-      old.profile != profile || old.minY != minY || old.maxY != maxY;
+      old.profile != profile ||
+      old.minY != minY ||
+      old.maxY != maxY ||
+      old.letters != letters;
 }
 
 /// A monthly TPO (market profile) chart: one letter per trading day in
