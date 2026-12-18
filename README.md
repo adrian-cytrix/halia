@@ -59,11 +59,29 @@ Other platforms can be built from source (see *Getting started* below).
 There is no account and no sign-in, and Halia uses no Firebase or other cloud
 service. All data lives in one local database file (`halia.cocoon`), with
 attached receipts and payslips in a `halia-attachments` folder next to it.
-Stock prices are the only thing fetched from the internet.
+Stock prices are the only thing fetched from the internet, unless you turn on
+the AI assistant (below).
 
 ## Ask an AI about your money
 
-[`tools/halia-mcp`](tools/halia-mcp) is a read-only
+**In the app:** tap **Ask AI** on Home (or Settings > AI assistant), pick
+Claude, ChatGPT or Gemini, paste your own API key from that service and ask
+things like "Where could I cut back?". The AI looks up what it needs with
+read-only tools (overview, transaction search, spending summaries, cash flow,
+budgets, loans, stocks, assets) and can't change anything. Your key stays in
+the system keychain on your device, the app talks to the AI service directly
+(no Halia server), you pay that service for what you use, and chats aren't
+saved. The figures the AI looks up are sent to that service with your
+questions.
+
+**From your AI app, no API key:** turn on Settings > **Connect AI apps**.
+While Halia is open it serves the same read-only tools to AI apps on your
+computer (Claude Desktop, ChatGPT desktop, Codex, Claude Code, Gemini CLI) at
+`http://127.0.0.1:47811/mcp`, protected by a token, so you can ask in the app
+and plan you already pay for. The screen shows a copy-ready setup for each
+app.
+
+**Without Halia open:** [`tools/halia-mcp`](tools/halia-mcp) is a read-only
 [MCP](https://modelcontextprotocol.io) server that lets Claude (Desktop or
 Code), Codex CLI or Gemini CLI read your Halia data and answer questions such
 as "Where did my money go last month?" or "How much do I still owe?". It runs

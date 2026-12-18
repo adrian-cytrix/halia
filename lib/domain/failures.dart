@@ -40,6 +40,15 @@ final class NetworkFailure extends Failure {
       'Could not reach the server. Check your connection.';
 }
 
+/// An outside service (such as an AI provider) refused or failed the
+/// request; [message] is already worded for the user.
+final class ServiceFailure extends Failure {
+  const ServiceFailure(super.message);
+
+  @override
+  String get userMessage => message;
+}
+
 final class UnknownFailure extends Failure {
   const UnknownFailure(super.message);
 

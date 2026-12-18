@@ -127,6 +127,34 @@ class SettingsScreen extends StatelessWidget {
                 ),
               ],
             ),
+            const MinimalSectionHeader('AI assistant'),
+            MinimalListSection(
+              children: [
+                MinimalListTile(
+                  title: 'Ask AI',
+                  subtitle:
+                      'Chat about your money with Claude, ChatGPT or Gemini',
+                  icon: LucideIcons.sparkles,
+                  chevron: true,
+                  onTap: () => context.pushNamed(Routes.assistant.name),
+                ),
+                MinimalListTile(
+                  title: 'Connect AI apps',
+                  subtitle:
+                      'Use Claude, ChatGPT or Gemini on your plan, no API key',
+                  icon: LucideIcons.plugZap,
+                  chevron: true,
+                  onTap: () => context.pushNamed(Routes.connectAiApps.name),
+                ),
+                MinimalListTile(
+                  title: 'AI settings',
+                  subtitle: 'Service, model and your API key',
+                  icon: LucideIcons.keyRound,
+                  chevron: true,
+                  onTap: () => context.pushNamed(Routes.assistantSettings.name),
+                ),
+              ],
+            ),
             const MinimalSectionHeader('Data'),
             MinimalListSection(
               children: [
