@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.2:** an Ichimoku Impulse indicator on the stock
+            **New in 2.7.3:** Ichimoku Impulse's TK Mom row compares the size
+            of the Tenkan-Kijun gap with the bar before: lime when it widens,
+            red when it narrows, blue when it's the same.
+
+            **2.7.2:** an Ichimoku Impulse indicator on the stock
             chart: five rows of blocks under the volume (Tenkan, Kijun,
             Chikou, Kumo, TK Mom), lime up, red down, blue neither.
 
