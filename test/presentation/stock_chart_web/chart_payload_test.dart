@@ -2,6 +2,8 @@ import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/domain/stocks/indicator_plots.dart';
+import 'package:halia/domain/stocks/plot_style.dart';
 import 'package:halia/domain/stocks/market_profile.dart';
 import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/presentation/stock_chart_web/chart_page.dart';
@@ -175,10 +177,7 @@ void main() {
         (s['points']! as List).cast<Map<String, Object?>>();
 
     // MACD: coloured histogram, the MACD line and the signal line.
-    expect(
-      [for (final s in series(0)) s['type']],
-      ['histogram', 'line', 'line'],
-    );
+    expect([for (final s in series(0)) s['type']], ['columns', 'line', 'line']);
     expect(
       pts(series(0)[0]).last['color'],
       isIn([
@@ -189,23 +188,28 @@ void main() {
       ]),
     );
     expect(pts(series(0)[1]), hasLength(daily.length - 25));
-    expect(series(0)[2]['color'], OscillatorInk.signal);
+    expect(series(0)[2]['color'], ChartPayload.css(IndicatorPlots.signal));
     expect(panes[0]['decimals'], 3);
 
     // RSI: fixed 0-100 scale with 70/50/30 guides.
     expect(panes[1]['min'], 0);
     expect(panes[1]['max'], 100);
+    expect(panes[1]['levels'], [70, 50, 30]);
     expect(
-      [for (final l in panes[1]['levels']! as List) (l as Map)['v']],
+      [for (final l in panes[1]['lines']! as List) (l as Map)['v']],
       [70, 50, 30],
     );
-    expect(pts(series(1).single), hasLength(daily.length - 14));
-    for (final x in pts(series(1).single)) {
+    // The RSI and its 14-bar MA, with the 70-30 band filled.
+    expect(series(1), hasLength(2));
+    expect(pts(series(1)[0]), hasLength(daily.length - 14));
+    expect(pts(series(1)[1]), hasLength(daily.length - 27));
+    expect(panes[1]['fill'], containsPair('upper', 70.0));
+    for (final x in pts(series(1)[0])) {
       expect(x['v'], inInclusiveRange(0, 100));
     }
 
     // Squeeze: momentum bars plus a dot for each bar's state on zero.
-    expect([for (final s in series(5)) s['type']], ['histogram', 'dots']);
+    expect([for (final s in series(5)) s['type']], ['columns', 'circles']);
     final dots = pts(series(5)[1]);
     expect(dots, hasLength(daily.length - 19));
     expect(dots.first['v'], 0);
@@ -263,7 +267,7 @@ void main() {
     expect(lines, hasLength(10));
     expect((p['bands']! as List), hasLength(2));
     final sar = lines[8];
-    expect(sar['dots'], isTrue);
+    expect(sar['type'], 'circles');
     expect(
       ((sar['points']! as List).last as Map)['color'],
       isIn([OscillatorInk.upStrong, OscillatorInk.downStrong]),
@@ -293,5 +297,131 @@ void main() {
       File(ChartPage.appAsset).readAsStringSync(),
       contains('LWC.createSeriesMarkers(candles, marks)'),
     );
+  });
+
+  group('plot styles', () {
+    Map<String, Object?> build(List<IndicatorConfig> indicators) =>
+        ChartPayload.build(
+          history: daily,
+          start: 0,
+          weekly: false,
+          daily: daily,
+          indicators: indicators,
+          key: '',
+        );
+    final rsiConfig = IndicatorConfig.defaults(
+      IndicatorKind.rsi,
+      1,
+      0xFF7E57C2,
+    );
+
+    test('defaults: the colour, width and solid line of each plot', () {
+      final pane = ((build([rsiConfig])['panes']! as List).single as Map)
+          .cast<String, Object?>();
+      final rsiLine = (pane['series']! as List).first as Map;
+      expect(rsiLine['type'], 'line');
+      expect(rsiLine['dash'], 'solid');
+      expect(rsiLine['color'], ChartPayload.css(0xFF7E57C2));
+      expect(rsiLine['priceLine'], isFalse);
+      expect(rsiLine['labels'], isTrue);
+      expect(pane['decimals'], 2);
+      final upper = (pane['lines']! as List).first as Map;
+      expect(upper['dash'], 'dashed');
+    });
+
+    test('hidden plots, levels and fills are left out', () {
+      final c = rsiConfig
+          .withStyle('ma', const PlotStyle(visible: false))
+          .withStyle('middleBand', const PlotStyle(visible: false))
+          .withStyle('background', const PlotStyle(visible: false));
+      final pane = (build([c])['panes']! as List).single as Map;
+      expect(pane['series'], hasLength(1));
+      expect(
+        [for (final l in pane['lines']! as List) (l as Map)['v']],
+        [70, 30],
+      );
+      // The scale still covers every level.
+      expect(pane['levels'], [70, 50, 30]);
+      expect(pane['fill'], isNull);
+    });
+
+    test('type, dash, width, price line, precision and labels', () {
+      final c = rsiConfig
+          .withStyle(
+            'main',
+            const PlotStyle(
+              type: PlotType.step,
+              dash: LineDash.dotted,
+              width: 3,
+              priceLine: true,
+              color: 0xFF000000,
+            ),
+          )
+          .copyWith(precision: 4, scaleLabels: false);
+      final pane = (build([c])['panes']! as List).single as Map;
+      final s = (pane['series']! as List).first as Map;
+      expect(s['type'], 'step');
+      expect(s['dash'], 'dotted');
+      expect(s['width'], 3);
+      expect(s['priceLine'], isTrue);
+      expect(s['color'], ChartPayload.css(0xFF000000));
+      expect(s['labels'], isFalse);
+      expect(pane['decimals'], 4);
+      expect(pane['labels'], isFalse);
+    });
+
+    test('a colour the user picks replaces per-bar colours', () {
+      final macdConfig = IndicatorConfig.defaults(
+        IndicatorKind.macd,
+        1,
+        0xFF2962FF,
+      );
+      List<Object?> colours(IndicatorConfig c) {
+        final pane = (build([c])['panes']! as List).single as Map;
+        final h = (pane['series']! as List).first as Map;
+        return [for (final p in h['points']! as List) (p as Map)['color']];
+      }
+
+      expect(colours(macdConfig).whereType<String>(), isNotEmpty);
+      final picked = macdConfig.withStyle(
+        'histogram',
+        const PlotStyle(color: 0xFF000000),
+      );
+      expect(colours(picked).whereType<String>(), isEmpty);
+    });
+
+    test('overlay lines and fills follow the style too', () {
+      final bb = IndicatorConfig.defaults(IndicatorKind.bb, 1, 0xFF2563EB)
+          .withStyle('basis', const PlotStyle(visible: false))
+          .withStyle('upper', const PlotStyle(type: PlotType.area))
+          .copyWith(precision: 3);
+      final p = build([bb]);
+      final lines = (p['lines']! as List).cast<Map<String, Object?>>();
+      expect([for (final l in lines) l['type']], ['area', 'line']);
+      expect(lines.first['decimals'], 3);
+      expect(p['bands'], hasLength(1));
+      final hidden = build([
+        bb.withStyle('background', const PlotStyle(visible: false)),
+      ]);
+      expect(hidden['bands'], isEmpty);
+    });
+
+    test('volume bars can be hidden or given one colour', () {
+      final v = IndicatorConfig.defaults(IndicatorKind.volume, 1, 0xFF2563EB);
+      expect(build([v])['volume'], containsPair('bars', true));
+      final grey =
+          build([
+                v.withStyle('volume', const PlotStyle(color: 0xFF888888)),
+              ])['volume']!
+              as Map;
+      expect(grey['color'], ChartPayload.css(0xFF888888));
+      final off =
+          build([
+                v.withStyle('volume', const PlotStyle(visible: false)),
+              ])['volume']!
+              as Map;
+      expect(off['bars'], isFalse);
+      expect(off['ma'], isNotNull);
+    });
   });
 }

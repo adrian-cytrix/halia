@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import 'market_profile.dart';
+import 'plot_style.dart';
 
 /// The kinds of indicator the stock chart can draw.
 enum IndicatorKind {
@@ -206,6 +207,11 @@ class IndicatorConfig extends Equatable {
     this.kcWidth = 1.5,
     this.step = 0.02,
     this.maxStep = 0.2,
+    this.styles = const {},
+    this.precision = -1,
+    this.scaleLabels = true,
+    this.onDaily = true,
+    this.onWeekly = true,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -236,9 +242,11 @@ class IndicatorConfig extends Equatable {
           IndicatorKind.awesome => 34,
           _ => 26,
         },
-        signal: kind == IndicatorKind.stoch || kind == IndicatorKind.stochRsi
-            ? 3
-            : 9,
+        signal: switch (kind) {
+          IndicatorKind.stoch || IndicatorKind.stochRsi => 3,
+          IndicatorKind.rsi => 14,
+          _ => 9,
+        },
         kcWidth: switch (kind) {
           IndicatorKind.keltner => 2,
           IndicatorKind.supertrend => 3,
@@ -332,6 +340,23 @@ class IndicatorConfig extends Equatable {
   /// Parabolic SAR: the acceleration step and its cap.
   final double step;
   final double maxStep;
+
+  /// The user's changes to each plot's look, by plot id (see
+  /// `IndicatorPlots`); a plot not here keeps its defaults.
+  final Map<String, PlotStyle> styles;
+
+  /// Decimals of the values shown; -1 is the default for the indicator.
+  final int precision;
+
+  /// The latest values as labels on the price scale.
+  final bool scaleLabels;
+
+  /// Shown on daily bars, and on weekly bars.
+  final bool onDaily;
+  final bool onWeekly;
+
+  /// Whether the indicator is drawn on daily (or [weekly]) bars.
+  bool shownOn({required bool weekly}) => weekly ? onWeekly : onDaily;
 
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
@@ -429,6 +454,10 @@ class IndicatorConfig extends Equatable {
         return 'Smoothing must be 1 to 500.';
       }
     }
+    if (precision < -1 || precision > 8) return 'Precision must be 0 to 8.';
+    if (!onDaily && !onWeekly) {
+      return 'Show it on daily or weekly bars, or remove it.';
+    }
     if (kind == IndicatorKind.psar &&
         (step <= 0 || step > 1 || maxStep < step || maxStep > 1)) {
       return 'Step must be above 0, and the maximum at least the step and '
@@ -466,6 +495,11 @@ class IndicatorConfig extends Equatable {
     double? kcWidth,
     double? step,
     double? maxStep,
+    Map<String, PlotStyle>? styles,
+    int? precision,
+    bool? scaleLabels,
+    bool? onDaily,
+    bool? onWeekly,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -497,6 +531,56 @@ class IndicatorConfig extends Equatable {
     kcWidth: kcWidth ?? this.kcWidth,
     step: step ?? this.step,
     maxStep: maxStep ?? this.maxStep,
+    styles: styles ?? this.styles,
+    precision: precision ?? this.precision,
+    scaleLabels: scaleLabels ?? this.scaleLabels,
+    onDaily: onDaily ?? this.onDaily,
+    onWeekly: onWeekly ?? this.onWeekly,
+  );
+
+  /// This indicator with plot [id] changed to [style] (or back to its
+  /// defaults when [style] has no changes).
+  IndicatorConfig withStyle(String id, PlotStyle style) => copyWith(
+    styles: {
+      for (final e in styles.entries)
+        if (e.key != id) e.key: e.value,
+      if (!style.isEmpty) id: style,
+    },
+  );
+
+  /// The Style and Visibility tabs back to their defaults (TradingView's
+  /// Defaults button); the inputs stay.
+  IndicatorConfig withDefaultStyle() => IndicatorConfig(
+    id: id,
+    kind: kind,
+    visible: visible,
+    length: length,
+    source: source,
+    stdDev: stdDev,
+    conversion: conversion,
+    base: base,
+    spanB: spanB,
+    displacement: displacement,
+    color: color,
+    width: width,
+    months: months,
+    tpoPeriod: tpoPeriod,
+    valueArea: valueArea,
+    rowTicks: rowTicks,
+    tpoStyle: tpoStyle,
+    showLevels: showLevels,
+    outsideColor: outsideColor,
+    insideColor: insideColor,
+    pocColor: pocColor,
+    tpoOpacity: tpoOpacity,
+    impulseLabels: impulseLabels,
+    fast: fast,
+    slow: slow,
+    signal: signal,
+    smooth: smooth,
+    kcWidth: kcWidth,
+    step: step,
+    maxStep: maxStep,
   );
 
   Map<String, Object> toJson() => {
@@ -530,6 +614,12 @@ class IndicatorConfig extends Equatable {
     'kcWidth': kcWidth,
     'step': step,
     'maxStep': maxStep,
+    if (styles.isNotEmpty)
+      'styles': {for (final e in styles.entries) e.key: e.value.toJson()},
+    'precision': precision,
+    'scaleLabels': scaleLabels,
+    'onDaily': onDaily,
+    'onWeekly': onWeekly,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -576,6 +666,17 @@ class IndicatorConfig extends Equatable {
       kcWidth: f('kcWidth', 1.5),
       step: f('step', 0.02),
       maxStep: f('maxStep', 0.2),
+      styles: switch (json['styles']) {
+        final Map m => {
+          for (final e in m.entries)
+            if (e.key is String) e.key as String: PlotStyle.fromJson(e.value),
+        },
+        _ => const {},
+      },
+      precision: i('precision', -1),
+      scaleLabels: json['scaleLabels'] as bool? ?? true,
+      onDaily: json['onDaily'] as bool? ?? true,
+      onWeekly: json['onWeekly'] as bool? ?? true,
     );
   }
 
@@ -626,5 +727,10 @@ class IndicatorConfig extends Equatable {
     kcWidth,
     step,
     maxStep,
+    styles,
+    precision,
+    scaleLabels,
+    onDaily,
+    onWeekly,
   ];
 }

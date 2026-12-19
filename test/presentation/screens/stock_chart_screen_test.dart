@@ -7,6 +7,7 @@ import 'package:halia/domain/money/money.dart';
 import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/domain/stocks/plot_style.dart';
 import 'package:halia/injection.dart';
 import 'package:halia/presentation/bloc/stocks/chart_drawings_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
@@ -249,5 +250,79 @@ void main() {
     );
     expect(tester.takeException(), isNull);
     expect(find.text('Impulse 9 26 52 26'), findsOneWidget);
+  });
+
+  testWidgets('indicator settings: Inputs, Style and Visibility tabs', (
+    tester,
+  ) async {
+    final rsi = IndicatorConfig.defaults(IndicatorKind.rsi, 1, 0xFF7E57C2);
+    when(() => settings.getChartIndicators()).thenAnswer(
+      (_) async => [
+        IndicatorConfig.defaults(IndicatorKind.sma, 2, 0xFF2563EB),
+        rsi,
+      ],
+    );
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => sampleBars());
+    final h = Harness();
+    await h.pump(
+      tester,
+      location: '/stocks/NIKL/chart',
+      size: const Size(1500, 900),
+    );
+    CandlestickPanel panel() =>
+        tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
+    Future<void> tap(Finder f) async {
+      await tester.ensureVisible(f);
+      await tester.pumpAndSettle();
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    IndicatorConfig current() => saved.last.firstWhere((i) => i.id == 1);
+
+    await tap(find.bySemanticsLabel('RSI 14 settings'));
+    expect(find.text('Inputs'), findsOneWidget);
+    expect(find.text('MA length'), findsOneWidget);
+
+    // Style: each plot with its own checkbox, colour and plot type.
+    await tap(find.text('Style'));
+    expect(find.text('RSI-based MA'), findsOneWidget);
+    expect(find.text('Upper band 70'), findsOneWidget);
+    expect(find.text('Background fill'), findsOneWidget);
+    expect(find.text('Labels on price scale'), findsOneWidget);
+    await tap(find.bySemanticsLabel('RSI-based MA'));
+    expect(current().styles['ma']?.visible, isFalse);
+    await tap(find.bySemanticsLabel('Price line of RSI'));
+    expect(current().styles['main']?.priceLine, isTrue);
+    await tap(find.bySemanticsLabel('Colour and line of RSI'));
+    await tap(find.text('Dashed').first);
+    expect(current().styles['main']?.dash, LineDash.dashed);
+
+    // Visibility: off on weekly bars, so the 3Y chart leaves it out.
+    await tap(find.text('Visibility'));
+    await tap(find.bySemanticsLabel('Weekly bars'));
+    expect(current().onWeekly, isFalse);
+
+    // Defaults puts the style and visibility back.
+    await tap(find.text('Defaults'));
+    expect(current().styles, isEmpty);
+    expect(current().onWeekly, isTrue);
+
+    // Cancel puts back what was there when the sheet opened.
+    await tap(find.text('Style'));
+    await tap(find.bySemanticsLabel('Lower band 30'));
+    expect(current().styles['lowerBand']?.visible, isFalse);
+    await tap(find.text('Cancel'));
+    expect(current(), rsi);
+    expect(find.text('Inputs'), findsNothing);
+
+    // Ok keeps the changes.
+    await tap(find.bySemanticsLabel('RSI 14 settings'));
+    await tap(find.text('Visibility'));
+    await tap(find.bySemanticsLabel('Daily bars'));
+    await tap(find.text('Ok'));
+    expect(current().onDaily, isFalse);
+    expect([for (final i in panel().indicators) i.kind], [IndicatorKind.sma]);
+    expect(tester.takeException(), isNull);
   });
 }

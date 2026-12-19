@@ -6,6 +6,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/price_bar.dart';
 import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
 import 'charts.dart';
@@ -100,17 +101,20 @@ List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
     ('Chikou ${c.displacement}', CandleInk.lagging),
   ],
   IndicatorKind.macd => [
-    ('MACD', Color(c.color)),
+    ('MACD', Color(IndicatorPlots.mainColor(c))),
     ('Signal', CandleInk.signal),
     ('Histogram', CandleInk.histogram),
   ],
-  IndicatorKind.stoch => [('%K', Color(c.color)), ('%D', CandleInk.signal)],
+  IndicatorKind.stoch => [
+    ('%K', Color(IndicatorPlots.mainColor(c))),
+    ('%D', CandleInk.signal),
+  ],
   IndicatorKind.squeeze => const [
     ('Up', CandleInk.impulseUp),
     ('Down', CandleInk.impulseDown),
     ('Squeeze on', CandleInk.ink),
   ],
-  _ => [(c.label, Color(c.color))],
+  _ => [(c.label, Color(IndicatorPlots.mainColor(c)))],
 };
 
 /// Decimals that show a step of [step] on an axis.

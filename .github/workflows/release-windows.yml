@@ -92,7 +92,15 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.0:** the stock chart's legend shows the open,
+            **New in 2.8.1:** every indicator's settings have Inputs,
+            Style and Visibility tabs, as on TradingView. Style sets each
+            line's colour, width, line style, plot type (line, step, area,
+            histogram, columns, circles) and price line, plus the values'
+            precision and price-scale labels. Visibility picks daily or
+            weekly bars. Defaults, Cancel and Ok buttons. RSI gains an
+            RSI-based MA and a filled 70-30 band.
+
+            **2.8.0:** the stock chart's legend shows the open,
             high, low and close of the bar under the pointer, with each
             indicator's values beside its name, as on TradingView.
             The Indicators menu is now grouped (Favourites, Overlay,

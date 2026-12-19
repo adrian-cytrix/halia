@@ -580,6 +580,99 @@
     }
   }
 
+  // The fill between an oscillator's upper and lower bands (RSI 70 to 30).
+  class LevelFill {
+    constructor(upper, lower, color) {
+      this.upper = upper;
+      this.lower = lower;
+      this.color = color;
+      this._views = [{ zOrder: () => 'bottom', renderer: () => this }];
+    }
+    attached(p) {
+      this.series = p.series;
+    }
+    paneViews() {
+      return this._views;
+    }
+    draw(target) {
+      const a = this.series.priceToCoordinate(this.upper);
+      const b = this.series.priceToCoordinate(this.lower);
+      if (a === null || b === null) return;
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        ctx.fillStyle = this.color;
+        ctx.fillRect(0, Math.min(a, b), mediaSize.width, Math.abs(b - a));
+      });
+    }
+  }
+
+  // ---- Plots (one line, histogram, area or dots of an indicator) --------
+
+  const dashes = { solid: 0, dotted: 1, dashed: 2 }; // LWC.LineStyle
+
+  // An rgba() colour with another alpha.
+  function fade(color, alpha) {
+    const m = /rgba?\((\d+),\s*(\d+),\s*(\d+)/.exec(color || '');
+    return m ? `rgba(${m[1]},${m[2]},${m[3]},${alpha})` : color;
+  }
+
+  // One plot, styled as the user set it in the indicator's Style tab:
+  // {type, color, width, dash, priceLine, labels, points}.
+  function addPlot(s, paneIndex, extra) {
+    const common = Object.assign(
+      {
+        priceLineVisible: !!s.priceLine,
+        priceLineColor: s.color,
+        lastValueVisible: s.labels !== false && s.type !== 'circles',
+      },
+      extra || {},
+    );
+    const lineStyle = dashes[s.dash] ?? 0;
+    let series;
+    let data = s.points.map((p) =>
+      p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v },
+    );
+    if (s.type === 'histogram' || s.type === 'columns') {
+      series = chart.addSeries(LWC.HistogramSeries, Object.assign(common, { color: s.color }), paneIndex);
+    } else if (s.type === 'area') {
+      series = chart.addSeries(
+        LWC.AreaSeries,
+        Object.assign(
+          {
+            lineColor: s.color,
+            topColor: fade(s.color, 0.28),
+            bottomColor: fade(s.color, 0.02),
+            lineWidth: s.width || 1,
+            lineStyle,
+          },
+          common,
+        ),
+        paneIndex,
+      );
+      data = s.points.map((p) => ({ time: p.t, value: p.v }));
+    } else {
+      const circles = s.type === 'circles';
+      series = chart.addSeries(
+        LWC.LineSeries,
+        Object.assign(
+          {
+            color: s.color,
+            lineWidth: s.width || 1,
+            lineStyle,
+            lineType: s.type === 'step' ? LWC.LineType.WithSteps : LWC.LineType.Simple,
+            lineVisible: !circles,
+            pointMarkersVisible: circles,
+            pointMarkersRadius: circles ? s.width || 1.5 : undefined,
+            crosshairMarkerVisible: !circles,
+          },
+          common,
+        ),
+        paneIndex,
+      );
+    }
+    series.setData(data);
+    return series;
+  }
+
   // ---- Ichimoku Impulse (4-block matrix) -------------------------------
 
   // Height of the matrix's own pane, under the candles and volume.
@@ -818,7 +911,7 @@
       this.precision = precision;
       // Each series' values by time, with its colour; dots are left out.
       this.series = pane.series
-        .filter((s) => s.type !== 'dots' && s.points.length)
+        .filter((s) => s.type !== 'circles' && s.points.length)
         .map((s) => ({
           color: s.color,
           byTime: new Map(s.points.map((p) => [p.t, p])),
@@ -850,7 +943,7 @@
   }
 
   function addOscillator(pane, index, decimals) {
-    const levels = (pane.levels || []).map((l) => l.v);
+    const levels = pane.levels || [];
     const autoscale = (original) => {
       const r = original();
       if (!r || !r.priceRange) return r;
@@ -864,49 +957,25 @@
       if (pane.max !== undefined) hi = pane.max;
       return Object.assign({}, r, { priceRange: { minValue: lo, maxValue: hi } });
     };
-    const precision = pane.decimals ?? 2;
+    const precision = decimals ?? 2;
     const priceFormat = { type: 'price', precision, minMove: Math.pow(10, -precision) };
     let first = null;
     for (const s of pane.series) {
-      const common = {
-        priceFormat,
-        priceLineVisible: false,
-        lastValueVisible: s.type !== 'dots',
-        autoscaleInfoProvider: autoscale,
-      };
-      let series;
-      if (s.type === 'histogram') {
-        series = chart.addSeries(LWC.HistogramSeries, common, index);
-      } else {
-        series = chart.addSeries(
-          LWC.LineSeries,
-          Object.assign(common, {
-            color: s.color || '#2962FF',
-            lineWidth: s.width || 1,
-            crosshairMarkerVisible: s.type !== 'dots',
-            lineVisible: s.type !== 'dots',
-            pointMarkersVisible: s.type === 'dots',
-            pointMarkersRadius: s.type === 'dots' ? s.width || 2 : undefined,
-          }),
-          index,
-        );
-      }
-      series.setData(
-        s.points.map((p) => (p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v })),
-      );
+      const series = addPlot(s, index, { priceFormat, autoscaleInfoProvider: autoscale });
       oscillators.push(series);
       if (!first) first = series;
     }
     if (!first) return;
-    for (const l of pane.levels || []) {
+    for (const l of pane.lines || []) {
       first.createPriceLine({
         price: l.v,
         color: l.color,
-        lineWidth: 1,
-        lineStyle: LWC.LineStyle.Dashed,
-        axisLabelVisible: false,
+        lineWidth: Math.max(1, Math.round(l.width || 1)),
+        lineStyle: dashes[l.dash] ?? 2,
+        axisLabelVisible: pane.labels !== false,
       });
     }
+    if (pane.fill) first.attachPrimitive(new LevelFill(pane.fill.upper, pane.fill.lower, pane.fill.color));
     first.attachPrimitive(new PaneTitle(pane, precision));
   }
 
@@ -925,7 +994,7 @@
     oscillators = [];
     while (chart.panes().length > 1) chart.removePane(1);
     if (volume) {
-      chart.removeSeries(volume.bars);
+      if (volume.bars) chart.removeSeries(volume.bars);
       if (volume.ma) chart.removeSeries(volume.ma);
       volume = null;
     }
@@ -945,22 +1014,13 @@
 
     clearIndicators();
     for (const l of payload.lines || []) {
-      const series = chart.addSeries(LWC.LineSeries, {
-        color: l.color,
-        lineWidth: l.width || 1,
-        lineStyle: l.dashed ? LWC.LineStyle.Dashed : LWC.LineStyle.Solid,
-        lineVisible: !l.dots,
-        pointMarkersVisible: !!l.dots,
-        pointMarkersRadius: l.dots ? l.width || 1.5 : undefined,
-        priceLineVisible: false,
-        lastValueVisible: false,
-        crosshairMarkerVisible: false,
-        title: l.title || '',
-      });
-      series.setData(
-        l.points.map((p) => (p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v })),
+      const d = l.decimals ?? decimals;
+      lines.push(
+        addPlot(l, 0, {
+          priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) },
+          crosshairMarkerVisible: false,
+        }),
       );
-      lines.push(series);
     }
     for (const b of payload.bands || []) {
       const band = new BandPrimitive(
@@ -974,32 +1034,31 @@
     }
     if (payload.volume) {
       const v = payload.volume;
-      const bars = chart.addSeries(LWC.HistogramSeries, {
-        priceScaleId: 'volume',
-        priceFormat: { type: 'volume' },
-        priceLineVisible: false,
-        lastValueVisible: false,
-      });
-      bars.setData(
-        payload.bars.map((b) => ({
-          time: b.t,
-          value: b.v,
-          color: b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)',
-        })),
-      );
-      chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-      let ma = null;
-      if (v.ma) {
-        ma = chart.addSeries(LWC.LineSeries, {
+      let bars = null;
+      if (v.bars !== false) {
+        bars = chart.addSeries(LWC.HistogramSeries, {
           priceScaleId: 'volume',
-          color: v.ma.color,
-          lineWidth: v.ma.width || 1,
+          priceFormat: { type: 'volume' },
           priceLineVisible: false,
           lastValueVisible: false,
-          crosshairMarkerVisible: false,
         });
-        ma.setData(v.ma.points.map((p) => ({ time: p.t, value: p.v })));
+        bars.setData(
+          payload.bars.map((b) => ({
+            time: b.t,
+            value: b.v,
+            color: v.color || (b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)'),
+          })),
+        );
       }
+      const ma = v.ma
+        ? addPlot(v.ma, 0, {
+            priceScaleId: 'volume',
+            priceFormat: { type: 'volume' },
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          })
+        : null;
+      if (bars || ma) chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
       volume = { bars, ma };
     }
     candles.priceScale().applyOptions({
