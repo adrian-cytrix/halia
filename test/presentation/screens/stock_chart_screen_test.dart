@@ -325,4 +325,29 @@ void main() {
     expect([for (final i in panel().indicators) i.kind], [IndicatorKind.sma]);
     expect(tester.takeException(), isNull);
   });
+
+  testWidgets('RAVI: plot type is a setting, columns by default', (
+    tester,
+  ) async {
+    final ravi = IndicatorConfig.defaults(IndicatorKind.ravi, 1, 0xFF7E57C2);
+    when(() => settings.getChartIndicators()).thenAnswer((_) async => [ravi]);
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => sampleBars());
+    final h = Harness();
+    await h.pump(
+      tester,
+      location: '/stocks/NIKL/chart',
+      size: const Size(1500, 900),
+    );
+    await tester.tap(find.bySemanticsLabel('RAVI 7 65 settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Style'));
+    await tester.pumpAndSettle();
+    expect(find.text('Columns'), findsOneWidget);
+    await tester.tap(find.text('Columns'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Line').last);
+    await tester.pumpAndSettle();
+    expect(saved.last.single.styles['main']?.type, PlotType.line);
+    expect(tester.takeException(), isNull);
+  });
 }
