@@ -225,4 +225,73 @@ void main() {
       contains('addOscillator(p, paneIndex'),
     );
   });
+
+  test('overlays, more panes and candlestick pattern marks', () {
+    IndicatorConfig d(IndicatorKind k, int id) =>
+        IndicatorConfig.defaults(k, id, 0xFF2563EB);
+    final p = ChartPayload.build(
+      history: daily,
+      start: 0,
+      weekly: false,
+      daily: daily,
+      indicators: [
+        for (final (i, k) in [
+          IndicatorKind.wma,
+          IndicatorKind.hma,
+          IndicatorKind.keltner,
+          IndicatorKind.donchian,
+          IndicatorKind.psar,
+          IndicatorKind.supertrend,
+          IndicatorKind.roc,
+          IndicatorKind.momentum,
+          IndicatorKind.adx,
+          IndicatorKind.williamsR,
+          IndicatorKind.cci,
+          IndicatorKind.awesome,
+          IndicatorKind.stochRsi,
+          IndicatorKind.obv,
+          IndicatorKind.mfi,
+          IndicatorKind.cmf,
+          IndicatorKind.patterns,
+        ].indexed)
+          d(k, i + 1),
+      ],
+      key: '',
+    );
+    final lines = (p['lines']! as List).cast<Map<String, Object?>>();
+    // WMA, HMA, 3 + 3 channel lines, SAR, SuperTrend.
+    expect(lines, hasLength(10));
+    expect((p['bands']! as List), hasLength(2));
+    final sar = lines[8];
+    expect(sar['dots'], isTrue);
+    expect(
+      ((sar['points']! as List).last as Map)['color'],
+      isIn([OscillatorInk.upStrong, OscillatorInk.downStrong]),
+    );
+    final panes = (p['panes']! as List).cast<Map<String, Object?>>();
+    expect(
+      [for (final x in panes) x['title']],
+      [
+        'ROC 9',
+        'Mom 10',
+        'ADX 14',
+        '%R 14',
+        'CCI 20',
+        'AO 5 34',
+        'Stoch RSI 14 14 3 3',
+        'OBV',
+        'MFI 14',
+        'CMF 20',
+      ],
+    );
+    for (final m in (p['markers']! as List).cast<Map<String, Object?>>()) {
+      expect(m['position'], isIn(['aboveBar', 'belowBar']));
+      expect(m['shape'], isIn(['arrowUp', 'arrowDown', 'circle']));
+      expect(m['text'], '');
+    }
+    expect(
+      File(ChartPage.appAsset).readAsStringSync(),
+      contains('LWC.createSeriesMarkers(candles, marks)'),
+    );
+  });
 }

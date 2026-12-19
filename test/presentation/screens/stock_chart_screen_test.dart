@@ -17,6 +17,9 @@ import 'package:halia/presentation/widgets/stock_charts.dart';
 import 'package:minimal_ui/minimal_ui.dart' show MinimalTextField;
 import 'package:mocktail/mocktail.dart';
 
+import 'package:halia/domain/stocks/indicators.dart';
+import 'package:halia/presentation/widgets/indicator_sheets.dart';
+
 import '../../support/sample_bars.dart';
 import 'harness.dart';
 
@@ -31,13 +34,19 @@ void main() {
   late _MockSettings settings;
   final saved = <List<IndicatorConfig>>[];
 
-  setUpAll(() => registerFallbackValue(<IndicatorConfig>[]));
+  setUpAll(() {
+    registerFallbackValue(<IndicatorConfig>[]);
+    registerFallbackValue(<IndicatorKind>{});
+  });
   setUp(() {
     repo = _MockStockRepository();
     settings = _MockSettings();
     saved.clear();
     when(() => settings.getChartIndicators())
         .thenAnswer((_) async => IndicatorConfig.starter);
+    when(() => settings.getChartFavourites())
+        .thenAnswer((_) async => <IndicatorKind>{});
+    when(() => settings.saveChartFavourites(any())).thenAnswer((_) async {});
     when(() => settings.saveChartIndicators(any())).thenAnswer((i) async {
       saved.add(i.positionalArguments.first as List<IndicatorConfig>);
     });
@@ -104,9 +113,12 @@ void main() {
     // length shows on the chart as it's typed, and is saved.
     await tester.tap(find.text('Indicators'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('Overlay'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Moving Average'));
     await tester.pumpAndSettle();
-    await tester.enterText(find.byType(MinimalTextField).first, '50');
+    // The settings sheet is over the menu (and its search box).
+    await tester.enterText(find.byType(MinimalTextField).at(1), '50');
     await tester.pumpAndSettle();
     await tester.sendKeyEvent(LogicalKeyboardKey.escape);
     await tester.pumpAndSettle();
@@ -120,6 +132,25 @@ void main() {
     );
     expect(find.text('MA 50'), findsOneWidget);
     expect(saved.last.last.length, 50);
+    // The legend shows the latest bar's prices and the MA's value.
+    final last = sampleBars().last;
+    expect(
+      find.textContaining(
+        'C ${last.close.toDouble().toStringAsFixed(2)}',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    final ma = sma([
+      for (final b in sampleBars()) b.close.toDouble(),
+    ], 50).last!;
+    expect(
+      find.descendant(
+        of: find.byType(ChartIndicatorLegend),
+        matching: find.text(ma.toStringAsFixed(2)),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.bySemanticsLabel('3Y, weekly bars'));
@@ -151,6 +182,43 @@ void main() {
     await h.pump(tester, location: '/stocks/col/chart');
     expect(find.text("Couldn't load COL's prices"), findsOneWidget);
     expect(find.byIcon(LucideIcons.chartCandlestick), findsNothing);
+  });
+
+  testWidgets('the Indicators menu: groups, search and favourites', (
+    tester,
+  ) async {
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => sampleBars());
+    final h = Harness();
+    await h.pump(tester, location: '/stocks/NIKL/chart');
+    await tester.tap(find.text('Indicators'));
+    await tester.pumpAndSettle();
+    for (final g in StudyGroup.values) {
+      expect(find.text(g.label), findsOneWidget);
+    }
+    expect(find.text('Favourites'), findsOneWidget);
+
+    // Orderflow holds the TPO, already on the chart.
+    await tester.tap(find.text('Orderflow'));
+    await tester.pumpAndSettle();
+    expect(find.text('TPO profiles'), findsOneWidget);
+    expect(find.text('Already on the chart'), findsOneWidget);
+    await tester.tap(find.text('Orderflow'));
+    await tester.pumpAndSettle();
+
+    // Search finds a study in any group; a star keeps it in Favourites.
+    await tester.enterText(find.byType(MinimalTextField).first, 'macd');
+    await tester.pumpAndSettle();
+    expect(find.text('MACD'), findsOneWidget);
+    expect(find.text('Overlay'), findsNothing);
+    await tester.tap(find.bySemanticsLabel('Add MACD to favourites'));
+    await tester.pumpAndSettle();
+    verify(() => settings.saveChartFavourites({IndicatorKind.macd})).called(1);
+    await tester.enterText(find.byType(MinimalTextField).first, '');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Favourites'));
+    await tester.pumpAndSettle();
+    expect(find.text('MACD'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('fits on a desktop window', (tester) async {

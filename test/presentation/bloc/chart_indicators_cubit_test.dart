@@ -13,10 +13,15 @@ void main() {
   late _MockSettings settings;
   const tpo = IndicatorConfig(id: 1, kind: IndicatorKind.tpo);
 
+  setUpAll(() => registerFallbackValue(<IndicatorKind>{}));
+
   setUp(() {
     settings = _MockSettings();
     when(() => settings.getChartIndicators()).thenAnswer((_) async => [tpo]);
     when(() => settings.saveChartIndicators(any())).thenAnswer((_) async {});
+    when(() => settings.getChartFavourites())
+        .thenAnswer((_) async => {IndicatorKind.rsi});
+    when(() => settings.saveChartFavourites(any())).thenAnswer((_) async {});
   });
 
   ChartIndicatorsCubit build() => ChartIndicatorsCubit(settings);
@@ -30,7 +35,63 @@ void main() {
     build: build,
     act: (c) => c.load(),
     expect: () => [
-      const ChartIndicatorsState(items: [tpo], loaded: true),
+      const ChartIndicatorsState(
+        items: [tpo],
+        favourites: {IndicatorKind.rsi},
+        loaded: true,
+      ),
+    ],
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'stars and unstars a study, and saves the favourites',
+    seed: () => const ChartIndicatorsState(items: [tpo], loaded: true),
+    build: build,
+    act: (c) async {
+      await c.toggleFavourite(IndicatorKind.macd);
+      await c.toggleFavourite(IndicatorKind.adx);
+      await c.toggleFavourite(IndicatorKind.macd);
+    },
+    expect: () => [
+      const ChartIndicatorsState(
+        items: [tpo],
+        favourites: {IndicatorKind.macd},
+        loaded: true,
+      ),
+      const ChartIndicatorsState(
+        items: [tpo],
+        favourites: {IndicatorKind.macd, IndicatorKind.adx},
+        loaded: true,
+      ),
+      const ChartIndicatorsState(
+        items: [tpo],
+        favourites: {IndicatorKind.adx},
+        loaded: true,
+      ),
+    ],
+    verify: (_) => verify(() => settings.saveChartFavourites(any())).called(3),
+  );
+
+  blocTest<ChartIndicatorsCubit, ChartIndicatorsState>(
+    'a failed favourites save is reported, the star stays',
+    setUp: () =>
+        when(() => settings.saveChartFavourites(any()))
+            .thenThrow(const StorageFailure('prefs')),
+    seed: () => const ChartIndicatorsState(items: [tpo], loaded: true),
+    build: build,
+    act: (c) => c.toggleFavourite(IndicatorKind.cci),
+    expect: () => [
+      const ChartIndicatorsState(
+        items: [tpo],
+        favourites: {IndicatorKind.cci},
+        loaded: true,
+      ),
+      const ChartIndicatorsState(
+        items: [tpo],
+        favourites: {IndicatorKind.cci},
+        loaded: true,
+        failure: StorageFailure('prefs'),
+      ),
     ],
   );
 
@@ -184,7 +245,7 @@ void main() {
     expect(d(IndicatorKind.bbPercent).label, 'BB %B 20 2');
     expect(d(IndicatorKind.squeeze).label, 'Squeeze 20 2 1.5');
     for (final k in IndicatorKind.values.where((k) => k.oscillator)) {
-      expect(k.single, isFalse);
+      expect(k.single, k == IndicatorKind.obv);
       expect(d(k).problem, isNull, reason: k.name);
       expect(IndicatorConfig.fromJson(d(k).toJson()), d(k));
     }

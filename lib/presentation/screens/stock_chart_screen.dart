@@ -19,6 +19,7 @@ import '../icons.dart';
 import '../widgets/charts.dart';
 import '../widgets/indicator_sheets.dart';
 import '../stock_chart_web/chart_payload.dart';
+import '../stock_chart_web/chart_readout.dart';
 import '../stock_chart_web/tradingview_chart.dart';
 import '../widgets/stock_charts.dart';
 import 'stocks_screen.dart' show openTrade;
@@ -130,6 +131,13 @@ class _Charts extends HookWidget {
       ),
       [history, start, weekly, bars, indicatorState.visible, range.value],
     );
+    // The legend's values: the bar under the crosshair, else the latest.
+    final readout = useMemoized(
+      () => ChartReadout.build(history, indicatorState.visible),
+      [history, indicatorState.visible],
+    );
+    final hover = useValueNotifier<String?>(null);
+    final decimals = payload['decimals'] as int? ?? 2;
     final screen = MediaQuery.sizeOf(context);
     // Full screen draws the candles over the whole window, above the
     // page's readable column and the sidebar, through an overlay portal so
@@ -207,6 +215,7 @@ class _Charts extends HookWidget {
                   drawings: drawingState.loaded ? drawingState.items : null,
                   onDrawingsChanged: context.read<ChartDrawingsCubit>().replace,
                   onEscape: () => setFull(false),
+                  onHover: (t) => hover.value = t,
                   fallback: (_) => CandlestickPanel(
                     bars: shown,
                     history: history,
@@ -217,16 +226,24 @@ class _Charts extends HookWidget {
                   ),
                 ),
               ),
-              // What's on the chart, each with hide, settings and remove.
-              if (indicatorState.items.isNotEmpty)
-                Positioned(
-                  // Right of the TradingView chart's drawing toolbar.
-                  left: TradingViewChart.supported
-                      ? 38 + MinimalSpacing.s8
-                      : MinimalSpacing.s8,
-                  top: MinimalSpacing.s4,
-                  child: ChartIndicatorLegend(items: indicatorState.items),
+              // The bar's prices, then what's on the chart, each with its
+              // values and hide, settings and remove.
+              Positioned(
+                // Right of the TradingView chart's drawing toolbar.
+                left: TradingViewChart.supported
+                    ? 38 + MinimalSpacing.s8
+                    : MinimalSpacing.s8,
+                top: MinimalSpacing.s4,
+                child: ValueListenableBuilder<String?>(
+                  valueListenable: hover,
+                  builder: (context, t, _) => ChartIndicatorLegend(
+                    items: indicatorState.items,
+                    readout: readout,
+                    index: readout.indexAt(t),
+                    decimals: decimals,
+                  ),
                 ),
+              ),
             ],
           ),
         ),

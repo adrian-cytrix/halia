@@ -14,6 +14,9 @@
   let volume = null;
   let impulse = null;
   let oscillators = [];
+  let markers = null;
+  // The bar under the crosshair ('YYYY-MM-DD'), or null off the chart.
+  let hoverTime = null;
   let lines = [];
   let bands = [];
   let tpo = null;
@@ -123,7 +126,15 @@
       if (point.x > chart.timeScale().width() || point.y > box.height - chart.timeScale().height()) return;
       draw.click({ point });
     });
-    chart.subscribeCrosshairMove((p) => draw.move(p));
+    chart.subscribeCrosshairMove((p) => {
+      draw.move(p);
+      const t = timeKey(p.time);
+      if (t !== hoverTime) {
+        hoverTime = t;
+        // The app shows this bar's values beside the legend.
+        post({ type: 'hover', t });
+      }
+    });
     // The TradingView credit opens in the user's browser, not in the chart.
     const credit = document.getElementById('credit');
     if (credit) {
@@ -781,15 +792,38 @@
     }
   }
 
+  // A crosshair time as 'YYYY-MM-DD' (the format the bars are sent in).
+  function timeKey(t) {
+    if (t === undefined || t === null) return null;
+    if (typeof t === 'string') return t;
+    if (typeof t === 'object') {
+      const pad = (n) => String(n).padStart(2, '0');
+      return `${t.year}-${pad(t.month)}-${pad(t.day)}`;
+    }
+    const d = new Date(t * 1000);
+    return d.toISOString().slice(0, 10);
+  }
+
   // ---- Oscillators (MACD, RSI, ...) -------------------------------------
 
   // Height of each oscillator's own pane.
   const oscillatorPane = 110;
 
-  // The oscillator's name at the top left of its pane.
+  // The oscillator's name at the top left of its pane, then its values at
+  // the bar under the crosshair (the latest bar otherwise), as on
+  // TradingView.
   class PaneTitle {
-    constructor(text) {
-      this.text = text;
+    constructor(pane, precision) {
+      this.text = pane.title || '';
+      this.precision = precision;
+      // Each series' values by time, with its colour; dots are left out.
+      this.series = pane.series
+        .filter((s) => s.type !== 'dots' && s.points.length)
+        .map((s) => ({
+          color: s.color,
+          byTime: new Map(s.points.map((p) => [p.t, p])),
+          last: s.points[s.points.length - 1],
+        }));
       this._views = [{ zOrder: () => 'top', renderer: () => this }];
     }
     paneViews() {
@@ -802,6 +836,15 @@
         ctx.textBaseline = 'top';
         ctx.fillStyle = 'rgba(55,65,81,0.85)';
         ctx.fillText(this.text, 6, 4);
+        let x = 6 + ctx.measureText(this.text).width + 8;
+        for (const s of this.series) {
+          const p = hoverTime ? s.byTime.get(hoverTime) : s.last;
+          if (!p) continue;
+          const v = p.v.toFixed(this.precision);
+          ctx.fillStyle = p.color || s.color || '#374151';
+          ctx.fillText(v, x, 4);
+          x += ctx.measureText(v).width + 8;
+        }
       });
     }
   }
@@ -864,7 +907,7 @@
         axisLabelVisible: false,
       });
     }
-    first.attachPrimitive(new PaneTitle(pane.title || ''));
+    first.attachPrimitive(new PaneTitle(pane, precision));
   }
 
   // ---- Render ----------------------------------------------------------
@@ -906,12 +949,17 @@
         color: l.color,
         lineWidth: l.width || 1,
         lineStyle: l.dashed ? LWC.LineStyle.Dashed : LWC.LineStyle.Solid,
+        lineVisible: !l.dots,
+        pointMarkersVisible: !!l.dots,
+        pointMarkersRadius: l.dots ? l.width || 1.5 : undefined,
         priceLineVisible: false,
         lastValueVisible: false,
         crosshairMarkerVisible: false,
         title: l.title || '',
       });
-      series.setData(l.points.map((p) => ({ time: p.t, value: p.v })));
+      series.setData(
+        l.points.map((p) => (p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v })),
+      );
       lines.push(series);
     }
     for (const b of payload.bands || []) {
@@ -998,6 +1046,17 @@
       const total = document.getElementById('chart').clientHeight || 600;
       panes[0].setStretchFactor(Math.max(total * 0.4, total - used));
     }
+
+    // Candlestick patterns, as markers on the candles.
+    const marks = (payload.markers || []).map((m) => ({
+      time: m.t,
+      position: m.position,
+      shape: m.shape,
+      color: m.color,
+      text: m.text || '',
+    }));
+    if (!markers) markers = LWC.createSeriesMarkers(candles, marks);
+    else markers.setMarkers(marks);
 
     tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));
 

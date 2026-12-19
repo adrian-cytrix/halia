@@ -26,6 +26,7 @@ class TradingViewChart extends StatefulWidget {
     this.drawings,
     this.onDrawingsChanged,
     this.onEscape,
+    this.onHover,
   });
 
   final Map<String, Object?> payload;
@@ -38,6 +39,10 @@ class TradingViewChart extends StatefulWidget {
 
   /// Esc pressed while the chart has the keyboard.
   final VoidCallback? onEscape;
+
+  /// The bar under the crosshair changed: its time ('YYYY-MM-DD'), or null
+  /// when the pointer left the chart.
+  final ValueChanged<String?>? onHover;
 
   /// Whether this platform has the WebView the chart needs.
   static bool get supported =>
@@ -108,6 +113,9 @@ class _TradingViewChartState extends State<TradingViewChart> {
         widget.onDrawingsChanged?.call(items);
       case 'escape':
         widget.onEscape?.call();
+      case 'hover':
+        final t = message['t'];
+        widget.onHover?.call(t is String ? t : null);
       case 'open':
         // Only the TradingView credit link, in the user's browser.
         if (message['url'] case final String url

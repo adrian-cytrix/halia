@@ -4,9 +4,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../icons.dart';
+import '../stock_chart_web/chart_readout.dart';
 import 'stock_charts.dart';
 
 /// TradingView-style indicator controls for the stock chart: a list of
@@ -40,40 +42,136 @@ Future<void> openIndicatorSettings(BuildContext context, int id) {
   );
 }
 
-class _IndicatorsSheet extends StatelessWidget {
+/// The Indicators menu, as on TradingView: a search box, then Favourites
+/// and the study groups (Overlay, Momentum, ...), each opening its
+/// studies. A star adds a study to Favourites; a tap adds it to the chart.
+class _IndicatorsSheet extends HookWidget {
   const _IndicatorsSheet();
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<ChartIndicatorsCubit>().state;
     final cubit = context.read<ChartIndicatorsCubit>();
-    return ListView(
-      shrinkWrap: true,
-      children: [
-        const MinimalSectionHeader('Add'),
+    final query = useState('');
+    // The open group; null shows the list of groups. Favourites is the
+    // first "group".
+    final open = useState<StudyGroup?>(null);
+    final favouritesOpen = useState(false);
+    final t = context.minimalTheme;
+
+    Widget study(IndicatorKind kind) {
+      final taken = kind.single && state.items.any((i) => i.kind == kind);
+      final starred = state.favourites.contains(kind);
+      return MinimalListTile(
+        title: kind.title,
+        subtitle: taken ? 'Already on the chart' : null,
+        icon: LucideIcons.plus,
+        enabled: !taken,
+        trailing: Semantics(
+          container: true,
+          button: true,
+          label: starred
+              ? 'Remove ${kind.title} from favourites'
+              : 'Add ${kind.title} to favourites',
+          excludeSemantics: true,
+          child: MouseRegion(
+            cursor: SystemMouseCursors.click,
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => cubit.toggleFavourite(kind),
+              child: Padding(
+                padding: MinimalInsets.all8,
+                child: Icon(
+                  LucideIcons.star,
+                  size: 18,
+                  // A starred study's star is filled in amber.
+                  color: starred ? t.warning : t.mutedForeground,
+                ),
+              ),
+            ),
+          ),
+        ),
+        onTap: taken
+            ? null
+            : () async {
+                final id = await cubit.add(kind);
+                if (id != null &&
+                    kind != IndicatorKind.tpo &&
+                    context.mounted) {
+                  await openIndicatorSettings(context, id);
+                }
+              },
+      );
+    }
+
+    final q = query.value.trim().toLowerCase();
+    final List<Widget> body;
+    if (q.isNotEmpty) {
+      final found = [
+        for (final k in IndicatorKind.values)
+          if (k.title.toLowerCase().contains(q) ||
+              k.short.toLowerCase().contains(q) ||
+              k.group.label.toLowerCase().contains(q))
+            k,
+      ];
+      body = [
+        MinimalSectionHeader('Results', count: '${found.length}'),
+        if (found.isEmpty)
+          const MinimalEmptyState(
+            icon: LucideIcons.search,
+            title: 'No studies match',
+          )
+        else
+          MinimalListSection(children: [for (final k in found) study(k)]),
+      ];
+    } else if (favouritesOpen.value || open.value != null) {
+      final kinds = favouritesOpen.value
+          ? [
+              for (final k in IndicatorKind.values)
+                if (state.favourites.contains(k)) k,
+            ]
+          : open.value!.kinds;
+      body = [
         MinimalListSection(
           children: [
-            for (final kind in IndicatorKind.values)
-              () {
-                final taken =
-                    kind.single && state.items.any((i) => i.kind == kind);
-                return MinimalListTile(
-                  title: kind.title,
-                  subtitle: taken ? 'Already on the chart' : null,
-                  icon: LucideIcons.plus,
-                  enabled: !taken,
-                  onTap: taken
-                      ? null
-                      : () async {
-                          final id = await cubit.add(kind);
-                          if (id != null &&
-                              kind != IndicatorKind.tpo &&
-                              context.mounted) {
-                            await openIndicatorSettings(context, id);
-                          }
-                        },
-                );
-              }(),
+            MinimalListTile(
+              title: favouritesOpen.value ? 'Favourites' : open.value!.label,
+              icon: LucideIcons.chevronLeft,
+              onTap: () {
+                favouritesOpen.value = false;
+                open.value = null;
+              },
+            ),
+          ],
+        ),
+        if (kinds.isEmpty)
+          const MinimalEmptyState(
+            icon: LucideIcons.star,
+            title: 'No favourites yet',
+            body: 'Star a study to keep it here.',
+          )
+        else
+          MinimalListSection(children: [for (final k in kinds) study(k)]),
+      ];
+    } else {
+      body = [
+        MinimalListSection(
+          children: [
+            MinimalListTile(
+              title: 'Favourites',
+              icon: LucideIcons.star,
+              meta: '${state.favourites.length}',
+              chevron: true,
+              onTap: () => favouritesOpen.value = true,
+            ),
+            for (final g in StudyGroup.values)
+              MinimalListTile(
+                title: g.label,
+                icon: _groupIcon(g),
+                meta: '${g.kinds.length}',
+                chevron: true,
+                onTap: () => open.value = g,
+              ),
           ],
         ),
         MinimalSectionHeader('On the chart', count: '${state.items.length}'),
@@ -81,16 +179,41 @@ class _IndicatorsSheet extends StatelessWidget {
           const MinimalEmptyState(
             icon: LucideIcons.chartLine,
             title: 'No indicators',
-            body: 'Add one above.',
+            body: 'Add one from a group above.',
           )
         else
           Padding(
             padding: MinimalInsets.horizontal16Vertical8,
             child: IndicatorChips(items: state.items),
           ),
+      ];
+    }
+
+    return ListView(
+      shrinkWrap: true,
+      children: [
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: MinimalTextField(
+            hint: 'Search studies, e.g. MACD',
+            icon: LucideIcons.search,
+            onChanged: (v) => query.value = v,
+          ),
+        ),
+        ...body,
+        const MinimalGap(MinimalSpacing.s8),
       ],
     );
   }
+
+  static IconData _groupIcon(StudyGroup g) => switch (g) {
+    StudyGroup.overlay => LucideIcons.chartSpline,
+    StudyGroup.momentum => LucideIcons.gauge,
+    StudyGroup.oscillators => LucideIcons.activity,
+    StudyGroup.volume => LucideIcons.chartColumn,
+    StudyGroup.candlePatterns => LucideIcons.chartCandlestick,
+    StudyGroup.orderflow => LucideIcons.chartBarBig,
+  };
 }
 
 /// One row per indicator: its colour, its name and settings, and buttons
@@ -227,9 +350,16 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        if (kind == IndicatorKind.stoch || kind == IndicatorKind.squeeze) ...[
+        if (kind.hasLength &&
+            !kind.hasSource &&
+            kind != IndicatorKind.volume) ...[
           number(
-            kind == IndicatorKind.stoch ? '%K length' : 'Length',
+            switch (kind) {
+              IndicatorKind.stoch => '%K length',
+              IndicatorKind.stochRsi => 'RSI length',
+              IndicatorKind.supertrend => 'ATR length',
+              _ => 'Length',
+            },
             first.length,
             (v) => config.copyWith(length: v.toInt()),
           ),
@@ -249,7 +379,62 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        if (kind == IndicatorKind.stoch) ...[
+        if (kind == IndicatorKind.stochRsi) ...[
+          number(
+            'Stochastic length',
+            first.fast,
+            (v) => config.copyWith(fast: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.keltner ||
+            kind == IndicatorKind.supertrend) ...[
+          number(
+            kind == IndicatorKind.keltner ? 'Multiplier (ATR)' : 'Factor',
+            first.kcWidth,
+            (v) => config.copyWith(kcWidth: v.toDouble()),
+            decimal: true,
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.psar) ...[
+          number(
+            'Step',
+            first.step,
+            (v) => config.copyWith(step: v.toDouble()),
+            decimal: true,
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          number(
+            'Maximum',
+            first.maxStep,
+            (v) => config.copyWith(maxStep: v.toDouble()),
+            decimal: true,
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.patterns) ...[
+          Text(
+            'Marks these on the candles: '
+            '${[for (final p in CandlePattern.values) p.title].join(', ')}. '
+            'Green arrows under a candle are bullish, red ones over it '
+            'bearish, grey dots neither.',
+            style: t.text.caption.copyWith(color: t.mutedForeground),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          Row(
+            children: [
+              Expanded(child: Text('Pattern names', style: t.text.label)),
+              MinimalSwitch(
+                value: config.impulseLabels,
+                label: 'Pattern names',
+                onChanged: (v) => apply(config.copyWith(impulseLabels: v)),
+              ),
+            ],
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.stoch || kind == IndicatorKind.stochRsi) ...[
           number(
             '%K smoothing',
             first.smooth,
@@ -257,7 +442,9 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        if (kind == IndicatorKind.macd || kind == IndicatorKind.stoch) ...[
+        if (kind == IndicatorKind.macd ||
+            kind == IndicatorKind.stoch ||
+            kind == IndicatorKind.stochRsi) ...[
           number(
             kind == IndicatorKind.macd ? 'Signal smoothing' : '%D smoothing',
             first.signal,
@@ -470,7 +657,9 @@ class _IndicatorSettings extends HookWidget {
         ],
         if (kind != IndicatorKind.tpo &&
             kind != IndicatorKind.impulse &&
-            kind != IndicatorKind.squeeze) ...[
+            kind != IndicatorKind.squeeze &&
+            kind != IndicatorKind.awesome &&
+            kind != IndicatorKind.patterns) ...[
           Text('Line width', style: context.minimalTheme.text.label),
           const MinimalGap(MinimalSpacing.s8),
           MinimalSegmentedButton<double>(
@@ -487,7 +676,9 @@ class _IndicatorSettings extends HookWidget {
             ],
             onChanged: (w) => apply(config.copyWith(width: w)),
           ),
-          if (kind != IndicatorKind.ichimoku) ...[
+          if (kind != IndicatorKind.ichimoku &&
+              kind != IndicatorKind.psar &&
+              kind != IndicatorKind.supertrend) ...[
             const MinimalGap(MinimalSpacing.s16),
             Text('Colour', style: context.minimalTheme.text.label),
             const MinimalGap(MinimalSpacing.s8),
@@ -541,10 +732,33 @@ class _NumberField extends HookWidget {
 /// TradingView: one compact line per indicator with its colour, name and
 /// settings, and small buttons to hide, edit or remove it. It sits on the
 /// chart's white paper, so it uses the chart's own ink.
+///
+/// With a [readout], a first line shows the open, high, low and close of
+/// bar [index] (the bar under the crosshair, or the latest), and each
+/// overlay indicator's values follow its name.
 class ChartIndicatorLegend extends StatelessWidget {
-  const ChartIndicatorLegend({super.key, required this.items});
+  const ChartIndicatorLegend({
+    super.key,
+    required this.items,
+    this.readout,
+    this.index,
+    this.decimals = 2,
+  });
 
   final List<IndicatorConfig> items;
+  final ChartReadout? readout;
+  final int? index;
+
+  /// Decimals a price on this chart shows.
+  final int decimals;
+
+  /// A volume as 1.25M, 830.5K.
+  static String compact(double v) {
+    for (final (size, unit) in [(1e9, 'B'), (1e6, 'M'), (1e3, 'K')]) {
+      if (v.abs() >= size) return '${(v / size).toStringAsFixed(2)}$unit';
+    }
+    return v.toStringAsFixed(0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -568,10 +782,17 @@ class ChartIndicatorLegend extends StatelessWidget {
       ),
     );
 
+    final readout = this.readout;
+    final at = index;
+    final values = text.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    String price(double v) => v.toStringAsFixed(decimals);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (readout != null && at != null) _ohlc(readout, at, text, values),
         for (final c in items)
           DecoratedBox(
             decoration: BoxDecoration(
@@ -605,6 +826,18 @@ class ChartIndicatorLegend extends StatelessWidget {
                       decoration: c.visible ? null : TextDecoration.lineThrough,
                     ),
                   ),
+                  if (readout != null && at != null && c.visible)
+                    for (final (j, v) in readout.valuesOf(c.id, at).indexed)
+                      if (v != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Text(
+                            c.kind == IndicatorKind.volume
+                                ? compact(v)
+                                : price(v),
+                            style: values.copyWith(color: _valueColor(c, j)),
+                          ),
+                        ),
                   const SizedBox(width: 2),
                   tap(
                     c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
@@ -626,6 +859,64 @@ class ChartIndicatorLegend extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// The colour of an indicator's [j]th value: its line's colour.
+  static Color _valueColor(IndicatorConfig c, int j) {
+    if (c.kind == IndicatorKind.volume) {
+      return j == 0 ? CandleInk.muted : Color(c.color);
+    }
+    final legend = indicatorLegend(c);
+    return j < legend.length ? legend[j].$2 : Color(c.color);
+  }
+
+  /// O, H, L and C of bar [i], then its change from the bar before.
+  Widget _ohlc(ChartReadout r, int i, TextStyle label, TextStyle value) {
+    final b = r.history[i];
+    final close = b.close.toDouble();
+    final prev = i > 0 ? r.history[i - 1].close.toDouble() : null;
+    final change = prev == null ? null : close - prev;
+    final ink = change == null || change == 0
+        ? CandleInk.muted
+        : change > 0
+        ? CandleInk.up
+        : CandleInk.down;
+    String p(double v) => v.toStringAsFixed(decimals);
+    final parts = <InlineSpan>[
+      for (final (name, v) in [
+        ('O', b.open.toDouble()),
+        ('H', b.high.toDouble()),
+        ('L', b.low.toDouble()),
+        ('C', close),
+      ]) ...[
+        TextSpan(
+          text: '$name ',
+          style: label.copyWith(color: CandleInk.muted),
+        ),
+        TextSpan(
+          text: '${p(v)}  ',
+          style: value.copyWith(color: ink),
+        ),
+      ],
+      if (change != null && prev != 0)
+        TextSpan(
+          text:
+              '${change >= 0 ? '+' : '−'}${p(change.abs())} '
+              '(${change >= 0 ? '+' : '−'}'
+              '${(change.abs() / prev! * 100).toStringAsFixed(2)}%)',
+          style: value.copyWith(color: ink),
+        ),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CandleInk.paper.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Text.rich(TextSpan(children: parts)),
+      ),
     );
   }
 }

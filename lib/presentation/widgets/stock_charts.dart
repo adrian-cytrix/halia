@@ -55,6 +55,10 @@ abstract final class CandleInk {
 
   /// Oscillators: signal lines and the MACD histogram.
   static const signal = Color(0xFFFF6D00);
+
+  /// The legend's close and change: up and down, as on TradingView.
+  static const up = Color(0xFF089981);
+  static const down = Color(0xFFF23645);
   static const histogram = Color(0xFF26A69A);
   static const vahLine = Color(0xFF65A30D);
   static const pocLine = Color(0xFFE11D48);
@@ -692,7 +696,38 @@ class _IndicatorLines {
           ], c.length);
           volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
           volumeColor = color;
-        case IndicatorKind.tpo ||
+        case IndicatorKind.wma:
+          add(
+            line(
+              wma(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.hma:
+          add(
+            line(
+              hma(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.keltner ||
+            IndicatorKind.donchian ||
+            IndicatorKind.psar ||
+            IndicatorKind.supertrend ||
+            IndicatorKind.roc ||
+            IndicatorKind.momentum ||
+            IndicatorKind.adx ||
+            IndicatorKind.williamsR ||
+            IndicatorKind.cci ||
+            IndicatorKind.awesome ||
+            IndicatorKind.stochRsi ||
+            IndicatorKind.obv ||
+            IndicatorKind.mfi ||
+            IndicatorKind.cmf ||
+            IndicatorKind.patterns ||
+            IndicatorKind.tpo ||
             IndicatorKind.impulse ||
             IndicatorKind.macd ||
             IndicatorKind.rsi ||
