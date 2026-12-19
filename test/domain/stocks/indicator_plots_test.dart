@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/domain/stocks/indicator_plots.dart';
 import 'package:halia/domain/stocks/plot_style.dart';
+import 'package:halia/domain/stocks/weekly_bars.dart';
 
 void main() {
   IndicatorConfig d(IndicatorKind k) =>
@@ -82,6 +83,8 @@ void main() {
             scaleLabels: false,
             onDaily: false,
             onWeekly: true,
+            onMonthly: false,
+            onQuarterly: false,
           );
       expect(IndicatorConfig.fromJson(c.toJson()), c);
     });
@@ -97,8 +100,8 @@ void main() {
       expect(c.styles, isEmpty);
       expect(c.precision, -1);
       expect(c.scaleLabels, isTrue);
-      expect(c.shownOn(weekly: false), isTrue);
-      expect(c.shownOn(weekly: true), isTrue);
+      expect(c.shownOn(BarSize.day), isTrue);
+      expect(c.shownOn(BarSize.week), isTrue);
     });
 
     test('a style with no changes is dropped', () {
@@ -119,12 +122,20 @@ void main() {
       expect(reset.onWeekly, isTrue);
     });
 
-    test('shown on daily or weekly bars, never on neither', () {
+    test('shown on the timeframes picked, never on none', () {
       final c = d(IndicatorKind.sma).copyWith(onWeekly: false);
-      expect(c.shownOn(weekly: false), isTrue);
-      expect(c.shownOn(weekly: true), isFalse);
+      expect(c.shownOn(BarSize.day), isTrue);
+      expect(c.shownOn(BarSize.week), isFalse);
       expect(c.problem, isNull);
-      expect(c.copyWith(onDaily: false).problem, isNotNull);
+      expect(c.copyWith(onDaily: false).problem, isNull);
+      expect(
+        c
+            .copyWith(onDaily: false, onMonthly: false, onQuarterly: false)
+            .problem,
+        isNotNull,
+      );
+      expect(c.shownOn(BarSize.month), isTrue);
+      expect(c.copyWith(onQuarterly: false).shownOn(BarSize.quarter), isFalse);
       expect(c.copyWith(precision: 9).problem, isNotNull);
     });
   });

@@ -24,15 +24,34 @@ import '../stock_chart_web/tradingview_chart.dart';
 import '../widgets/stock_charts.dart';
 import 'stocks_screen.dart' show openTrade;
 
-/// How far back the candlestick chart reaches, in calendar days, and
-/// whether it draws weekly bars instead of daily ones.
-const _ranges = <(String, int, bool)>[
-  ('1M', 31, false),
-  ('3M', 92, false),
-  ('6M', 183, false),
-  ('1Y', 366, false),
-  ('3Y', 1096, true),
+/// How far back the candlestick chart opens, in calendar days (null for
+/// all of it), and the timeframe picking it switches to.
+const _ranges = <(String, int?, BarSize)>[
+  ('1M', 31, BarSize.day),
+  ('3M', 92, BarSize.day),
+  ('6M', 183, BarSize.day),
+  ('1Y', 366, BarSize.day),
+  ('3Y', 1096, BarSize.week),
+  ('5Y', 1827, BarSize.week),
+  ('All', null, BarSize.month),
 ];
+
+/// The shortest range each timeframe opens on, so the chart starts with
+/// more than a handful of bars.
+int _minRange(BarSize size) => switch (size) {
+  BarSize.day => 0,
+  BarSize.week => 2,
+  BarSize.month => 4,
+  BarSize.quarter => 5,
+};
+
+/// Short names of the timeframes in the picker.
+String _short(BarSize size) => switch (size) {
+  BarSize.day => 'D',
+  BarSize.week => 'W',
+  BarSize.month => 'M',
+  BarSize.quarter => '3M',
+};
 
 /// One stock's chart page: daily candlesticks and its monthly TPO
 /// profile. Opened from the chart icon beside each stock on Invest.
@@ -94,27 +113,28 @@ class _Charts extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final range = useState(1);
+    final size = useState(_ranges[1].$3);
     final indicatorState = context.watch<ChartIndicatorsCubit>().state;
     final drawingState = context.watch<ChartDrawingsCubit>().state;
     final bars = state.bars;
-    final (_, days, weekly) = _ranges[range.value];
-    final from = bars.last.day.subtract(Duration(days: days));
+    final (_, days, _) = _ranges[range.value];
+    final barSize = size.value;
+    final from = days == null
+        ? bars.first.day
+        : bars.last.day.subtract(Duration(days: days));
     // Indicators read the whole series, so they are settled at the left
     // edge of the range.
-    final history = useMemoized(() => weekly ? weeklyBars(bars) : bars, [
-      bars,
-      weekly,
-    ]);
+    final history = useMemoized(() => barSize.of(bars), [bars, barSize]);
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
-    // The indicators on: the ones set to show at this bar size (daily or
-    // weekly), as in each indicator's Visibility tab.
+    // The indicators on: the ones set to show at this timeframe, as in
+    // each indicator's Visibility tab.
     final onChart = useMemoized(
       () => [
         for (final i in indicatorState.visible)
-          if (i.shownOn(weekly: weekly)) i,
+          if (i.shownOn(barSize)) i,
       ],
-      [indicatorState.visible, weekly],
+      [indicatorState.visible, barSize],
     );
     // One TPO profile per month (or week) for the latest periods, each
     // built from that period's daily bars with the TPO's settings.
@@ -131,12 +151,12 @@ class _Charts extends HookWidget {
       () => ChartPayload.build(
         history: history,
         start: start,
-        weekly: weekly,
+        size: barSize,
         daily: bars,
         indicators: onChart,
-        key: '$symbol-${range.value}',
+        key: '$symbol-${range.value}-${barSize.name}',
       ),
-      [history, start, weekly, bars, onChart, range.value],
+      [history, start, barSize, bars, onChart, range.value],
     );
     // The legend's values: the bar under the crosshair, else the latest.
     final readout = useMemoized(() => ChartReadout.build(history, onChart), [
@@ -161,19 +181,41 @@ class _Charts extends HookWidget {
       runSpacing: MinimalSpacing.s8,
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
+        // The timeframe: what one candle covers.
+        MinimalToggleGroup<BarSize>(
+          small: true,
+          selected: {barSize},
+          items: [
+            for (final b in BarSize.values)
+              MinimalToggleItem(
+                b,
+                label: _short(b),
+                semanticLabel: '${b.adjective} timeframe',
+              ),
+          ],
+          onChanged: (v) {
+            if (v.isEmpty) return;
+            size.value = v.first;
+            final min = _minRange(v.first);
+            if (range.value < min) range.value = min;
+          },
+        ),
+        // The range the chart opens on.
         MinimalToggleGroup<int>(
           small: true,
           selected: {range.value},
           items: [
-            for (final (i, (label, _, weekly)) in _ranges.indexed)
+            for (final (i, (label, _, _)) in _ranges.indexed)
               MinimalToggleItem(
                 i,
                 label: label,
-                semanticLabel: weekly ? '$label, weekly bars' : label,
+                semanticLabel: label == 'All' ? 'All years' : 'Last $label',
               ),
           ],
           onChanged: (v) {
-            if (v.isNotEmpty) range.value = v.first;
+            if (v.isEmpty) return;
+            range.value = v.first;
+            size.value = _ranges[v.first].$3;
           },
         ),
         MinimalButton(
@@ -227,7 +269,7 @@ class _Charts extends HookWidget {
                     bars: shown,
                     history: history,
                     from: start,
-                    weekly: weekly,
+                    size: barSize,
                     indicators: active,
                     profiles: profiles,
                   ),
@@ -256,7 +298,7 @@ class _Charts extends HookWidget {
         ),
       ],
     );
-    final title = weekly ? 'Weekly candles' : 'Daily candles';
+    final title = '${barSize.adjective} candles';
 
     return LayoutBuilder(
       builder: (context, c) {
@@ -271,7 +313,7 @@ class _Charts extends HookWidget {
           children: [
             MinimalSectionHeader(
               title,
-              count: '${shown.length} ${weekly ? 'weeks' : 'days'}',
+              count: '${shown.length} ${barSize.plural}',
             ),
             Padding(
               padding: MinimalInsets.horizontal16Vertical8,

@@ -92,7 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.2:** RAVI draws as columns by default (switch it
+            **New in 2.8.3:** the stock chart has a timeframe picker: daily,
+            weekly, monthly or 3-month candles (D, W, M, 3M), next to the
+            ranges, which now go up to 5Y and All. Each indicator's
+            Visibility tab lists all four timeframes.
+
+            **2.8.2:** RAVI draws as columns by default (switch it
             back to a line under its Style tab).
 
             **2.8.1:** every indicator's settings have Inputs,

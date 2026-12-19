@@ -18,7 +18,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: daily.length - 60,
-      weekly: false,
       daily: daily,
       indicators: const [],
       key: 'NIKL-1',
@@ -45,7 +44,6 @@ void main() {
       final p = ChartPayload.build(
         history: daily,
         start: 0,
-        weekly: false,
         daily: daily,
         indicators: const [
           IndicatorConfig(id: 1, kind: IndicatorKind.sma, length: 20),
@@ -66,6 +64,31 @@ void main() {
     },
   );
 
+  test('monthly bars: the Ichimoku cloud runs ahead a month a bar', () {
+    final months = barsOf(daily, BarSize.month);
+    final p = ChartPayload.build(
+      history: months,
+      start: 0,
+      size: BarSize.month,
+      daily: daily,
+      indicators: [
+        IndicatorConfig.defaults(
+          IndicatorKind.ichimoku,
+          1,
+          0xFF2563EB,
+        ).copyWith(conversion: 2, base: 3, spanB: 4, displacement: 3),
+      ],
+      key: '',
+    );
+    expect(p['step'], 'month');
+    final last = BarSize.month.startOf(months.last.day);
+    final times = {
+      for (final l in p['lines']! as List)
+        for (final pt in (l as Map)['points']! as List) (pt as Map)['t'],
+    };
+    expect(times, contains(ChartPayload.day(BarSize.month.next(last))));
+  });
+
   test('TPO profiles follow the settings and line up with weekly bars', () {
     const tpo = IndicatorConfig(
       id: 1,
@@ -77,7 +100,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      weekly: false,
       daily: daily,
       indicators: const [tpo],
       key: '',
@@ -97,7 +119,7 @@ void main() {
     final w = ChartPayload.build(
       history: weeks,
       start: 0,
-      weekly: true,
+      size: BarSize.week,
       daily: daily,
       indicators: [tpo.copyWith(tpoPeriod: TpoPeriod.week, months: 1)],
       key: '',
@@ -126,7 +148,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      weekly: false,
       daily: daily,
       indicators: const [IndicatorConfig(id: 1, kind: IndicatorKind.impulse)],
       key: '',
@@ -147,7 +168,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      weekly: false,
       daily: daily,
       indicators: [
         d(IndicatorKind.macd, 1),
@@ -236,7 +256,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      weekly: false,
       daily: daily,
       indicators: [
         for (final (i, k) in [
@@ -304,7 +323,6 @@ void main() {
         ChartPayload.build(
           history: daily,
           start: 0,
-          weekly: false,
           daily: daily,
           indicators: indicators,
           key: '',

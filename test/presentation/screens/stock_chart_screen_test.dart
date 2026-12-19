@@ -8,6 +8,7 @@ import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/domain/stocks/plot_style.dart';
+import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/injection.dart';
 import 'package:halia/presentation/bloc/stocks/chart_drawings_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
@@ -154,10 +155,33 @@ void main() {
     );
     expect(tester.takeException(), isNull);
 
-    await tester.tap(find.bySemanticsLabel('3Y, weekly bars'));
+    // A range opens on its usual timeframe: 3Y on weekly bars.
+    await tester.tap(find.bySemanticsLabel('Last 3Y'));
     await tester.pumpAndSettle();
-    expect(panel().weekly, isTrue);
+    expect(panel().size, BarSize.week);
     expect(find.text('WEEKLY CANDLES'), findsOneWidget);
+
+    // Monthly and 3-month bars; a short range widens so there are bars
+    // to see.
+    await tester.tap(find.bySemanticsLabel('Last 1M'));
+    await tester.pumpAndSettle();
+    expect(panel().size, BarSize.day);
+    await tester.tap(find.bySemanticsLabel('Monthly timeframe'));
+    await tester.pumpAndSettle();
+    expect(panel().size, BarSize.month);
+    expect(find.text('MONTHLY CANDLES'), findsOneWidget);
+    // One bar per month.
+    final months = {
+      for (final b in panel().bars) DateTime(b.day.year, b.day.month),
+    };
+    expect(months, hasLength(panel().bars.length));
+    await tester.tap(find.bySemanticsLabel('Quarterly timeframe'));
+    await tester.pumpAndSettle();
+    expect(panel().size, BarSize.quarter);
+    expect(find.text('QUARTERLY CANDLES'), findsOneWidget);
+    await tester.tap(find.bySemanticsLabel('Weekly timeframe'));
+    await tester.pumpAndSettle();
+    expect(panel().size, BarSize.week);
 
     // Full screen shows the same chart over the whole window; Esc closes.
     await tester.tap(find.bySemanticsLabel('Full screen'));
@@ -298,7 +322,7 @@ void main() {
     await tap(find.text('Dashed').first);
     expect(current().styles['main']?.dash, LineDash.dashed);
 
-    // Visibility: off on weekly bars, so the 3Y chart leaves it out.
+    // Visibility: off on weekly bars.
     await tap(find.text('Visibility'));
     await tap(find.bySemanticsLabel('Weekly bars'));
     expect(current().onWeekly, isFalse);
