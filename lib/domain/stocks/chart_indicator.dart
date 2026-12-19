@@ -9,6 +9,7 @@ enum IndicatorKind {
   bb('Bollinger Bands', 'BB'),
   ichimoku('Ichimoku Cloud', 'Ichimoku'),
   volume('Volume', 'Vol'),
+  impulse('Ichimoku Impulse', 'Impulse'),
   tpo('TPO profiles', 'TPO');
 
   const IndicatorKind(this.title, this.short);
@@ -20,7 +21,11 @@ enum IndicatorKind {
   final String short;
 
   /// Only one of these can be on the chart at a time.
-  bool get single => this == ichimoku || this == volume || this == tpo;
+  bool get single =>
+      this == ichimoku || this == volume || this == tpo || this == impulse;
+
+  /// Has the Ichimoku periods to set.
+  bool get hasIchimokuPeriods => this == ichimoku || this == impulse;
 
   /// Has a price source and length to set.
   bool get hasSource => this == sma || this == ema || this == bb;
@@ -156,6 +161,7 @@ class IndicatorConfig extends Equatable {
       'BB $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.ichimoku => 'Ichimoku $conversion $base $spanB $displacement',
     IndicatorKind.volume => 'Vol MA $length',
+    IndicatorKind.impulse => 'Impulse $conversion $base $spanB $displacement',
     IndicatorKind.tpo =>
       'TPO $months ${tpoPeriod.name}${months == 1 ? '' : 's'}',
   };
@@ -172,7 +178,7 @@ class IndicatorConfig extends Equatable {
     if (kind == IndicatorKind.bb && (stdDev <= 0 || stdDev > 10)) {
       return 'Std dev must be above 0 and at most 10.';
     }
-    if (kind == IndicatorKind.ichimoku) {
+    if (kind.hasIchimokuPeriods) {
       for (final p in [conversion, base, spanB, displacement]) {
         if (p < 1 || p > 500) return 'Ichimoku periods must be 1 to 500.';
       }

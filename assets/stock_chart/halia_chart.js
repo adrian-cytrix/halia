@@ -12,6 +12,7 @@
   let chart = null;
   let candles = null;
   let volume = null;
+  let impulse = null;
   let lines = [];
   let bands = [];
   let tpo = null;
@@ -458,6 +459,60 @@
     }
   }
 
+  // ---- Ichimoku Impulse (4-block matrix) -------------------------------
+
+  // Height of the matrix's own pane, under the candles and volume.
+  const impulsePane = 64;
+
+  class ImpulsePrimitive {
+    constructor(data) {
+      this.data = data; // {up, flat, down, labels, rows: [{t, r: [4]}]}
+      this._views = [{ zOrder: () => 'top', renderer: () => this }];
+    }
+    attached(p) {
+      this.chart = p.chart;
+    }
+    paneViews() {
+      return this._views;
+    }
+    draw(target) {
+      const d = this.data;
+      const ts = this.chart.timeScale();
+      const spacing = ts.options().barSpacing;
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        const top = 2;
+        const rowH = (mediaSize.height - 4) / 4;
+        const w = Math.max(1, spacing * 0.8);
+        const gap = rowH > 6 ? 1.5 : 0.5;
+        for (const bar of d.rows) {
+          const x = ts.timeToCoordinate(bar.t);
+          if (x === null || x < -w || x > mediaSize.width + w) continue;
+          for (let r = 0; r < 4; r++) {
+            const v = bar.r[r];
+            if (v === null || v === undefined) continue;
+            ctx.fillStyle = v > 0 ? d.up : v < 0 ? d.down : d.flat;
+            ctx.fillRect(x - w / 2, top + r * rowH + gap / 2, w, rowH - gap);
+          }
+        }
+        // Row names on the right, over the empty space after the last bar.
+        const size = Math.min(11, Math.max(8, rowH * 0.7));
+        ctx.font = `500 ${size}px Geist, "Segoe UI", sans-serif`;
+        ctx.textAlign = 'right';
+        ctx.textBaseline = 'middle';
+        for (let r = 0; r < 4; r++) {
+          const label = (d.labels || [])[r];
+          if (!label) continue;
+          const y = top + r * rowH + rowH / 2;
+          const tw = ctx.measureText(label).width;
+          ctx.fillStyle = 'rgba(255,255,255,0.85)';
+          ctx.fillRect(mediaSize.width - tw - 8, y - size / 2 - 1, tw + 6, size + 2);
+          ctx.fillStyle = '#6b7280';
+          ctx.fillText(label, mediaSize.width - 4, y);
+        }
+      });
+    }
+  }
+
   // ---- TPO (market profile) --------------------------------------------
 
   class TpoPrimitive {
@@ -620,6 +675,11 @@
     lines = [];
     for (const b of bands) candles.detachPrimitive(b);
     bands = [];
+    if (impulse) {
+      chart.removeSeries(impulse);
+      impulse = null;
+      while (chart.panes().length > 1) chart.removePane(1);
+    }
     if (volume) {
       chart.removeSeries(volume.bars);
       if (volume.ma) chart.removeSeries(volume.ma);
@@ -692,9 +752,29 @@
         ma.setData(v.ma.points.map((p) => ({ time: p.t, value: p.v })));
       }
       volume = { bars, ma };
-      candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.24 } });
-    } else {
-      candles.priceScale().applyOptions({ scaleMargins: { top: 0.08, bottom: 0.08 } });
+    }
+    candles.priceScale().applyOptions({
+      scaleMargins: { top: 0.08, bottom: payload.volume ? 0.24 : 0.08 },
+    });
+    if (payload.impulse) {
+      // Its own pane below, like a TradingView indicator that isn't an
+      // overlay. The series is only an anchor for the blocks: no line, no
+      // price labels.
+      impulse = chart.addSeries(
+        LWC.LineSeries,
+        {
+          color: 'rgba(0,0,0,0)',
+          lineVisible: false,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          priceFormat: { type: 'custom', formatter: () => '', minMove: 1 },
+        },
+        1,
+      );
+      impulse.setData(payload.impulse.rows.map((r) => ({ time: r.t, value: 0 })));
+      impulse.attachPrimitive(new ImpulsePrimitive(payload.impulse));
+      chart.panes()[1].setHeight(impulsePane);
     }
 
     tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));

@@ -161,6 +161,12 @@ void main() {
     expect(old.tpoOpacity, 30);
     expect(tpo.copyWith(tpoOpacity: 4).problem, isNotNull);
     expect(tpo.copyWith(tpoOpacity: 101).problem, isNotNull);
+    // Ichimoku Impulse uses the Ichimoku periods, one at a time.
+    const impulse = IndicatorConfig(id: 7, kind: IndicatorKind.impulse);
+    expect(impulse.label, 'Impulse 9 26 52 26');
+    expect(IndicatorKind.impulse.single, isTrue);
+    expect(IndicatorConfig.fromJson(impulse.toJson()), impulse);
+    expect(impulse.copyWith(base: 0).problem, isNotNull);
     expect(tpo.copyWith(valueArea: 40).problem, isNotNull);
     expect(tpo.copyWith(rowTicks: -1).problem, isNotNull);
   });

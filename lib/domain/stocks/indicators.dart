@@ -113,3 +113,83 @@ ichimoku(
     lagging: lagging,
   );
 }
+
+/// The four rows of the "Ichimoku Impulse" block matrix, for each bar: 1 is
+/// up (lime), 0 neutral (blue), -1 down (red), null where there isn't
+/// enough history yet. Ported from the Pine Script indicator:
+///
+/// 1. Kijun: the Kijun-sen against the bar before.
+/// 2. TK Mom: Tenkan minus Kijun against the bar before.
+/// 3. Chikou: the close above the high, or below the low, of
+///    [displacement] - 1 bars back.
+/// 4. Kumo: the close above the cloud now over the bar (the spans from
+///    [displacement] - 1 bars back) with Span A over Span B ahead, or
+///    below it with Span A under Span B.
+List<({int? kijun, int? tk, int? chikou, int? kumo})> ichimokuImpulse(
+  List<double> highs,
+  List<double> lows,
+  List<double> closes, {
+  int conversionPeriod = 9,
+  int basePeriod = 26,
+  int spanBPeriod = 52,
+  int displacement = 26,
+}) {
+  final len = closes.length;
+  double? mid(int i, int n) {
+    if (i < n - 1) return null;
+    var hi = highs[i];
+    var lo = lows[i];
+    for (var j = i - n + 1; j <= i; j++) {
+      hi = math.max(hi, highs[j]);
+      lo = math.min(lo, lows[j]);
+    }
+    return (hi + lo) / 2;
+  }
+
+  int sign(double a, double b) => a > b ? 1 : (a < b ? -1 : 0);
+  final tenkan = [for (var i = 0; i < len; i++) mid(i, conversionPeriod)];
+  final kijun = [for (var i = 0; i < len; i++) mid(i, basePeriod)];
+  final spanA = [
+    for (var i = 0; i < len; i++)
+      tenkan[i] != null && kijun[i] != null
+          ? (tenkan[i]! + kijun[i]!) / 2
+          : null,
+  ];
+  final spanB = [for (var i = 0; i < len; i++) mid(i, spanBPeriod)];
+  double? tk(int i) => i >= 0 && tenkan[i] != null && kijun[i] != null
+      ? tenkan[i]! - kijun[i]!
+      : null;
+  final back = displacement - 1;
+  return [
+    for (var i = 0; i < len; i++)
+      (
+        kijun: i > 0 && kijun[i] != null && kijun[i - 1] != null
+            ? sign(kijun[i]!, kijun[i - 1]!)
+            : null,
+        tk: tk(i) != null && tk(i - 1) != null
+            ? sign(tk(i)!, tk(i - 1)!)
+            : null,
+        chikou: i - back >= 0
+            ? (closes[i] > highs[i - back]
+                  ? 1
+                  : closes[i] < lows[i - back]
+                  ? -1
+                  : 0)
+            : null,
+        kumo: switch ((
+          i - back >= 0 ? spanA[i - back] : null,
+          i - back >= 0 ? spanB[i - back] : null,
+          spanA[i],
+          spanB[i],
+        )) {
+          (final a?, final b?, final na?, final nb?) =>
+            closes[i] > math.max(a, b) && na > nb
+                ? 1
+                : closes[i] < math.min(a, b) && na < nb
+                ? -1
+                : 0,
+          _ => null,
+        },
+      ),
+  ];
+}

@@ -236,7 +236,7 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        if (kind == IndicatorKind.ichimoku) ...[
+        if (kind.hasIchimokuPeriods) ...[
           number(
             'Conversion line (Tenkan)',
             first.conversion,
@@ -383,7 +383,16 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        if (kind != IndicatorKind.tpo) ...[
+        if (kind == IndicatorKind.impulse) ...[
+          Text(
+            'Four rows of blocks under the candles, with the volume: Kijun '
+            'slope, Tenkan minus Kijun, Chikou against the price '
+            'displacement bars back, and price against the cloud. Lime is '
+            'up, red is down, blue is neither.',
+            style: t.text.caption.copyWith(color: t.mutedForeground),
+          ),
+        ],
+        if (kind != IndicatorKind.tpo && kind != IndicatorKind.impulse) ...[
           Text('Line width', style: context.minimalTheme.text.label),
           const MinimalGap(MinimalSpacing.s8),
           MinimalSegmentedButton<double>(

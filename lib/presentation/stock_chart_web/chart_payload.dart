@@ -74,6 +74,7 @@ abstract final class ChartPayload {
     final bands = <Map<String, Object?>>[];
     Map<String, Object?>? volume;
     Map<String, Object?>? tpo;
+    Map<String, Object?>? impulse;
     var profiles = <Map<String, Object?>>[];
 
     void line(
@@ -146,6 +147,31 @@ abstract final class ChartPayload {
               ),
             },
           };
+        case IndicatorKind.impulse:
+          final rows = ichimokuImpulse(
+            [for (final b in history) b.high.toDouble()],
+            [for (final b in history) b.low.toDouble()],
+            [for (final b in history) b.close.toDouble()],
+            conversionPeriod: c.conversion,
+            basePeriod: c.base,
+            spanBPeriod: c.spanB,
+            displacement: c.displacement,
+          );
+          impulse = {
+            'up': ImpulseInk.up,
+            'flat': ImpulseInk.flat,
+            'down': ImpulseInk.down,
+            'labels': ImpulseInk.labels,
+            // One entry per bar: the four rows, top to bottom (null where
+            // there isn't enough history yet).
+            'rows': [
+              for (final (i, r) in rows.indexed)
+                {
+                  't': times[i],
+                  'r': [r.kijun, r.tk, r.chikou, r.kumo],
+                },
+            ],
+          };
         case IndicatorKind.tpo:
           // With weekly bars a profile spans the bars of the weeks its days
           // fall in; each weekly bar is dated on its week's first trading day.
@@ -196,6 +222,7 @@ abstract final class ChartPayload {
       'volume': volume,
       'profiles': profiles,
       'tpo': tpo,
+      'impulse': impulse,
     };
   }
 
@@ -280,4 +307,13 @@ abstract final class ChartPayload {
     }
     return 4;
   }
+}
+
+/// Colours and row names of the Ichimoku Impulse matrix, as in the Pine
+/// Script it comes from.
+abstract final class ImpulseInk {
+  static const up = '#00E676';
+  static const flat = '#2979FF';
+  static const down = '#FF1744';
+  static const labels = ['Kijun', 'TK Mom', 'Chikou', 'Kumo'];
 }
