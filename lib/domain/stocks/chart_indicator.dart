@@ -1,5 +1,7 @@
 import 'package:equatable/equatable.dart';
 
+import 'market_profile.dart';
+
 /// The kinds of indicator the stock chart can draw.
 enum IndicatorKind {
   sma('Moving Average', 'MA'),
@@ -7,7 +9,7 @@ enum IndicatorKind {
   bb('Bollinger Bands', 'BB'),
   ichimoku('Ichimoku Cloud', 'Ichimoku'),
   volume('Volume', 'Vol'),
-  tpo('Monthly TPO profiles', 'TPO');
+  tpo('TPO profiles', 'TPO');
 
   const IndicatorKind(this.title, this.short);
 
@@ -22,6 +24,17 @@ enum IndicatorKind {
 
   /// Has a price source and length to set.
   bool get hasSource => this == sma || this == ema || this == bb;
+}
+
+/// How TPO rows are drawn.
+enum TpoStyle {
+  blocks('Blocks'),
+  letters('Letters'),
+  histogram('Bars');
+
+  const TpoStyle(this.label);
+
+  final String label;
 }
 
 /// Which price of each bar an average reads.
@@ -57,6 +70,14 @@ class IndicatorConfig extends Equatable {
     this.color = 0xFF2563EB,
     this.width = 1.2,
     this.months = 3,
+    this.tpoPeriod = TpoPeriod.month,
+    this.valueArea = 70,
+    this.rowTicks = 0,
+    this.tpoStyle = TpoStyle.blocks,
+    this.showLevels = true,
+    this.outsideColor = 0xE67CB342,
+    this.insideColor = 0xE64A7EC2,
+    this.pocColor = 0xF2D9534F,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -99,6 +120,29 @@ class IndicatorConfig extends Equatable {
   /// candles, each drawn over its own month.
   final int months;
 
+  /// TPO: what one profile covers, a month or a week.
+  final TpoPeriod tpoPeriod;
+
+  /// TPO: the value area's share of all letters, in percent (usually 70).
+  final int valueArea;
+
+  /// TPO: PSE ticks per price row; 0 picks a size so a profile has at most
+  /// 40 rows.
+  final int rowTicks;
+
+  /// TPO: drawn as coloured letter blocks, plain letters or bars.
+  final TpoStyle tpoStyle;
+
+  /// TPO: the VAH, POC and VAL lines, the value-area band and their price
+  /// labels.
+  final bool showLevels;
+
+  /// TPO colours (0xAARRGGBB): rows outside the value area, inside it, and
+  /// the point of control row.
+  final int outsideColor;
+  final int insideColor;
+  final int pocColor;
+
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
     IndicatorKind.sma || IndicatorKind.ema =>
@@ -107,7 +151,8 @@ class IndicatorConfig extends Equatable {
       'BB $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.ichimoku => 'Ichimoku $conversion $base $spanB $displacement',
     IndicatorKind.volume => 'Vol MA $length',
-    IndicatorKind.tpo => months == 1 ? 'TPO 1 month' : 'TPO $months months',
+    IndicatorKind.tpo =>
+      'TPO $months ${tpoPeriod.name}${months == 1 ? '' : 's'}',
   };
 
   static String _trim(double v) =>
@@ -128,7 +173,13 @@ class IndicatorConfig extends Equatable {
       }
     }
     if (kind == IndicatorKind.tpo && (months < 1 || months > 36)) {
-      return 'Months must be 1 to 36.';
+      return 'Profiles shown must be 1 to 36.';
+    }
+    if (kind == IndicatorKind.tpo && (valueArea < 50 || valueArea > 95)) {
+      return 'Value area must be 50% to 95%.';
+    }
+    if (kind == IndicatorKind.tpo && (rowTicks < 0 || rowTicks > 100)) {
+      return 'Ticks per row must be 0 (auto) to 100.';
     }
     return null;
   }
@@ -145,6 +196,14 @@ class IndicatorConfig extends Equatable {
     int? color,
     double? width,
     int? months,
+    TpoPeriod? tpoPeriod,
+    int? valueArea,
+    int? rowTicks,
+    TpoStyle? tpoStyle,
+    bool? showLevels,
+    int? outsideColor,
+    int? insideColor,
+    int? pocColor,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -159,6 +218,14 @@ class IndicatorConfig extends Equatable {
     color: color ?? this.color,
     width: width ?? this.width,
     months: months ?? this.months,
+    tpoPeriod: tpoPeriod ?? this.tpoPeriod,
+    valueArea: valueArea ?? this.valueArea,
+    rowTicks: rowTicks ?? this.rowTicks,
+    tpoStyle: tpoStyle ?? this.tpoStyle,
+    showLevels: showLevels ?? this.showLevels,
+    outsideColor: outsideColor ?? this.outsideColor,
+    insideColor: insideColor ?? this.insideColor,
+    pocColor: pocColor ?? this.pocColor,
   );
 
   Map<String, Object> toJson() => {
@@ -175,6 +242,14 @@ class IndicatorConfig extends Equatable {
     'color': color,
     'width': width,
     'months': months,
+    'tpoPeriod': tpoPeriod.name,
+    'valueArea': valueArea,
+    'rowTicks': rowTicks,
+    'tpoStyle': tpoStyle.name,
+    'showLevels': showLevels,
+    'outsideColor': outsideColor,
+    'insideColor': insideColor,
+    'pocColor': pocColor,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -202,6 +277,16 @@ class IndicatorConfig extends Equatable {
       color: i('color', 0xFF2563EB),
       width: f('width', 1.2),
       months: i('months', 3),
+      tpoPeriod:
+          TpoPeriod.values.asNameMap()[json['tpoPeriod']] ?? TpoPeriod.month,
+      valueArea: i('valueArea', 70),
+      rowTicks: i('rowTicks', 0),
+      tpoStyle:
+          TpoStyle.values.asNameMap()[json['tpoStyle']] ?? TpoStyle.blocks,
+      showLevels: json['showLevels'] as bool? ?? true,
+      outsideColor: i('outsideColor', 0xE67CB342),
+      insideColor: i('insideColor', 0xE64A7EC2),
+      pocColor: i('pocColor', 0xF2D9534F),
     );
   }
 
@@ -235,5 +320,13 @@ class IndicatorConfig extends Equatable {
     color,
     width,
     months,
+    tpoPeriod,
+    valueArea,
+    rowTicks,
+    tpoStyle,
+    showLevels,
+    outsideColor,
+    insideColor,
+    pocColor,
   ];
 }

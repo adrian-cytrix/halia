@@ -17,6 +17,8 @@ import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../widgets/charts.dart';
 import '../widgets/indicator_sheets.dart';
+import '../stock_chart_web/chart_payload.dart';
+import '../stock_chart_web/tradingview_chart.dart';
 import '../widgets/stock_charts.dart';
 import 'stocks_screen.dart' show openTrade;
 
@@ -102,22 +104,30 @@ class _Charts extends HookWidget {
     ]);
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
-    // One TPO profile per month for the latest months in view, each built
-    // from that month's daily bars.
+    // One TPO profile per month (or week) for the latest periods, each
+    // built from that period's daily bars with the TPO's settings.
     final tpo = indicatorState.visible
         .where((i) => i.kind == IndicatorKind.tpo)
         .firstOrNull;
-    final months = tpo?.months ?? 0;
-    final profiles = useMemoized(() {
-      if (months == 0) return const <MarketProfile>[];
-      final inView = <DateTime>{
-        for (final b in shown) DateTime(b.day.year, b.day.month),
-      }.toList();
-      return [
-        for (final m in inView.skip(math.max(0, inView.length - months)))
-          ?MarketProfile.build(bars, m),
-      ];
-    }, [bars, months, start, weekly]);
+    final profiles = useMemoized(
+      () => tpo == null
+          ? const <MarketProfile>[]
+          : ChartPayload.profilesFor(bars, tpo),
+      [bars, tpo],
+    );
+    // What the TradingView chart draws: the whole history, opened on the
+    // range.
+    final payload = useMemoized(
+      () => ChartPayload.build(
+        history: history,
+        start: start,
+        weekly: weekly,
+        daily: bars,
+        indicators: indicatorState.visible,
+        key: '$symbol-${range.value}',
+      ),
+      [history, start, weekly, bars, indicatorState.visible, range.value],
+    );
     final screen = MediaQuery.sizeOf(context);
     // Full screen draws the candles over the whole window, above the
     // page's readable column and the sidebar, through an overlay portal so
@@ -181,13 +191,17 @@ class _Charts extends HookWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: CandlestickPanel(
-                  bars: shown,
-                  history: history,
-                  from: start,
-                  weekly: weekly,
-                  indicators: active,
-                  profiles: profiles,
+                child: TradingViewChart(
+                  payload: payload,
+                  onEscape: () => setFull(false),
+                  fallback: (_) => CandlestickPanel(
+                    bars: shown,
+                    history: history,
+                    from: start,
+                    weekly: weekly,
+                    indicators: active,
+                    profiles: profiles,
+                  ),
                 ),
               ),
               // What's on the chart, each with hide, settings and remove.

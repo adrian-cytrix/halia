@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import '../models/price_bar.dart';
 import '../money/money.dart';
 
@@ -34,9 +36,29 @@ class ProfileRow {
   int get count => letters.length;
 }
 
-/// A monthly TPO (time price opportunity) profile built from daily bars:
-/// each trading day is one period and gets a letter, and every price row
-/// its range covers gets that letter.
+/// How long one TPO profile covers.
+enum TpoPeriod {
+  week('Week'),
+  month('Month');
+
+  const TpoPeriod(this.label);
+
+  final String label;
+
+  /// The first day of the period [day] falls in (Monday for a week).
+  DateTime startOf(DateTime day) => switch (this) {
+    TpoPeriod.week => DateTime(
+      day.year,
+      day.month,
+      day.day - (day.weekday - 1),
+    ),
+    TpoPeriod.month => DateTime(day.year, day.month),
+  };
+}
+
+/// A TPO (time price opportunity) profile built from daily bars over a
+/// month or a week: each trading day is one period and gets a letter, and
+/// every price row its range covers gets that letter.
 class MarketProfile {
   const MarketProfile({
     required this.month,
@@ -48,7 +70,7 @@ class MarketProfile {
     required this.days,
   });
 
-  /// The first day of the profiled month.
+  /// The first day of the profiled period (a month, or a week's Monday).
   final DateTime month;
 
   /// Price height of each row: a whole number of PSE ticks.
@@ -80,13 +102,19 @@ class MarketProfile {
   Decimal get high => rows.last.low + rowSize;
   Decimal get low => rows.first.low;
 
-  /// Share of letters the value area holds.
+  /// Usual share of letters the value area holds.
   static const valueAreaShare = 0.7;
 
   /// Letters for up to 52 trading days: A–Z, then a–z.
   static String letterFor(int dayIndex) => dayIndex < 26
       ? String.fromCharCode(0x41 + dayIndex)
       : String.fromCharCode(0x61 + (dayIndex - 26) % 26);
+
+  /// The starts of the [period]s [bars] cover, oldest first.
+  static List<DateTime> periodsIn(List<PriceBar> bars, TpoPeriod period) {
+    final starts = {for (final b in bars) period.startOf(b.day)};
+    return starts.toList()..sort();
+  }
 
   /// The months [bars] cover, newest first.
   static List<DateTime> monthsIn(List<PriceBar> bars) {
@@ -101,10 +129,25 @@ class MarketProfile {
     List<PriceBar> bars,
     DateTime month, {
     int maxRows = 40,
+  }) => forPeriod(bars, month, TpoPeriod.month, maxRows: maxRows);
+
+  /// Builds the profile of the [period] starting [start] (see
+  /// [TpoPeriod.startOf]) from [bars], or null when no bar falls in it.
+  ///
+  /// Rows are [ticksPerRow] PSE ticks high; with no [ticksPerRow], whole
+  /// ticks merged so there are at most [maxRows] rows. The value area
+  /// holds [valueArea] of all letters (0.7 is the usual 70%).
+  static MarketProfile? forPeriod(
+    List<PriceBar> bars,
+    DateTime start,
+    TpoPeriod period, {
+    int maxRows = 40,
+    int? ticksPerRow,
+    double valueArea = valueAreaShare,
   }) {
     final days = [
       for (final b in bars)
-        if (b.day.year == month.year && b.day.month == month.month) b,
+        if (period.startOf(b.day) == start) b,
     ]..sort((a, b) => a.day.compareTo(b.day));
     if (days.isEmpty) return null;
 
@@ -117,8 +160,9 @@ class MarketProfile {
     final tick = pseTickSize(low);
     // Ticks across the month's range, then how many ticks per row.
     final ticks = ((high - low) / tick).floor().toInt() + 1;
-    final ticksPerRow = ((ticks + maxRows - 1) ~/ maxRows).clamp(1, ticks);
-    final rowSize = tick * Decimal.fromInt(ticksPerRow);
+    final perRow =
+        ticksPerRow ?? ((ticks + maxRows - 1) ~/ maxRows).clamp(1, ticks);
+    final rowSize = tick * Decimal.fromInt(math.max(1, perRow));
     final base = _floorTo(low, rowSize);
     int rowOf(Decimal price) => ((price - base) / rowSize).floor().toInt();
     final rowCount = rowOf(high) + 1;
@@ -150,7 +194,7 @@ class MarketProfile {
 
     // Value area: from the POC, add the busier neighbour until 70% is in.
     final total = rows.fold<int>(0, (s, r) => s + r.count);
-    final target = (total * valueAreaShare).ceil();
+    final target = (total * valueArea.clamp(0.0, 1.0)).ceil();
     var lo = poc;
     var hi = poc;
     var inside = rows[poc].count;
@@ -167,7 +211,7 @@ class MarketProfile {
     }
 
     return MarketProfile(
-      month: DateTime(month.year, month.month),
+      month: start,
       rowSize: rowSize,
       rows: rows,
       pocIndex: poc,

@@ -78,4 +78,63 @@ void main() {
     expect(inside / total, greaterThanOrEqualTo(0.7));
     expect(p.days.length, 21);
   });
+
+  test('weekly profiles, a chosen value area and fixed rows', () {
+    // 14 Dec 2026 is a Monday; 18 Dec a Friday.
+    expect(
+      TpoPeriod.week.startOf(DateTime(2026, 12, 18)),
+      DateTime(2026, 12, 14),
+    );
+    expect(TpoPeriod.month.startOf(DateTime(2026, 12, 18)), DateTime(2026, 12));
+    final bars = [
+      bar(11, '3.40', '3.42'),
+      bar(14, '3.40', '3.44'),
+      bar(15, '3.41', '3.43'),
+      bar(18, '3.42', '3.50'),
+    ];
+    expect(MarketProfile.periodsIn(bars, TpoPeriod.week), [
+      DateTime(2026, 12, 7),
+      DateTime(2026, 12, 14),
+    ]);
+    final week = MarketProfile.forPeriod(
+      bars,
+      DateTime(2026, 12, 14),
+      TpoPeriod.week,
+    )!;
+    expect(week.days.length, 3);
+    expect(week.month, DateTime(2026, 12, 14));
+    expect(week.low, d('3.40'));
+
+    // Two ticks a row: 3.40-3.42, 3.42-3.44, ... up to 3.50.
+    final wide = MarketProfile.forPeriod(
+      bars,
+      DateTime(2026, 12, 14),
+      TpoPeriod.week,
+      ticksPerRow: 2,
+    )!;
+    expect(wide.rowSize, d('0.02'));
+    expect(wide.rows.first.low, d('3.40'));
+
+    // A bigger value area never holds fewer rows.
+    final narrow = MarketProfile.forPeriod(
+      bars,
+      DateTime(2026, 12, 14),
+      TpoPeriod.week,
+      valueArea: 0.5,
+    )!;
+    final broad = MarketProfile.forPeriod(
+      bars,
+      DateTime(2026, 12, 14),
+      TpoPeriod.week,
+      valueArea: 0.95,
+    )!;
+    expect(
+      broad.valueAreaHigh - broad.valueAreaLow,
+      greaterThanOrEqualTo(narrow.valueAreaHigh - narrow.valueAreaLow),
+    );
+    expect(
+      MarketProfile.forPeriod(bars, DateTime(2026, 11, 30), TpoPeriod.week),
+      isNull,
+    );
+  });
 }

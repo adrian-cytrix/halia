@@ -1,0 +1,280 @@
+import 'dart:math' as math;
+
+import '../../domain/models/price_bar.dart';
+import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/indicators.dart';
+import '../../domain/stocks/market_profile.dart';
+
+/// Ichimoku line colours on the white chart, as on TradingView.
+abstract final class _Ichimoku {
+  static const tenkan = '#2962FF';
+  static const kijun = '#B71C1C';
+  static const lagging = '#43A047';
+  static const spanA = '#A5D6A7';
+  static const spanB = '#EF9A9A';
+  static const cloudUp = 'rgba(67,160,71,0.12)';
+  static const cloudDown = 'rgba(244,67,54,0.12)';
+}
+
+/// What the TradingView (Lightweight Charts) page draws, as JSON for
+/// `window.haliaChart.render` in `assets/stock_chart/halia_chart.js`.
+///
+/// Everything is computed here, in tested Dart: the bars, every indicator
+/// line and the TPO profiles. The page only draws. Numbers are display-only
+/// doubles; nothing here is money.
+abstract final class ChartPayload {
+  /// [history] is every bar at the chart's bar size (daily or weekly),
+  /// oldest first, so the user can scroll back; the chart opens on the bars
+  /// from `history[start]`. [daily] is the daily series the TPO profiles are
+  /// built from. [key] changes when the chart should reset its zoom (a new
+  /// range or bar size).
+  static Map<String, Object?> build({
+    required List<PriceBar> history,
+    required int start,
+    required bool weekly,
+    required List<PriceBar> daily,
+    required List<IndicatorConfig> indicators,
+    required String key,
+  }) {
+    if (history.isEmpty) return {'bars': const <Object>[]};
+    final times = [for (final b in history) day(b.day)];
+    // Business days (or weeks) after the last bar, for the Ichimoku cloud.
+    List<String> ahead(int n) {
+      final out = <String>[];
+      var d = history.last.day;
+      while (out.length < n) {
+        d = weekly
+            ? DateTime(d.year, d.month, d.day + 7)
+            : DateTime(d.year, d.month, d.day + 1);
+        if (!weekly && d.weekday > DateTime.friday) continue;
+        out.add(day(d));
+      }
+      return out;
+    }
+
+    var extra = 0;
+    for (final c in indicators) {
+      if (c.kind == IndicatorKind.ichimoku) {
+        extra = math.max(extra, c.displacement);
+      }
+    }
+    final allTimes = [...times, ...ahead(extra)];
+
+    List<Map<String, Object>> points(List<double?> v) => [
+      for (var i = 0; i < math.min(v.length, allTimes.length); i++)
+        if (v[i] case final y? when y.isFinite) {'t': allTimes[i], 'v': y},
+    ];
+
+    var decimals = 2;
+    for (final b in history.reversed.take(60)) {
+      decimals = math.max(decimals, _decimals(b.close.toDouble()));
+    }
+
+    final lines = <Map<String, Object?>>[];
+    final bands = <Map<String, Object?>>[];
+    Map<String, Object?>? volume;
+    Map<String, Object?>? tpo;
+    var profiles = <Map<String, Object?>>[];
+
+    void line(
+      List<double?> v,
+      String color, {
+      double width = 1.2,
+      bool dashed = false,
+      String title = '',
+    }) {
+      final p = points(v);
+      if (p.isEmpty) return;
+      lines.add({
+        'color': color,
+        'width': width,
+        'dashed': dashed,
+        'title': title,
+        'points': p,
+      });
+    }
+
+    for (final c in indicators) {
+      final color = css(c.color);
+      switch (c.kind) {
+        case IndicatorKind.sma:
+          line(sma(source(history, c.source), c.length), color, width: c.width);
+        case IndicatorKind.ema:
+          line(ema(source(history, c.source), c.length), color, width: c.width);
+        case IndicatorKind.bb:
+          final b = bollinger(
+            source(history, c.source),
+            n: c.length,
+            width: c.stdDev,
+          );
+          bands.add({
+            'upper': points(b.upper),
+            'lower': points(b.lower),
+            'color': css(c.color, alpha: 0.08),
+          });
+          line(b.upper, color, width: c.width);
+          line(b.lower, color, width: c.width);
+          line(b.middle, color, width: 1, dashed: true);
+        case IndicatorKind.ichimoku:
+          final k = ichimoku(
+            [for (final b in history) b.high.toDouble()],
+            [for (final b in history) b.low.toDouble()],
+            [for (final b in history) b.close.toDouble()],
+            conversionPeriod: c.conversion,
+            basePeriod: c.base,
+            spanBPeriod: c.spanB,
+            displacement: c.displacement,
+          );
+          bands.add({
+            'upper': points(k.spanA),
+            'lower': points(k.spanB),
+            'color': _Ichimoku.cloudUp,
+            'colorDown': _Ichimoku.cloudDown,
+          });
+          line(k.spanA, _Ichimoku.spanA, width: 0.8);
+          line(k.spanB, _Ichimoku.spanB, width: 0.8);
+          line(k.conversion, _Ichimoku.tenkan, width: c.width);
+          line(k.base, _Ichimoku.kijun, width: c.width);
+          line(k.lagging, _Ichimoku.lagging, width: 1);
+        case IndicatorKind.volume:
+          volume = {
+            'ma': {
+              'color': color,
+              'width': c.width,
+              'points': points(
+                sma([for (final b in history) b.volume.toDouble()], c.length),
+              ),
+            },
+          };
+        case IndicatorKind.tpo:
+          // With weekly bars a profile spans the bars of the weeks its days
+          // fall in; each weekly bar is dated on its week's first trading day.
+          final weekBar = {
+            for (final (i, b) in history.indexed)
+              TpoPeriod.week.startOf(b.day): times[i],
+          };
+          String at(DateTime d) =>
+              weekly ? weekBar[TpoPeriod.week.startOf(d)] ?? day(d) : day(d);
+          profiles = [for (final p in profilesFor(daily, c)) profile(p, at)];
+          tpo = {
+            'mode': c.tpoStyle.name,
+            'showVa': c.showLevels,
+            'showPoc': c.showLevels,
+            'outsideColor': css(c.outsideColor),
+            'insideColor': css(c.insideColor),
+            'pocColor': css(c.pocColor),
+            'vaFill': 'rgba(0,0,0,0.08)',
+            'vahColor': '#65A30D',
+            'pocLineColor': '#E11D48',
+            'valColor': '#7C3AED',
+            'opacity': 1,
+            'width': 0.85,
+          };
+      }
+    }
+
+    return {
+      'key': key,
+      'decimals': decimals,
+      'from': times[start.clamp(0, times.length - 1)],
+      'bars': [
+        for (final (i, b) in history.indexed)
+          {
+            't': times[i],
+            'o': b.open.toDouble(),
+            'h': b.high.toDouble(),
+            'l': b.low.toDouble(),
+            'c': b.close.toDouble(),
+            'v': b.volume,
+          },
+      ],
+      'lines': lines,
+      'bands': bands,
+      'volume': volume,
+      'profiles': profiles,
+      'tpo': tpo,
+    };
+  }
+
+  /// The latest [IndicatorConfig.months] TPO profiles of [daily], oldest
+  /// first, with the config's period, rows and value area.
+  static List<MarketProfile> profilesFor(
+    List<PriceBar> daily,
+    IndicatorConfig c,
+  ) {
+    final starts = MarketProfile.periodsIn(daily, c.tpoPeriod);
+    return [
+      for (final s in starts.skip(math.max(0, starts.length - c.months)))
+        ?MarketProfile.forPeriod(
+          daily,
+          s,
+          c.tpoPeriod,
+          ticksPerRow: c.rowTicks == 0 ? null : c.rowTicks,
+          valueArea: c.valueArea / 100,
+        ),
+    ];
+  }
+
+  /// One profile for the page, from the bar time [at] gives its first day
+  /// to the one it gives its last day.
+  static Map<String, Object?> profile(
+    MarketProfile p,
+    String Function(DateTime day) at,
+  ) {
+    return {
+      'from': at(p.days.first.day),
+      'to': at(p.days.last.day),
+      'rowSize': p.rowSize.toDouble(),
+      'rows': [
+        for (final r in p.rows) [r.low.toDouble(), r.letters.join()],
+      ],
+      'pocIndex': p.pocIndex,
+      'vaLow': p.valueAreaLow,
+      'vaHigh': p.valueAreaHigh,
+      'poc': p.pocPrice.toDouble(),
+      'vah': p.valueAreaHighPrice.toDouble(),
+      'val': p.valueAreaLowPrice.toDouble(),
+    };
+  }
+
+  /// `YYYY-MM-DD`, the business-day time Lightweight Charts takes.
+  static String day(DateTime d) =>
+      '${d.year.toString().padLeft(4, '0')}-'
+      '${d.month.toString().padLeft(2, '0')}-'
+      '${d.day.toString().padLeft(2, '0')}';
+
+  /// 0xAARRGGBB as a CSS colour, optionally with another [alpha].
+  static String css(int argb, {double? alpha}) {
+    final a = alpha ?? ((argb >> 24) & 0xFF) / 255;
+    return 'rgba(${(argb >> 16) & 0xFF},${(argb >> 8) & 0xFF},'
+        '${argb & 0xFF},${a.toStringAsFixed(3)})';
+  }
+
+  static List<double> source(List<PriceBar> h, PriceSource s) => [
+    for (final b in h)
+      switch (s) {
+        PriceSource.close => b.close.toDouble(),
+        PriceSource.open => b.open.toDouble(),
+        PriceSource.high => b.high.toDouble(),
+        PriceSource.low => b.low.toDouble(),
+        PriceSource.hl2 => (b.high.toDouble() + b.low.toDouble()) / 2,
+        PriceSource.hlc3 =>
+          (b.high.toDouble() + b.low.toDouble() + b.close.toDouble()) / 3,
+        PriceSource.ohlc4 =>
+          (b.open.toDouble() +
+                  b.high.toDouble() +
+                  b.low.toDouble() +
+                  b.close.toDouble()) /
+              4,
+      },
+  ];
+
+  /// Decimals a PSE price needs (2 to 4).
+  static int _decimals(double v) {
+    for (var d = 2; d <= 4; d++) {
+      final scaled = v * math.pow(10, d);
+      if ((scaled - scaled.roundToDouble()).abs() < 1e-6) return d;
+    }
+    return 4;
+  }
+}

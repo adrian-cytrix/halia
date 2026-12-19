@@ -185,6 +185,14 @@ More detail is in [`CLAUDE.md`](CLAUDE.md) and in `docs/`:
 
 Halia is released under the [MIT License](LICENSE).
 
+## Credits
+
+The stock chart on Windows is drawn with
+[TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/)
+(Apache 2.0), Copyright (c) 2025 TradingView, Inc.
+<https://www.tradingview.com/>. Its licence and notice are in
+`assets/stock_chart/`. The TPO profile drawn on it is Halia's own.
+
 ## Support Halia
 
 Halia is free. If it helps you, you can support its development with a
