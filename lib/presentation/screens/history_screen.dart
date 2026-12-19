@@ -17,6 +17,7 @@ import '../widgets/private_amounts.dart';
 import '../router/routes.dart';
 import '../theme/halia_theme.dart';
 import '../widgets/lookups.dart';
+import '../widgets/wallet_filter.dart';
 
 enum _Filter { all, expenses, incomes, transfers }
 
@@ -60,6 +61,7 @@ class HistoryScreen extends HookWidget {
   @override
   Widget build(BuildContext context) {
     final filter = useState(_Filter.all);
+    final wallet = useState(allWallets);
     final query = useTextEditingController();
     useListenable(query);
     final expenseState = context.watch<ExpenseBloc>().state;
@@ -167,11 +169,22 @@ class HistoryScreen extends HookWidget {
             : 'Borrowed from ${loanNames[it.toAccountId] ?? 'a loan'}',
     };
 
-    final q = query.text.trim().toLowerCase();
-    final shown = q.isEmpty
+    // A wallet's own records, and transfers or loan money in or out of it.
+    final w = wallet.value;
+    final inWallet = w == allWallets || accountById(accounts, w) == null
         ? items
         : [
             for (final it in items)
+              if (it.accountId == w ||
+                  it.kind == _Kind.transfer && it.toAccountId == w)
+                it,
+          ];
+
+    final q = query.text.trim().toLowerCase();
+    final shown = q.isEmpty
+        ? inWallet
+        : [
+            for (final it in inWallet)
               if (title(it).toLowerCase().contains(q) ||
                   it.note.toLowerCase().contains(q) ||
                   (it.kind == _Kind.transfer || it.kind == _Kind.loan) &&
@@ -318,6 +331,15 @@ class HistoryScreen extends HookWidget {
               onChanged: (v) => filter.value = v,
             ),
           ),
+          if (accounts.length > 1)
+            Padding(
+              padding: MinimalInsets.horizontal16Vertical8,
+              child: WalletFilter(
+                accounts: accounts,
+                value: wallet.value,
+                onChanged: (v) => wallet.value = v,
+              ),
+            ),
           Padding(
             padding: MinimalInsets.horizontal16Vertical8,
             child: MinimalSearchField(
