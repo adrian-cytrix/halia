@@ -51,14 +51,18 @@ Other platforms can be built from source (see *Getting started* below).
   disposed of.
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
   realized gains, cash dividends and live prices. Each stock has a chart
-  (new in 2.6.0) with daily candles from 1M to 1Y, or 3Y as weekly bars, and
-  a full-screen mode. The monthly TPO profile (POC and 70% value area) sits
-  beside the candles and over them, one profile per month for as many
-  months as you choose (2.6.1). You can add and configure indicators: MA,
-  EMA, Bollinger Bands, Ichimoku and volume. On Windows (2.7.0) the chart is
-  drawn by TradingView Lightweight Charts, with weekly or monthly TPO profiles
-  you can style, and drawing tools (trend lines, horizontal lines,
-  rectangles, Fibonacci) saved for each stock.
+  with daily candles from 1M to 1Y, or 3Y as weekly bars, and a full-screen
+  mode. On Windows the chart is drawn by TradingView Lightweight Charts
+  (2.7.0): pan, zoom and scroll back through the whole price history.
+  - **TPO profiles** over their own candles, one per week or month, for as
+    many as you choose. You set the value area %, ticks per row, style
+    (blocks, letters or bars), colours and opacity (default 0.30, 2.7.1).
+  - **Indicators** you add and configure: MA, EMA, Bollinger Bands,
+    Ichimoku, volume, and **Ichimoku Impulse** (2.7.2). Ichimoku Impulse
+    shows five rows of blocks under the volume (Tenkan, Kijun, Chikou, Kumo,
+    TK Mom), lime for up, red for down and blue for neither.
+  - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles and
+    Fibonacci retracements, saved for each stock.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
@@ -85,10 +89,11 @@ Other platforms can be built from source (see *Getting started* below).
 | --- | --- |
 | ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
 
-**Stock chart** (2.6.0): NIKL's December TPO over its daily candles, with
-the VAH, POC and VAL lines.
+**Stock chart** (2.7.2): NIKL's last three monthly TPO profiles at 0.30
+opacity, a Fibonacci retracement and a trend line, with volume and the
+Ichimoku Impulse below.
 
-![Stock chart with TPO](docs/screenshots/stock-chart-tpo.png)
+![Stock chart with TPO, drawings and Ichimoku Impulse](docs/screenshots/stock-chart-tradingview.png)
 
 **Side panel forms** (2.5.1): a new expense opens on the right while History
 stays visible behind it.
