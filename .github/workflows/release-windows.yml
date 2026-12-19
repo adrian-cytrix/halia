@@ -92,7 +92,10 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.1:** every indicator's settings have Inputs,
+            **New in 2.8.2:** RAVI draws as columns by default (switch it
+            back to a line under its Style tab).
+
+            **2.8.1:** every indicator's settings have Inputs,
             Style and Visibility tabs, as on TradingView. Style sets each
             line's colour, width, line style, plot type (line, step, area,
             histogram, columns, circles) and price line, plus the values'
