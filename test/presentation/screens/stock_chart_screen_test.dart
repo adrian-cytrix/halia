@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Size;
+import 'package:flutter/widgets.dart' show Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
@@ -7,6 +7,7 @@ import 'package:halia/domain/money/money.dart';
 import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/domain/stocks/indicator_plots.dart';
 import 'package:halia/domain/stocks/plot_style.dart';
 import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/injection.dart';
@@ -373,5 +374,46 @@ void main() {
     await tester.pumpAndSettle();
     expect(saved.last.single.styles['main']?.type, PlotType.line);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("the legend's Ichimoku values wear their lines' colours", (
+    tester,
+  ) async {
+    final ichi = IndicatorConfig.defaults(
+      IndicatorKind.ichimoku,
+      1,
+      0xFF2563EB,
+    ).withStyle('kijun', const PlotStyle(color: 0xFF000000));
+    when(() => settings.getChartIndicators()).thenAnswer((_) async => [ichi]);
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => sampleBars());
+    final h = Harness();
+    await h.pump(
+      tester,
+      location: '/stocks/NIKL/chart',
+      size: const Size(1500, 900),
+    );
+    final colours = [
+      for (final t in tester.widgetList<Text>(
+        find.descendant(
+          of: find.byType(ChartIndicatorLegend),
+          matching: find.byType(Text),
+        ),
+      ))
+        if (t.data != null && double.tryParse(t.data!) != null)
+          t.style?.color?.toARGB32(),
+    ];
+    // Tenkan, Kijun (styled black), Span A, Span B, Chikou: the colours
+    // the chart draws them in.
+    expect(
+      colours,
+      [
+        IndicatorPlots.look(ichi, 'tenkan')!.color,
+        0xFF000000,
+        IndicatorPlots.look(ichi, 'spanA')!.color,
+        IndicatorPlots.look(ichi, 'spanB')!.color,
+        IndicatorPlots.look(ichi, 'lagging')!.color,
+      ].sublist(0, colours.length),
+    );
+    expect(colours, isNotEmpty);
   });
 }

@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.3:** the stock chart has a timeframe picker: daily,
+            **New in 2.8.4:** the chart legend's Ichimoku values (and Bollinger,
+            Keltner, Donchian and volume values) are shown in the colours
+            their lines are drawn in, including colours you set in Style.
+
+            **2.8.3:** the stock chart has a timeframe picker: daily,
             weekly, monthly or 3-month candles (D, W, M, 3M), next to the
             ranges, which now go up to 5Y and All. Each indicator's
             Visibility tab lists all four timeframes.
