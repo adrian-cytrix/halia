@@ -17,6 +17,9 @@ import 'package:halia/presentation/widgets/stock_charts.dart';
 import 'package:minimal_ui/minimal_ui.dart' show MinimalTextField;
 import 'package:mocktail/mocktail.dart';
 
+import 'package:halia/domain/stocks/indicators.dart';
+import 'package:halia/presentation/widgets/indicator_sheets.dart';
+
 import '../../support/sample_bars.dart';
 import 'harness.dart';
 
@@ -120,6 +123,25 @@ void main() {
     );
     expect(find.text('MA 50'), findsOneWidget);
     expect(saved.last.last.length, 50);
+    // The legend shows the latest bar's prices and the MA's value.
+    final last = sampleBars().last;
+    expect(
+      find.textContaining(
+        'C ${last.close.toDouble().toStringAsFixed(2)}',
+        findRichText: true,
+      ),
+      findsOneWidget,
+    );
+    final ma = sma([
+      for (final b in sampleBars()) b.close.toDouble(),
+    ], 50).last!;
+    expect(
+      find.descendant(
+        of: find.byType(ChartIndicatorLegend),
+        matching: find.text(ma.toStringAsFixed(2)),
+      ),
+      findsOneWidget,
+    );
     expect(tester.takeException(), isNull);
 
     await tester.tap(find.bySemanticsLabel('3Y, weekly bars'));

@@ -55,6 +55,10 @@ abstract final class CandleInk {
 
   /// Oscillators: signal lines and the MACD histogram.
   static const signal = Color(0xFFFF6D00);
+
+  /// The legend's close and change: up and down, as on TradingView.
+  static const up = Color(0xFF089981);
+  static const down = Color(0xFFF23645);
   static const histogram = Color(0xFF26A69A);
   static const vahLine = Color(0xFF65A30D);
   static const pocLine = Color(0xFFE11D48);

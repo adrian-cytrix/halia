@@ -7,6 +7,7 @@ import '../../domain/stocks/chart_indicator.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../icons.dart';
+import '../stock_chart_web/chart_readout.dart';
 import 'stock_charts.dart';
 
 /// TradingView-style indicator controls for the stock chart: a list of
@@ -541,10 +542,33 @@ class _NumberField extends HookWidget {
 /// TradingView: one compact line per indicator with its colour, name and
 /// settings, and small buttons to hide, edit or remove it. It sits on the
 /// chart's white paper, so it uses the chart's own ink.
+///
+/// With a [readout], a first line shows the open, high, low and close of
+/// bar [index] (the bar under the crosshair, or the latest), and each
+/// overlay indicator's values follow its name.
 class ChartIndicatorLegend extends StatelessWidget {
-  const ChartIndicatorLegend({super.key, required this.items});
+  const ChartIndicatorLegend({
+    super.key,
+    required this.items,
+    this.readout,
+    this.index,
+    this.decimals = 2,
+  });
 
   final List<IndicatorConfig> items;
+  final ChartReadout? readout;
+  final int? index;
+
+  /// Decimals a price on this chart shows.
+  final int decimals;
+
+  /// A volume as 1.25M, 830.5K.
+  static String compact(double v) {
+    for (final (size, unit) in [(1e9, 'B'), (1e6, 'M'), (1e3, 'K')]) {
+      if (v.abs() >= size) return '${(v / size).toStringAsFixed(2)}$unit';
+    }
+    return v.toStringAsFixed(0);
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -568,10 +592,17 @@ class ChartIndicatorLegend extends StatelessWidget {
       ),
     );
 
+    final readout = this.readout;
+    final at = index;
+    final values = text.copyWith(
+      fontFeatures: const [FontFeature.tabularFigures()],
+    );
+    String price(double v) => v.toStringAsFixed(decimals);
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
+        if (readout != null && at != null) _ohlc(readout, at, text, values),
         for (final c in items)
           DecoratedBox(
             decoration: BoxDecoration(
@@ -605,6 +636,18 @@ class ChartIndicatorLegend extends StatelessWidget {
                       decoration: c.visible ? null : TextDecoration.lineThrough,
                     ),
                   ),
+                  if (readout != null && at != null && c.visible)
+                    for (final (j, v) in readout.valuesOf(c.id, at).indexed)
+                      if (v != null)
+                        Padding(
+                          padding: const EdgeInsets.only(left: 6),
+                          child: Text(
+                            c.kind == IndicatorKind.volume
+                                ? compact(v)
+                                : price(v),
+                            style: values.copyWith(color: _valueColor(c, j)),
+                          ),
+                        ),
                   const SizedBox(width: 2),
                   tap(
                     c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
@@ -626,6 +669,64 @@ class ChartIndicatorLegend extends StatelessWidget {
             ),
           ),
       ],
+    );
+  }
+
+  /// The colour of an indicator's [j]th value: its line's colour.
+  static Color _valueColor(IndicatorConfig c, int j) {
+    if (c.kind == IndicatorKind.volume) {
+      return j == 0 ? CandleInk.muted : Color(c.color);
+    }
+    final legend = indicatorLegend(c);
+    return j < legend.length ? legend[j].$2 : Color(c.color);
+  }
+
+  /// O, H, L and C of bar [i], then its change from the bar before.
+  Widget _ohlc(ChartReadout r, int i, TextStyle label, TextStyle value) {
+    final b = r.history[i];
+    final close = b.close.toDouble();
+    final prev = i > 0 ? r.history[i - 1].close.toDouble() : null;
+    final change = prev == null ? null : close - prev;
+    final ink = change == null || change == 0
+        ? CandleInk.muted
+        : change > 0
+        ? CandleInk.up
+        : CandleInk.down;
+    String p(double v) => v.toStringAsFixed(decimals);
+    final parts = <InlineSpan>[
+      for (final (name, v) in [
+        ('O', b.open.toDouble()),
+        ('H', b.high.toDouble()),
+        ('L', b.low.toDouble()),
+        ('C', close),
+      ]) ...[
+        TextSpan(
+          text: '$name ',
+          style: label.copyWith(color: CandleInk.muted),
+        ),
+        TextSpan(
+          text: '${p(v)}  ',
+          style: value.copyWith(color: ink),
+        ),
+      ],
+      if (change != null && prev != 0)
+        TextSpan(
+          text:
+              '${change >= 0 ? '+' : '−'}${p(change.abs())} '
+              '(${change >= 0 ? '+' : '−'}'
+              '${(change.abs() / prev! * 100).toStringAsFixed(2)}%)',
+          style: value.copyWith(color: ink),
+        ),
+    ];
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: CandleInk.paper.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+        child: Text.rich(TextSpan(children: parts)),
+      ),
     );
   }
 }
