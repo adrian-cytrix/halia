@@ -30,7 +30,8 @@ Other platforms can be built from source (see *Getting started* below).
 ## Features
 
 - **Expenses, income and transfers** across your bank, e-wallet and cash
-  accounts, with editable categories and a searchable history.
+  accounts, with editable categories and a searchable history. Pick a
+  wallet on History or Analytics to see only that account (2.7.7).
 - **Receipts and payslips**: attach photos or PDFs to any expense or income
   (or take a photo on a phone), open them from the record, and spot them in
   History by the paperclip.
@@ -54,15 +55,36 @@ Other platforms can be built from source (see *Getting started* below).
   with daily candles from 1M to 1Y, or 3Y as weekly bars, and a full-screen
   mode. On Windows the chart is drawn by TradingView Lightweight Charts
   (2.7.0): pan, zoom and scroll back through the whole price history.
-  - **TPO profiles** over their own candles, one per week or month, for as
-    many as you choose. You set the value area %, ticks per row, style
-    (blocks, letters or bars), colours and opacity (default 0.30, 2.7.1).
-  - **Indicators** you add and configure: MA, EMA, Bollinger Bands,
-    Ichimoku, volume, and **Ichimoku Impulse** (2.7.2). Ichimoku Impulse
-    shows five rows of blocks under the volume (Tenkan, Kijun, Chikou, Kumo,
-    TK Mom), lime for up, red for down and blue for neither.
+  - **TPO profiles** over their own candles, one per week, month, quarter
+    or year (2.7.8; a letter is a day, a week in a quarter, a month in a
+    year), for as many as you choose. You set the value area %, ticks per
+    row, style (blocks, letters or bars), colours and opacity.
+  - **Indicators** from a searchable Study menu (2.8.0), grouped as
+    Favourites, Overlay, Momentum, Oscillators, Volume, Candle Patterns and
+    Orderflow. Star a study to keep it in Favourites.
+    - Overlays: MA, EMA, WMA, Hull MA, Bollinger Bands, Keltner and Donchian
+      channels, Ichimoku, Parabolic SAR and SuperTrend.
+    - Oscillators, each in its own pane: MACD, RSI (with its MA and the
+      70 to 30 band), Stochastic, Stochastic RSI, RAVI, BB %B, Squeeze
+      Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and the Awesome
+      Oscillator.
+    - Volume, OBV, MFI and CMF; 13 candlestick patterns marked on the
+      candles; and **Ichimoku Impulse**: five rows of blocks under the
+      volume (Tenkan, Kijun, Chikou, Kumo, TK Mom), lime for up, red for
+      down and blue for neither.
+  - **Values on hover** (2.8.0): the legend shows the open, high, low and
+    close of the bar under the pointer, with each indicator's values beside
+    its name, as on TradingView.
+  - **Indicator settings like TradingView's** (2.8.1): Inputs, Style and
+    Visibility tabs. On Style, each line, band and fill can be shown or
+    hidden, recoloured, made thicker or dashed, drawn as a line, step,
+    area, histogram, columns or circles, and given a price line. You also
+    set the precision and the labels on the price scale. Visibility picks
+    daily bars, weekly bars or both. Defaults, Cancel and Ok work as you'd
+    expect. RAVI draws as columns by default (2.8.2).
   - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles and
-    Fibonacci retracements, saved for each stock.
+    Fibonacci retracements, saved for each stock. Drag a drawing to move it,
+    or its handles to reshape it (2.7.5).
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
@@ -94,6 +116,15 @@ opacity, a Fibonacci retracement and a trend line, with volume and the
 Ichimoku Impulse below.
 
 ![Stock chart with TPO, drawings and Ichimoku Impulse](docs/screenshots/stock-chart-tradingview.png)
+
+**Indicators and their settings** (2.8.1): Bollinger Bands with a dotted
+upper and lower band and an orange basis, volume, RSI with its MA and the
+shaded 70 to 30 band, and MACD with its line drawn as steps. On the right,
+RSI's Style tab.
+
+| Chart | Style tab |
+| --- | --- |
+| <img src="docs/screenshots/stock-chart-indicators.png" alt="Stock chart with Bollinger Bands, volume, RSI and MACD" width="620"> | <img src="docs/screenshots/indicator-settings-style.png" alt="RSI settings, Style tab" width="240"> |
 
 **Side panel forms** (2.5.1): a new expense opens on the right while History
 stays visible behind it.
