@@ -162,6 +162,7 @@ abstract final class ChartPayload {
             'flat': ImpulseInk.flat,
             'down': ImpulseInk.down,
             'labels': ImpulseInk.labels,
+            'showLabels': c.impulseLabels,
             // One entry per bar: the five rows, top to bottom (null where
             // there isn't enough history yet).
             'rows': [

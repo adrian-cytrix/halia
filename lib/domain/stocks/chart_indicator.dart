@@ -84,6 +84,7 @@ class IndicatorConfig extends Equatable {
     this.insideColor = 0xE64A7EC2,
     this.pocColor = 0xF2D9534F,
     this.tpoOpacity = 30,
+    this.impulseLabels = false,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -153,6 +154,10 @@ class IndicatorConfig extends Equatable {
   /// 30 is 0.30). The colours above are drawn at this opacity.
   final int tpoOpacity;
 
+  /// Ichimoku Impulse: show the row names (Tenkan, Kijun, ...) beside the
+  /// blocks.
+  final bool impulseLabels;
+
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
     IndicatorKind.sma || IndicatorKind.ema =>
@@ -219,6 +224,7 @@ class IndicatorConfig extends Equatable {
     int? insideColor,
     int? pocColor,
     int? tpoOpacity,
+    bool? impulseLabels,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -242,6 +248,7 @@ class IndicatorConfig extends Equatable {
     insideColor: insideColor ?? this.insideColor,
     pocColor: pocColor ?? this.pocColor,
     tpoOpacity: tpoOpacity ?? this.tpoOpacity,
+    impulseLabels: impulseLabels ?? this.impulseLabels,
   );
 
   Map<String, Object> toJson() => {
@@ -267,6 +274,7 @@ class IndicatorConfig extends Equatable {
     'insideColor': insideColor,
     'pocColor': pocColor,
     'tpoOpacity': tpoOpacity,
+    'impulseLabels': impulseLabels,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -305,6 +313,7 @@ class IndicatorConfig extends Equatable {
       insideColor: i('insideColor', 0xE64A7EC2),
       pocColor: i('pocColor', 0xF2D9534F),
       tpoOpacity: i('tpoOpacity', 30),
+      impulseLabels: json['impulseLabels'] as bool? ?? false,
     );
   }
 
@@ -347,5 +356,6 @@ class IndicatorConfig extends Equatable {
     insideColor,
     pocColor,
     tpoOpacity,
+    impulseLabels,
   ];
 }

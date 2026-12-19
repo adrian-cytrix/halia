@@ -166,6 +166,10 @@ void main() {
     expect(impulse.label, 'Impulse 9 26 52 26');
     expect(IndicatorKind.impulse.single, isTrue);
     expect(IndicatorConfig.fromJson(impulse.toJson()), impulse);
+    // Row names are off unless switched on, and the switch is saved.
+    expect(impulse.impulseLabels, isFalse);
+    final named = impulse.copyWith(impulseLabels: true);
+    expect(IndicatorConfig.fromJson(named.toJson())?.impulseLabels, isTrue);
     expect(impulse.copyWith(base: 0).problem, isNotNull);
     expect(tpo.copyWith(valueArea: 40).problem, isNotNull);
     expect(tpo.copyWith(rowTicks: -1).problem, isNotNull);

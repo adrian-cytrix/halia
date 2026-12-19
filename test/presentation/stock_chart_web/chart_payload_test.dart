@@ -126,6 +126,7 @@ void main() {
     expect(rows.first['r'], [null, null, null, null, null]);
     expect(rows.last['r'], everyElement(isIn([-1, 0, 1])));
     expect(impulse['labels'], ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom']);
+    expect(impulse['showLabels'], isFalse);
     expect(p['volume'], isNull);
   });
 }

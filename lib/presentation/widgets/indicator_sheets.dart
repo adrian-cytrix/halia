@@ -391,6 +391,17 @@ class _IndicatorSettings extends HookWidget {
             'up, red is down, blue is neither.',
             style: t.text.caption.copyWith(color: t.mutedForeground),
           ),
+          const MinimalGap(MinimalSpacing.s12),
+          Row(
+            children: [
+              Expanded(child: Text('Row names', style: t.text.label)),
+              MinimalSwitch(
+                value: config.impulseLabels,
+                label: 'Row names',
+                onChanged: (v) => apply(config.copyWith(impulseLabels: v)),
+              ),
+            ],
+          ),
         ],
         if (kind != IndicatorKind.tpo && kind != IndicatorKind.impulse) ...[
           Text('Line width', style: context.minimalTheme.text.label),

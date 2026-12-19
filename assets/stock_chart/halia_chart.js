@@ -495,7 +495,9 @@
             ctx.fillRect(x - w / 2, top + r * rowH + gap / 2, w, rowH - gap);
           }
         }
-        // Row names on the right, over the empty space after the last bar.
+        // Row names on the right, over the empty space after the last bar,
+        // when the user has them on.
+        if (!d.showLabels) return;
         const size = Math.min(11, Math.max(8, rowH * 0.7));
         ctx.font = `500 ${size}px Geist, "Segoe UI", sans-serif`;
         ctx.textAlign = 'right';

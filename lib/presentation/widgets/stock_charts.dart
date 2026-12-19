@@ -482,6 +482,7 @@ class CandlestickPanel extends StatelessWidget {
                       child: CustomPaint(
                         painter: _ImpulsePainter(
                           rows: impulse,
+                          showLabels: impulseConfig?.impulseLabels ?? false,
                           maxX: maxX,
                           rightAxis: _rightAxis,
                           bodyWidth: body,
@@ -686,7 +687,8 @@ class _IndicatorLines {
 
 /// The Ichimoku Impulse matrix under the candles: five rows of blocks on
 /// the candles' x positions (Tenkan, Kijun, Chikou, Kumo, TK Mom), lime for up,
-/// red for down, blue for neither, with the row names on the right.
+/// red for down, blue for neither, with the row names on the right when
+/// [showLabels] is on.
 class _ImpulsePainter extends CustomPainter {
   _ImpulsePainter({
     required this.rows,
@@ -694,6 +696,7 @@ class _ImpulsePainter extends CustomPainter {
     required this.rightAxis,
     required this.bodyWidth,
     required this.label,
+    this.showLabels = false,
   });
 
   final List<({int? tenkan, int? kijun, int? chikou, int? kumo, int? tk})> rows;
@@ -701,6 +704,7 @@ class _ImpulsePainter extends CustomPainter {
   final double rightAxis;
   final double bodyWidth;
   final TextStyle label;
+  final bool showLabels;
 
   static const names = ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom'];
 
@@ -736,6 +740,7 @@ class _ImpulsePainter extends CustomPainter {
         );
       }
     }
+    if (!showLabels) return;
     for (final (j, name) in names.indexed) {
       final tp = TextPainter(
         text: TextSpan(
@@ -750,7 +755,10 @@ class _ImpulsePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(_ImpulsePainter old) =>
-      old.rows != rows || old.maxX != maxX || old.bodyWidth != bodyWidth;
+      old.rows != rows ||
+      old.maxX != maxX ||
+      old.bodyWidth != bodyWidth ||
+      old.showLabels != showLabels;
 }
 
 /// Volume bars under the candles on the same x positions, with their
