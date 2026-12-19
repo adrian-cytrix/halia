@@ -137,4 +137,49 @@ void main() {
       isNull,
     );
   });
+
+  test('quarterly and yearly profiles: a letter per week or month', () {
+    expect(
+      TpoPeriod.quarter.startOf(DateTime(2026, 12, 18)),
+      DateTime(2026, 10),
+    );
+    expect(TpoPeriod.quarter.startOf(DateTime(2026, 3, 31)), DateTime(2026));
+    expect(TpoPeriod.year.startOf(DateTime(2026, 12, 18)), DateTime(2026));
+    PriceBar on(DateTime day, String low, String high) => PriceBar(
+      day: day,
+      open: d(low),
+      high: d(high),
+      low: d(low),
+      close: d(high),
+    );
+    final bars = [
+      // Week of 5 Oct: two days, both at 3.40-3.41.
+      on(DateTime(2026, 10, 5), '3.40', '3.41'),
+      on(DateTime(2026, 10, 6), '3.40', '3.41'),
+      // Week of 12 Oct: one day higher up.
+      on(DateTime(2026, 10, 12), '3.41', '3.42'),
+      // November.
+      on(DateTime(2026, 11, 2), '3.40', '3.40'),
+    ];
+    expect(MarketProfile.periodsIn(bars, TpoPeriod.quarter), [
+      DateTime(2026, 10),
+    ]);
+    final q = MarketProfile.forPeriod(
+      bars,
+      DateTime(2026, 10),
+      TpoPeriod.quarter,
+      ticksPerRow: 1,
+    )!;
+    expect(q.days, hasLength(4));
+    // Weeks A (5 Oct), B (12 Oct), C (2 Nov); a week counts once a row.
+    expect([for (final r in q.rows) r.letters.join()], ['AC', 'AB', 'B']);
+    final y = MarketProfile.forPeriod(
+      bars,
+      DateTime(2026),
+      TpoPeriod.year,
+      ticksPerRow: 1,
+    )!;
+    // Months A (October) and B (November).
+    expect([for (final r in y.rows) r.letters.join()], ['AB', 'A', 'A']);
+  });
 }
