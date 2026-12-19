@@ -318,6 +318,17 @@ class _IndicatorSettings extends HookWidget {
             onChanged: (s) => apply(config.copyWith(tpoStyle: s)),
           ),
           const MinimalGap(MinimalSpacing.s12),
+          MinimalSlider(
+            label: 'Opacity',
+            value: config.tpoOpacity / 100,
+            min: 0.05,
+            max: 1,
+            divisions: 19,
+            format: (v) => v.toStringAsFixed(2),
+            onChanged: (v) =>
+                apply(config.copyWith(tpoOpacity: (v * 100).round())),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
           Row(
             children: [
               Expanded(

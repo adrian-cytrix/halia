@@ -84,6 +84,9 @@ void main() {
     expect(profiles.last['to'], '2026-12-17');
     expect(p['tpo'], containsPair('mode', 'letters'));
     expect(p['tpo'], containsPair('showVa', false));
+    // The default opacity is 0.30, over opaque colours.
+    expect(p['tpo'], containsPair('opacity', 0.3));
+    expect((p['tpo'] as Map)['pocColor'], endsWith(',1.000)'));
 
     // Weekly bars are dated on each week's first trading day.
     final weeks = weeklyBars(daily);

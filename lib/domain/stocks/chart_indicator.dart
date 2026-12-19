@@ -78,6 +78,7 @@ class IndicatorConfig extends Equatable {
     this.outsideColor = 0xE67CB342,
     this.insideColor = 0xE64A7EC2,
     this.pocColor = 0xF2D9534F,
+    this.tpoOpacity = 30,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -143,6 +144,10 @@ class IndicatorConfig extends Equatable {
   final int insideColor;
   final int pocColor;
 
+  /// How opaque the TPO letters, blocks or bars are, in percent (5 to 100;
+  /// 30 is 0.30). The colours above are drawn at this opacity.
+  final int tpoOpacity;
+
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
     IndicatorKind.sma || IndicatorKind.ema =>
@@ -181,6 +186,9 @@ class IndicatorConfig extends Equatable {
     if (kind == IndicatorKind.tpo && (rowTicks < 0 || rowTicks > 100)) {
       return 'Ticks per row must be 0 (auto) to 100.';
     }
+    if (kind == IndicatorKind.tpo && (tpoOpacity < 5 || tpoOpacity > 100)) {
+      return 'Opacity must be 0.05 to 1.';
+    }
     return null;
   }
 
@@ -204,6 +212,7 @@ class IndicatorConfig extends Equatable {
     int? outsideColor,
     int? insideColor,
     int? pocColor,
+    int? tpoOpacity,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -226,6 +235,7 @@ class IndicatorConfig extends Equatable {
     outsideColor: outsideColor ?? this.outsideColor,
     insideColor: insideColor ?? this.insideColor,
     pocColor: pocColor ?? this.pocColor,
+    tpoOpacity: tpoOpacity ?? this.tpoOpacity,
   );
 
   Map<String, Object> toJson() => {
@@ -250,6 +260,7 @@ class IndicatorConfig extends Equatable {
     'outsideColor': outsideColor,
     'insideColor': insideColor,
     'pocColor': pocColor,
+    'tpoOpacity': tpoOpacity,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -287,6 +298,7 @@ class IndicatorConfig extends Equatable {
       outsideColor: i('outsideColor', 0xE67CB342),
       insideColor: i('insideColor', 0xE64A7EC2),
       pocColor: i('pocColor', 0xF2D9534F),
+      tpoOpacity: i('tpoOpacity', 30),
     );
   }
 
@@ -328,5 +340,6 @@ class IndicatorConfig extends Equatable {
     outsideColor,
     insideColor,
     pocColor,
+    tpoOpacity,
   ];
 }

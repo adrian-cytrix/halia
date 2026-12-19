@@ -92,7 +92,10 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.0:** the stock chart on Windows is drawn by
+            **New in 2.7.1:** an Opacity setting for the TPO on the stock
+            chart (0.05 to 1, default 0.30), so the candles show through.
+
+            **2.7.0:** the stock chart on Windows is drawn by
             TradingView Lightweight Charts. TPO profiles can cover a week or
             a month, with your own value area, row size, style and colours.
             Drawing tools (trend line, horizontal line, rectangle, Fibonacci)

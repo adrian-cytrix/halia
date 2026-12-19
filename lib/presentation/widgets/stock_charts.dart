@@ -139,6 +139,13 @@ class CandlestickPanel extends StatelessWidget {
       lo = math.min(lo, b.low.toDouble());
       hi = math.max(hi, b.high.toDouble());
     }
+    final tpoOpacity =
+        (indicators
+                .where((i) => i.kind == IndicatorKind.tpo)
+                .firstOrNull
+                ?.tpoOpacity ??
+            30) /
+        100;
     // Each profile over the candles of its own month.
     final segments = <_ProfileSegment>[];
     for (final p in profiles) {
@@ -363,6 +370,7 @@ class CandlestickPanel extends StatelessWidget {
                           letters: true,
                           label: axis,
                           decimals: math.max(2, decimals),
+                          opacity: tpoOpacity,
                         ),
                       ),
                     ),
@@ -736,6 +744,7 @@ class _ProfileOverlayPainter extends CustomPainter {
     required this.letters,
     required this.label,
     this.decimals = 2,
+    this.opacity = 0.3,
   });
 
   final List<_ProfileSegment> segments;
@@ -745,6 +754,9 @@ class _ProfileOverlayPainter extends CustomPainter {
   final bool letters;
   final TextStyle label;
   final int decimals;
+
+  /// Opacity of the letter blocks (the TPO setting, 0.05 to 1).
+  final double opacity;
 
   /// Share of its month's width the longest row may take.
   static const reach = 0.85;
@@ -864,16 +876,18 @@ class _ProfileOverlayPainter extends CustomPainter {
     final fontSize = math.min(cellW, rowH) * 0.72;
     final fill = Paint();
     final edge = Paint()
-      ..color = CandleInk.paper
+      ..color = CandleInk.paper.withValues(alpha: opacity)
       ..style = PaintingStyle.stroke
       ..strokeWidth = cellW < 4 ? 0.3 : 0.6;
     for (final (r, row) in p.rows.indexed) {
       final top = y(row.low.toDouble() + rowSize);
-      fill.color = r == p.pocIndex
-          ? CandleInk.tpoPoc
-          : r >= p.valueAreaLow && r <= p.valueAreaHigh
-          ? CandleInk.tpoValue
-          : CandleInk.tpoOutside;
+      fill.color =
+          (r == p.pocIndex
+                  ? CandleInk.tpoPoc
+                  : r >= p.valueAreaLow && r <= p.valueAreaHigh
+                  ? CandleInk.tpoValue
+                  : CandleInk.tpoOutside)
+              .withValues(alpha: opacity);
       for (final (j, letter) in row.letters.indexed) {
         final cell = Rect.fromLTWH(left + j * cellW, top, cellW, rowH);
         canvas
@@ -884,7 +898,7 @@ class _ProfileOverlayPainter extends CustomPainter {
           text: TextSpan(
             text: letter,
             style: label.copyWith(
-              color: CandleInk.paper,
+              color: CandleInk.paper.withValues(alpha: opacity),
               fontSize: fontSize,
               height: 1,
             ),

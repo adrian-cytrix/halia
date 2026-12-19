@@ -160,14 +160,16 @@ abstract final class ChartPayload {
             'mode': c.tpoStyle.name,
             'showVa': c.showLevels,
             'showPoc': c.showLevels,
-            'outsideColor': css(c.outsideColor),
-            'insideColor': css(c.insideColor),
-            'pocColor': css(c.pocColor),
+            // Opaque colours under one opacity, so the setting means what
+            // it says (0.30 is 0.30, not 0.30 times the colour's alpha).
+            'outsideColor': css(c.outsideColor, alpha: 1),
+            'insideColor': css(c.insideColor, alpha: 1),
+            'pocColor': css(c.pocColor, alpha: 1),
             'vaFill': 'rgba(0,0,0,0.08)',
             'vahColor': '#65A30D',
             'pocLineColor': '#E11D48',
             'valColor': '#7C3AED',
-            'opacity': 1,
+            'opacity': c.tpoOpacity / 100,
             'width': 0.85,
           };
       }
