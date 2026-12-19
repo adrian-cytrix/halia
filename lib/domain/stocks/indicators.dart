@@ -199,3 +199,210 @@ ichimokuImpulse(
       ),
   ];
 }
+
+/// [f] over the part of [v] after its leading nulls, lined up with [v].
+List<double?> _overDefined(
+  List<double?> v,
+  List<double?> Function(List<double>) f,
+) {
+  final first = v.indexWhere((x) => x != null);
+  final out = List<double?>.filled(v.length, null);
+  if (first < 0) return out;
+  final tail = f([for (final x in v.skip(first)) x ?? 0]);
+  for (var i = 0; i < tail.length; i++) {
+    out[first + i] = tail[i];
+  }
+  return out;
+}
+
+/// MACD: the [fast] EMA less the [slow] EMA, its [signal]-bar EMA, and the
+/// histogram (MACD less signal).
+({List<double?> macd, List<double?> signal, List<double?> histogram}) macd(
+  List<double> values, {
+  int fast = 12,
+  int slow = 26,
+  int signal = 9,
+}) {
+  final f = ema(values, fast);
+  final s = ema(values, slow);
+  final line = [
+    for (var i = 0; i < values.length; i++)
+      f[i] != null && s[i] != null ? f[i]! - s[i]! : null,
+  ];
+  final sig = _overDefined(line, (v) => ema(v, signal));
+  return (
+    macd: line,
+    signal: sig,
+    histogram: [
+      for (var i = 0; i < values.length; i++)
+        line[i] != null && sig[i] != null ? line[i]! - sig[i]! : null,
+    ],
+  );
+}
+
+/// RSI over [n] bars with Wilder's smoothing, 0 to 100.
+List<double?> rsi(List<double> values, int n) {
+  final out = List<double?>.filled(values.length, null);
+  if (values.length <= n) return out;
+  var gain = 0.0;
+  var loss = 0.0;
+  for (var i = 1; i <= n; i++) {
+    final d = values[i] - values[i - 1];
+    if (d > 0) {
+      gain += d;
+    } else {
+      loss -= d;
+    }
+  }
+  gain /= n;
+  loss /= n;
+  double value() =>
+      loss == 0 ? (gain == 0 ? 50 : 100) : 100 - 100 / (1 + gain / loss);
+  out[n] = value();
+  for (var i = n + 1; i < values.length; i++) {
+    final d = values[i] - values[i - 1];
+    gain = (gain * (n - 1) + math.max(d, 0)) / n;
+    loss = (loss * (n - 1) + math.max(-d, 0)) / n;
+    out[i] = value();
+  }
+  return out;
+}
+
+/// Slow stochastic: %K is where the close sits in the [n]-bar high-low
+/// range (0 to 100), smoothed by a [smooth]-bar SMA; %D is a [signal]-bar
+/// SMA of %K.
+({List<double?> k, List<double?> d}) stochastic(
+  List<double> highs,
+  List<double> lows,
+  List<double> closes, {
+  int n = 14,
+  int smooth = 3,
+  int signal = 3,
+}) {
+  final raw = List<double?>.filled(closes.length, null);
+  for (var i = n - 1; i < closes.length; i++) {
+    var hi = highs[i];
+    var lo = lows[i];
+    for (var j = i - n + 1; j <= i; j++) {
+      hi = math.max(hi, highs[j]);
+      lo = math.min(lo, lows[j]);
+    }
+    raw[i] = hi == lo ? 50 : 100 * (closes[i] - lo) / (hi - lo);
+  }
+  final k = _overDefined(raw, (v) => sma(v, smooth));
+  return (k: k, d: _overDefined(k, (v) => sma(v, signal)));
+}
+
+/// RAVI (Range Action Verification Index): how far apart a [fast] and a
+/// [slow] SMA are, in percent of the slow one. Above about 3 the stock is
+/// trending; below it, ranging.
+List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
+  final f = sma(values, fast);
+  final s = sma(values, slow);
+  return [
+    for (var i = 0; i < values.length; i++)
+      f[i] != null && s[i] != null && s[i] != 0
+          ? 100 * (f[i]! - s[i]!).abs() / s[i]!
+          : null,
+  ];
+}
+
+/// Bollinger %B: where the value sits between the bands, 0 at the lower
+/// band and 1 at the upper one.
+List<double?> bollingerPercentB(
+  List<double> values, {
+  int n = 20,
+  double width = 2,
+}) {
+  final b = bollinger(values, n: n, width: width);
+  return [
+    for (var i = 0; i < values.length; i++)
+      if (b.upper[i] case final u?)
+        u == b.lower[i]! ? 0.5 : (values[i] - b.lower[i]!) / (u - b.lower[i]!)
+      else
+        null,
+  ];
+}
+
+/// Whether the Bollinger bands sit inside the Keltner channel.
+enum SqueezeState {
+  /// Bands inside the channel: volatility is compressed.
+  on,
+
+  /// Bands outside the channel: the squeeze has fired.
+  off,
+
+  /// Neither.
+  none,
+}
+
+/// The squeeze momentum indicator (LazyBear's, after John Carter's TTM
+/// Squeeze): Bollinger bands ([n], [bbWidth]) against a Keltner channel
+/// ([n] SMA ± [kcWidth] × the [n]-bar average true range by SMA), and the
+/// momentum: the end point of an [n]-bar linear regression of the close
+/// less the average of the [n]-bar mid range and the [n]-bar SMA.
+({List<double?> momentum, List<SqueezeState?> state}) squeeze(
+  List<double> highs,
+  List<double> lows,
+  List<double> closes, {
+  int n = 20,
+  double bbWidth = 2,
+  double kcWidth = 1.5,
+}) {
+  final len = closes.length;
+  final bb = bollinger(closes, n: n, width: bbWidth);
+  final mean = sma(closes, n);
+  final tr = [
+    for (var i = 0; i < len; i++)
+      i == 0
+          ? highs[i] - lows[i]
+          : math.max(
+              highs[i] - lows[i],
+              math.max(
+                (highs[i] - closes[i - 1]).abs(),
+                (lows[i] - closes[i - 1]).abs(),
+              ),
+            ),
+  ];
+  final atr = sma(tr, n);
+  final state = <SqueezeState?>[
+    for (var i = 0; i < len; i++)
+      if (bb.upper[i] case final bu?)
+        switch ((
+          bb.lower[i]! > mean[i]! - atr[i]! * kcWidth,
+          bu < mean[i]! + atr[i]! * kcWidth,
+        )) {
+          (true, true) => SqueezeState.on,
+          (false, false) => SqueezeState.off,
+          _ => SqueezeState.none,
+        }
+      else
+        null,
+  ];
+  final delta = List<double?>.filled(len, null);
+  for (var i = n - 1; i < len; i++) {
+    var hi = highs[i];
+    var lo = lows[i];
+    for (var j = i - n + 1; j <= i; j++) {
+      hi = math.max(hi, highs[j]);
+      lo = math.min(lo, lows[j]);
+    }
+    delta[i] = closes[i] - ((hi + lo) / 2 + mean[i]!) / 2;
+  }
+  final momentum = List<double?>.filled(len, null);
+  final sx = n * (n - 1) / 2;
+  final sxx = (n - 1) * n * (2 * n - 1) / 6;
+  for (var i = 2 * n - 2; i < len; i++) {
+    var sy = 0.0;
+    var sxy = 0.0;
+    for (var x = 0; x < n; x++) {
+      final y = delta[i - n + 1 + x]!;
+      sy += y;
+      sxy += x * y;
+    }
+    final den = n * sxx - sx * sx;
+    final slope = den == 0 ? 0.0 : (n * sxy - sx * sy) / den;
+    momentum[i] = (sy - slope * sx) / n + slope * (n - 1);
+  }
+  return (momentum: momentum, state: state);
+}

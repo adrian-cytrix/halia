@@ -76,6 +76,44 @@ abstract final class ChartPayload {
     Map<String, Object?>? tpo;
     Map<String, Object?>? impulse;
     var profiles = <Map<String, Object?>>[];
+    final panes = <Map<String, Object?>>[];
+    final highs = [for (final b in history) b.high.toDouble()];
+    final lows = [for (final b in history) b.low.toDouble()];
+    final closes = [for (final b in history) b.close.toDouble()];
+
+    // An oscillator's points on the bars (never ahead of the last bar),
+    // each with its own colour when [colorOf] gives one.
+    List<Map<String, Object>> barPoints(
+      List<double?> v, [
+      String? Function(int i)? colorOf,
+    ]) => [
+      for (var i = 0; i < math.min(v.length, times.length); i++)
+        if (v[i] case final y? when y.isFinite)
+          {'t': times[i], 'v': y, 'color': ?colorOf?.call(i)},
+    ];
+    Map<String, Object?> series(
+      String type,
+      List<Map<String, Object>> points, {
+      String? color,
+      double width = 1.2,
+    }) => {'type': type, 'color': ?color, 'width': width, 'points': points};
+    void pane(
+      IndicatorConfig c,
+      List<Map<String, Object?>> series, {
+      List<double> levels = const [],
+      double? min,
+      double? max,
+      int places = 2,
+    }) => panes.add({
+      'title': c.label,
+      'decimals': places,
+      'series': series,
+      'levels': [
+        for (final l in levels) {'v': l, 'color': OscillatorInk.level},
+      ],
+      'min': ?min,
+      'max': ?max,
+    });
 
     void line(
       List<double?> v,
@@ -173,6 +211,136 @@ abstract final class ChartPayload {
                 },
             ],
           };
+        case IndicatorKind.macd:
+          final m = macd(closes, fast: c.fast, slow: c.slow, signal: c.signal);
+          final h = m.histogram;
+          pane(
+            c,
+            [
+              series(
+                'histogram',
+                barPoints(h, (i) {
+                  final v = h[i]!;
+                  final rising = i > 0 && h[i - 1] != null && v > h[i - 1]!;
+                  return v >= 0
+                      ? (rising ? OscillatorInk.upStrong : OscillatorInk.upWeak)
+                      : (rising
+                            ? OscillatorInk.downWeak
+                            : OscillatorInk.downStrong);
+                }),
+              ),
+              series('line', barPoints(m.macd), color: color, width: c.width),
+              series('line', barPoints(m.signal), color: OscillatorInk.signal),
+            ],
+            levels: const [0],
+            places: decimals + 1,
+          );
+        case IndicatorKind.rsi:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(rsi(source(history, c.source), c.length)),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [70, 50, 30],
+            min: 0,
+            max: 100,
+          );
+        case IndicatorKind.stoch:
+          final st = stochastic(
+            highs,
+            lows,
+            closes,
+            n: c.length,
+            smooth: c.smooth,
+            signal: c.signal,
+          );
+          pane(
+            c,
+            [
+              series('line', barPoints(st.k), color: color, width: c.width),
+              series('line', barPoints(st.d), color: OscillatorInk.signal),
+            ],
+            levels: const [80, 50, 20],
+            min: 0,
+            max: 100,
+          );
+        case IndicatorKind.ravi:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(ravi(closes, fast: c.fast, slow: c.slow)),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [3],
+            min: 0,
+          );
+        case IndicatorKind.bbPercent:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(
+                  bollingerPercentB(
+                    source(history, c.source),
+                    n: c.length,
+                    width: c.stdDev,
+                  ),
+                ),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [1, 0.5, 0],
+          );
+        case IndicatorKind.squeeze:
+          final sq = squeeze(
+            highs,
+            lows,
+            closes,
+            n: c.length,
+            bbWidth: c.stdDev,
+            kcWidth: c.kcWidth,
+          );
+          final m = sq.momentum;
+          pane(c, [
+            series(
+              'histogram',
+              barPoints(m, (i) {
+                final v = m[i]!;
+                final prev = i > 0 ? m[i - 1] ?? 0 : 0;
+                return v > 0
+                    ? (v > prev
+                          ? OscillatorInk.squeezeUpStrong
+                          : OscillatorInk.squeezeUpWeak)
+                    : (v < prev
+                          ? OscillatorInk.squeezeDownStrong
+                          : OscillatorInk.squeezeDownWeak);
+              }),
+            ),
+            // The squeeze state as dots on the zero line.
+            series(
+              'dots',
+              barPoints(
+                [for (final st in sq.state) st == null ? null : 0.0],
+                (i) => switch (sq.state[i]) {
+                  SqueezeState.on => OscillatorInk.squeezeOn,
+                  SqueezeState.off => OscillatorInk.squeezeOff,
+                  _ => OscillatorInk.squeezeNone,
+                },
+              ),
+              width: 2,
+            ),
+          ], places: decimals + 1);
         case IndicatorKind.tpo:
           // With weekly bars a profile spans the bars of the weeks its days
           // fall in; each weekly bar is dated on its week's first trading day.
@@ -224,6 +392,7 @@ abstract final class ChartPayload {
       'profiles': profiles,
       'tpo': tpo,
       'impulse': impulse,
+      'panes': panes,
     };
   }
 
@@ -317,4 +486,22 @@ abstract final class ImpulseInk {
   static const flat = '#2979FF';
   static const down = '#FF1744';
   static const labels = ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom'];
+}
+
+/// Oscillator colours, as on TradingView (MACD) and in LazyBear's squeeze
+/// momentum script.
+abstract final class OscillatorInk {
+  static const signal = '#FF6D00';
+  static const level = '#9E9E9E';
+  static const upStrong = '#26A69A';
+  static const upWeak = '#B2DFDB';
+  static const downWeak = '#FFCDD2';
+  static const downStrong = '#FF5252';
+  static const squeezeUpStrong = '#00E676';
+  static const squeezeUpWeak = '#2E7D32';
+  static const squeezeDownStrong = '#FF1744';
+  static const squeezeDownWeak = '#8E0000';
+  static const squeezeOn = '#000000';
+  static const squeezeOff = '#9E9E9E';
+  static const squeezeNone = '#2962FF';
 }

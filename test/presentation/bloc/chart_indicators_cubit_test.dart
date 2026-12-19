@@ -126,7 +126,7 @@ void main() {
     );
     expect(bb.label, 'BB 20 2.5 hlc3');
     expect(IndicatorConfig.fromJson(bb.toJson()), bb);
-    expect(IndicatorConfig.fromJson({'id': 1, 'kind': 'rsi'}), isNull);
+    expect(IndicatorConfig.fromJson({'id': 1, 'kind': 'vwap'}), isNull);
     expect(
       const IndicatorConfig(id: 5, kind: IndicatorKind.ichimoku).label,
       'Ichimoku 9 26 52 26',
@@ -173,5 +173,32 @@ void main() {
     expect(impulse.copyWith(base: 0).problem, isNotNull);
     expect(tpo.copyWith(valueArea: 40).problem, isNotNull);
     expect(tpo.copyWith(rowTicks: -1).problem, isNotNull);
+  });
+
+  test('oscillators: defaults, labels, saved settings and checks', () {
+    IndicatorConfig d(IndicatorKind k) => IndicatorConfig.defaults(k, 1, 0);
+    expect(d(IndicatorKind.macd).label, 'MACD 12 26 9');
+    expect(d(IndicatorKind.rsi).label, 'RSI 14');
+    expect(d(IndicatorKind.stoch).label, 'Stoch 14 3 3');
+    expect(d(IndicatorKind.ravi).label, 'RAVI 7 65');
+    expect(d(IndicatorKind.bbPercent).label, 'BB %B 20 2');
+    expect(d(IndicatorKind.squeeze).label, 'Squeeze 20 2 1.5');
+    for (final k in IndicatorKind.values.where((k) => k.oscillator)) {
+      expect(k.single, isFalse);
+      expect(d(k).problem, isNull, reason: k.name);
+      expect(IndicatorConfig.fromJson(d(k).toJson()), d(k));
+    }
+    final stoch = d(IndicatorKind.stoch).copyWith(smooth: 5, signal: 4);
+    expect(IndicatorConfig.fromJson(stoch.toJson()), stoch);
+    final sq = d(IndicatorKind.squeeze).copyWith(kcWidth: 2);
+    expect(IndicatorConfig.fromJson(sq.toJson())?.kcWidth, 2);
+    // Saved before oscillators existed: the new fields take defaults.
+    final old = IndicatorConfig.fromJson({'id': 1, 'kind': 'sma'})!;
+    expect((old.fast, old.slow, old.signal, old.smooth), (12, 26, 9, 3));
+    expect(d(IndicatorKind.macd).copyWith(fast: 30).problem, isNotNull);
+    expect(d(IndicatorKind.ravi).copyWith(slow: 0).problem, isNotNull);
+    expect(d(IndicatorKind.stoch).copyWith(smooth: 0).problem, isNotNull);
+    expect(d(IndicatorKind.squeeze).copyWith(kcWidth: 0).problem, isNotNull);
+    expect(d(IndicatorKind.rsi).copyWith(length: 0).problem, isNotNull);
   });
 }

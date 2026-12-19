@@ -138,4 +138,91 @@ void main() {
     expect(impulse['showLabels'], isFalse);
     expect(p['volume'], isNull);
   });
+
+  test('each oscillator gets its own pane, in the order added', () {
+    IndicatorConfig d(IndicatorKind k, int id) =>
+        IndicatorConfig.defaults(k, id, 0xFF2563EB);
+    final p = ChartPayload.build(
+      history: daily,
+      start: 0,
+      weekly: false,
+      daily: daily,
+      indicators: [
+        d(IndicatorKind.macd, 1),
+        d(IndicatorKind.rsi, 2),
+        d(IndicatorKind.stoch, 3),
+        d(IndicatorKind.ravi, 4),
+        d(IndicatorKind.bbPercent, 5),
+        d(IndicatorKind.squeeze, 6),
+      ],
+      key: '',
+    );
+    final panes = (p['panes']! as List).cast<Map<String, Object?>>();
+    expect(
+      [for (final x in panes) x['title']],
+      [
+        'MACD 12 26 9',
+        'RSI 14',
+        'Stoch 14 3 3',
+        'RAVI 7 65',
+        'BB %B 20 2',
+        'Squeeze 20 2 1.5',
+      ],
+    );
+    List<Map<String, Object?>> series(int i) =>
+        (panes[i]['series']! as List).cast<Map<String, Object?>>();
+    List<Map<String, Object?>> pts(Map<String, Object?> s) =>
+        (s['points']! as List).cast<Map<String, Object?>>();
+
+    // MACD: coloured histogram, the MACD line and the signal line.
+    expect(
+      [for (final s in series(0)) s['type']],
+      ['histogram', 'line', 'line'],
+    );
+    expect(
+      pts(series(0)[0]).last['color'],
+      isIn([
+        OscillatorInk.upStrong,
+        OscillatorInk.upWeak,
+        OscillatorInk.downWeak,
+        OscillatorInk.downStrong,
+      ]),
+    );
+    expect(pts(series(0)[1]), hasLength(daily.length - 25));
+    expect(series(0)[2]['color'], OscillatorInk.signal);
+    expect(panes[0]['decimals'], 3);
+
+    // RSI: fixed 0-100 scale with 70/50/30 guides.
+    expect(panes[1]['min'], 0);
+    expect(panes[1]['max'], 100);
+    expect(
+      [for (final l in panes[1]['levels']! as List) (l as Map)['v']],
+      [70, 50, 30],
+    );
+    expect(pts(series(1).single), hasLength(daily.length - 14));
+    for (final x in pts(series(1).single)) {
+      expect(x['v'], inInclusiveRange(0, 100));
+    }
+
+    // Squeeze: momentum bars plus a dot for each bar's state on zero.
+    expect([for (final s in series(5)) s['type']], ['histogram', 'dots']);
+    final dots = pts(series(5)[1]);
+    expect(dots, hasLength(daily.length - 19));
+    expect(dots.first['v'], 0);
+    expect(
+      dots.first['color'],
+      isIn([
+        OscillatorInk.squeezeOn,
+        OscillatorInk.squeezeOff,
+        OscillatorInk.squeezeNone,
+      ]),
+    );
+    // Nothing runs past the last bar.
+    expect(pts(series(5)[0]).last['t'], ChartPayload.day(daily.last.day));
+    // The page draws a pane per oscillator.
+    expect(
+      File(ChartPage.appAsset).readAsStringSync(),
+      contains('addOscillator(p, paneIndex'),
+    );
+  });
 }

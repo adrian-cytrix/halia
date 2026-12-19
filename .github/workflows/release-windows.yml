@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.5:** drawings on the stock chart can be moved: drag
+            **New in 2.7.6:** oscillators on the stock chart, each in its
+            own pane under the candles: MACD, RSI, Stochastic, RAVI,
+            Bollinger %B and Squeeze Momentum, with their own settings.
+
+            **2.7.5:** drawings on the stock chart can be moved: drag
             a drawing to move it, or drag an end point to reshape it.
 
             **2.7.4:** the stock chart's TradingView logo is replaced
