@@ -201,6 +201,11 @@ ichimokuImpulse(
 }
 
 /// [f] over the part of [v] after its leading nulls, lined up with [v].
+/// [sma] of a series that starts with gaps (an RSI's first bars), from
+/// its first value on.
+List<double?> smaOfDefined(List<double?> v, int n) =>
+    _overDefined(v, (x) => sma(x, n));
+
 List<double?> _overDefined(
   List<double?> v,
   List<double?> Function(List<double>) f,

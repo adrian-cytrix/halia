@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/plot_style.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../icons.dart';
 import '../stock_chart_web/chart_readout.dart';
@@ -27,7 +29,9 @@ Future<void> openIndicatorsSheet(BuildContext context) {
   );
 }
 
-/// Opens the settings of the indicator with [id].
+/// Opens the settings of the indicator with [id], as on TradingView:
+/// Inputs, Style and Visibility tabs. Changes show on the chart as they
+/// are made; Cancel puts back what was there when the sheet opened.
 Future<void> openIndicatorSettings(BuildContext context, int id) {
   final cubit = context.read<ChartIndicatorsCubit>();
   final config = cubit.state.items.where((i) => i.id == id).firstOrNull;
@@ -35,6 +39,15 @@ Future<void> openIndicatorSettings(BuildContext context, int id) {
   return showMinimalSheet<void>(
     context,
     title: config.kind.title,
+    width: 420,
+    leading: MinimalSheetAction(
+      'Cancel',
+      onPressed: () {
+        if (cubit.state.items.any((i) => i.id == id)) cubit.update(config);
+        Navigator.of(context).maybePop();
+      },
+    ),
+    trailing: const MinimalSheetAction('Ok', isDefaultAction: true),
     builder: (_) => BlocProvider.value(
       value: cubit,
       child: _IndicatorSettings(id: id),
@@ -300,9 +313,9 @@ class _IndicatorSettings extends HookWidget {
     final config = context.select<ChartIndicatorsCubit, IndicatorConfig?>(
       (c) => c.state.items.where((i) => i.id == id).firstOrNull,
     );
-    final first = useMemoized(() => config);
     final error = useState<String?>(null);
-    if (config == null || first == null) {
+    final tab = useState(0);
+    if (config == null) {
       return const MinimalEmptyState(
         icon: LucideIcons.chartLine,
         title: 'This indicator was removed',
@@ -328,371 +341,596 @@ class _IndicatorSettings extends HookWidget {
 
     final kind = config.kind;
     final t = context.minimalTheme;
-    return ListView(
-      shrinkWrap: true,
-      padding: MinimalInsets.screen,
+    final plots = IndicatorPlots.of(config);
+    Widget check(String label, bool value, ValueChanged<bool> onChanged) => Row(
       children: [
-        if (kind.hasSource) ...[
-          number(
-            'Length',
-            first.length,
-            (v) => config.copyWith(length: v.toInt()),
+        MinimalCheckbox(value: value, label: label, onChanged: onChanged),
+        const MinimalGap(MinimalSpacing.s8),
+        // The name toggles it too; the checkbox already says it.
+        Expanded(
+          child: ExcludeSemantics(
+            child: GestureDetector(
+              behavior: HitTestBehavior.opaque,
+              onTap: () => onChanged(!value),
+              child: Text(label, style: t.text.body),
+            ),
           ),
-          const MinimalGap(MinimalSpacing.s12),
-          MinimalSelect<PriceSource>(
-            label: 'Source',
-            value: config.source,
-            options: [
-              for (final s in PriceSource.values)
-                MinimalSelectOption(s, s.label),
-            ],
-            onChanged: (s) => apply(config.copyWith(source: s)),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind.hasLength &&
-            !kind.hasSource &&
-            kind != IndicatorKind.volume) ...[
-          number(
-            switch (kind) {
-              IndicatorKind.stoch => '%K length',
-              IndicatorKind.stochRsi => 'RSI length',
-              IndicatorKind.supertrend => 'ATR length',
-              _ => 'Length',
-            },
-            first.length,
-            (v) => config.copyWith(length: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind.hasFastSlow) ...[
-          number(
-            kind == IndicatorKind.macd ? 'Fast length' : 'Fast MA length',
-            first.fast,
-            (v) => config.copyWith(fast: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            kind == IndicatorKind.macd ? 'Slow length' : 'Slow MA length',
-            first.slow,
-            (v) => config.copyWith(slow: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.stochRsi) ...[
-          number(
-            'Stochastic length',
-            first.fast,
-            (v) => config.copyWith(fast: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.keltner ||
-            kind == IndicatorKind.supertrend) ...[
-          number(
-            kind == IndicatorKind.keltner ? 'Multiplier (ATR)' : 'Factor',
-            first.kcWidth,
-            (v) => config.copyWith(kcWidth: v.toDouble()),
-            decimal: true,
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.psar) ...[
-          number(
-            'Step',
-            first.step,
-            (v) => config.copyWith(step: v.toDouble()),
-            decimal: true,
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Maximum',
-            first.maxStep,
-            (v) => config.copyWith(maxStep: v.toDouble()),
-            decimal: true,
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.patterns) ...[
-          Text(
-            'Marks these on the candles: '
-            '${[for (final p in CandlePattern.values) p.title].join(', ')}. '
-            'Green arrows under a candle are bullish, red ones over it '
-            'bearish, grey dots neither.',
-            style: t.text.caption.copyWith(color: t.mutedForeground),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          Row(
-            children: [
-              Expanded(child: Text('Pattern names', style: t.text.label)),
-              MinimalSwitch(
-                value: config.impulseLabels,
-                label: 'Pattern names',
-                onChanged: (v) => apply(config.copyWith(impulseLabels: v)),
+        ),
+      ],
+    );
+
+    final List<Widget> inputs = [
+      if (kind.hasSource) ...[
+        number(
+          'Length',
+          config.length,
+          (v) => config.copyWith(length: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        MinimalSelect<PriceSource>(
+          label: 'Source',
+          value: config.source,
+          options: [
+            for (final s in PriceSource.values) MinimalSelectOption(s, s.label),
+          ],
+          onChanged: (s) => apply(config.copyWith(source: s)),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind.hasLength &&
+          !kind.hasSource &&
+          kind != IndicatorKind.volume) ...[
+        number(
+          switch (kind) {
+            IndicatorKind.stoch => '%K length',
+            IndicatorKind.stochRsi => 'RSI length',
+            IndicatorKind.supertrend => 'ATR length',
+            _ => 'Length',
+          },
+          config.length,
+          (v) => config.copyWith(length: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind.hasFastSlow) ...[
+        number(
+          kind == IndicatorKind.macd ? 'Fast length' : 'Fast MA length',
+          config.fast,
+          (v) => config.copyWith(fast: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          kind == IndicatorKind.macd ? 'Slow length' : 'Slow MA length',
+          config.slow,
+          (v) => config.copyWith(slow: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.stochRsi) ...[
+        number(
+          'Stochastic length',
+          config.fast,
+          (v) => config.copyWith(fast: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.keltner ||
+          kind == IndicatorKind.supertrend) ...[
+        number(
+          kind == IndicatorKind.keltner ? 'Multiplier (ATR)' : 'Factor',
+          config.kcWidth,
+          (v) => config.copyWith(kcWidth: v.toDouble()),
+          decimal: true,
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.psar) ...[
+        number(
+          'Step',
+          config.step,
+          (v) => config.copyWith(step: v.toDouble()),
+          decimal: true,
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Maximum',
+          config.maxStep,
+          (v) => config.copyWith(maxStep: v.toDouble()),
+          decimal: true,
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.patterns) ...[
+        Text(
+          'Marks these on the candles: '
+          '${[for (final p in CandlePattern.values) p.title].join(', ')}. '
+          'Green arrows under a candle are bullish, red ones over it '
+          'bearish, grey dots neither.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        Row(
+          children: [
+            Expanded(child: Text('Pattern names', style: t.text.label)),
+            MinimalSwitch(
+              value: config.impulseLabels,
+              label: 'Pattern names',
+              onChanged: (v) => apply(config.copyWith(impulseLabels: v)),
+            ),
+          ],
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.stoch || kind == IndicatorKind.stochRsi) ...[
+        number(
+          '%K smoothing',
+          config.smooth,
+          (v) => config.copyWith(smooth: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.rsi) ...[
+        number(
+          'MA length',
+          config.signal,
+          (v) => config.copyWith(signal: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.macd ||
+          kind == IndicatorKind.stoch ||
+          kind == IndicatorKind.stochRsi) ...[
+        number(
+          kind == IndicatorKind.macd ? 'Signal smoothing' : '%D smoothing',
+          config.signal,
+          (v) => config.copyWith(signal: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.bb ||
+          kind == IndicatorKind.bbPercent ||
+          kind == IndicatorKind.squeeze) ...[
+        number(
+          kind == IndicatorKind.squeeze ? 'BB std dev' : 'Std dev',
+          config.stdDev,
+          (v) => config.copyWith(stdDev: v.toDouble()),
+          decimal: true,
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.squeeze) ...[
+        number(
+          'Keltner width (ATR)',
+          config.kcWidth,
+          (v) => config.copyWith(kcWidth: v.toDouble()),
+          decimal: true,
+        ),
+        const MinimalGap(MinimalSpacing.s4),
+        Text(
+          'Bars above zero show momentum up (bright while it grows), '
+          'below zero down. The dots on the zero line are black while '
+          'the Bollinger bands sit inside the Keltner channel (a '
+          'squeeze), grey once it fires, and blue otherwise.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind.oscillator) ...[
+        Text(
+          'Drawn in its own pane under the chart (TradingView chart only).',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind.hasIchimokuPeriods) ...[
+        number(
+          'Conversion line (Tenkan)',
+          config.conversion,
+          (v) => config.copyWith(conversion: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Base line (Kijun)',
+          config.base,
+          (v) => config.copyWith(base: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Leading span B',
+          config.spanB,
+          (v) => config.copyWith(spanB: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Displacement',
+          config.displacement,
+          (v) => config.copyWith(displacement: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.volume) ...[
+        number(
+          'Volume MA length',
+          config.length,
+          (v) => config.copyWith(length: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.tpo) ...[
+        Text('Each profile covers', style: t.text.label),
+        const MinimalGap(MinimalSpacing.s8),
+        MinimalSegmentedButton<TpoPeriod>(
+          value: config.tpoPeriod,
+          small: true,
+          segments: [
+            for (final p in TpoPeriod.values) MinimalButtonSegment(p, p.label),
+          ],
+          onChanged: (p) => apply(config.copyWith(tpoPeriod: p)),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Profiles shown',
+          config.months,
+          (v) => config.copyWith(months: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s4),
+        Text(
+          'The latest weeks, months, quarters or years each get their '
+          'own profile over their own candles. A letter is a day; in a '
+          'quarter it is a week, and in a year a month.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Value area (%)',
+          config.valueArea,
+          (v) => config.copyWith(valueArea: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Ticks per row (0 = auto)',
+          config.rowTicks,
+          (v) => config.copyWith(rowTicks: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.impulse) ...[
+        Text(
+          'Five rows of blocks under the candles, with the volume: Tenkan '
+          'slope, Kijun slope, Chikou against the price '
+          'displacement bars back, and price against the cloud. Lime is '
+          'up, red is down, blue is neither.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        Row(
+          children: [
+            Expanded(child: Text('Row names', style: t.text.label)),
+            MinimalSwitch(
+              value: config.impulseLabels,
+              label: 'Row names',
+              onChanged: (v) => apply(config.copyWith(impulseLabels: v)),
+            ),
+          ],
+        ),
+      ],
+    ];
+
+    final List<Widget> style = [
+      for (final p in plots)
+        _PlotStyleRow(
+          key: ValueKey('plot-${p.id}'),
+          plot: p,
+          style: config.styles[p.id] ?? const PlotStyle(),
+          onChanged: (st) => apply(config.withStyle(p.id, st)),
+        ),
+      if (kind == IndicatorKind.tpo) ...[
+        Text('Style', style: t.text.label),
+        const MinimalGap(MinimalSpacing.s8),
+        MinimalSegmentedButton<TpoStyle>(
+          value: config.tpoStyle,
+          small: true,
+          segments: [
+            for (final s in TpoStyle.values) MinimalButtonSegment(s, s.label),
+          ],
+          onChanged: (s) => apply(config.copyWith(tpoStyle: s)),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        MinimalSlider(
+          label: 'Opacity',
+          value: config.tpoOpacity / 100,
+          min: 0.05,
+          max: 1,
+          divisions: 19,
+          format: (v) => v.toStringAsFixed(2),
+          onChanged: (v) =>
+              apply(config.copyWith(tpoOpacity: (v * 100).round())),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        Row(
+          children: [
+            Expanded(
+              child: Text(
+                'Value area, POC, VAH and VAL lines',
+                style: t.text.label,
               ),
-            ],
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.stoch || kind == IndicatorKind.stochRsi) ...[
-          number(
-            '%K smoothing',
-            first.smooth,
-            (v) => config.copyWith(smooth: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.macd ||
-            kind == IndicatorKind.stoch ||
-            kind == IndicatorKind.stochRsi) ...[
-          number(
-            kind == IndicatorKind.macd ? 'Signal smoothing' : '%D smoothing',
-            first.signal,
-            (v) => config.copyWith(signal: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.bb ||
-            kind == IndicatorKind.bbPercent ||
-            kind == IndicatorKind.squeeze) ...[
-          number(
-            kind == IndicatorKind.squeeze ? 'BB std dev' : 'Std dev',
-            first.stdDev,
-            (v) => config.copyWith(stdDev: v.toDouble()),
-            decimal: true,
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.squeeze) ...[
-          number(
-            'Keltner width (ATR)',
-            first.kcWidth,
-            (v) => config.copyWith(kcWidth: v.toDouble()),
-            decimal: true,
-          ),
-          const MinimalGap(MinimalSpacing.s4),
-          Text(
-            'Bars above zero show momentum up (bright while it grows), '
-            'below zero down. The dots on the zero line are black while '
-            'the Bollinger bands sit inside the Keltner channel (a '
-            'squeeze), grey once it fires, and blue otherwise.',
-            style: t.text.caption.copyWith(color: t.mutedForeground),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind.oscillator) ...[
-          Text(
-            'Drawn in its own pane under the chart (TradingView chart only).',
-            style: t.text.caption.copyWith(color: t.mutedForeground),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind.hasIchimokuPeriods) ...[
-          number(
-            'Conversion line (Tenkan)',
-            first.conversion,
-            (v) => config.copyWith(conversion: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Base line (Kijun)',
-            first.base,
-            (v) => config.copyWith(base: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Leading span B',
-            first.spanB,
-            (v) => config.copyWith(spanB: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Displacement',
-            first.displacement,
-            (v) => config.copyWith(displacement: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.volume) ...[
-          number(
-            'Volume MA length',
-            first.length,
-            (v) => config.copyWith(length: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.tpo) ...[
-          Text('Each profile covers', style: t.text.label),
+            ),
+            MinimalSwitch(
+              value: config.showLevels,
+              label: 'Value area, POC, VAH and VAL lines',
+              onChanged: (v) => apply(config.copyWith(showLevels: v)),
+            ),
+          ],
+        ),
+        const MinimalGap(MinimalSpacing.s16),
+        for (final (label, value, change)
+            in <(String, int, IndicatorConfig Function(int))>[
+              (
+                'Outside the value area',
+                config.outsideColor,
+                (c) => config.copyWith(outsideColor: c),
+              ),
+              (
+                'Inside the value area',
+                config.insideColor,
+                (c) => config.copyWith(insideColor: c),
+              ),
+              (
+                'Point of control',
+                config.pocColor,
+                (c) => config.copyWith(pocColor: c),
+              ),
+            ]) ...[
+          Text(label, style: t.text.label),
           const MinimalGap(MinimalSpacing.s8),
-          MinimalSegmentedButton<TpoPeriod>(
-            value: config.tpoPeriod,
-            small: true,
-            segments: [
-              for (final p in TpoPeriod.values)
-                MinimalButtonSegment(p, p.label),
-            ],
-            onChanged: (p) => apply(config.copyWith(tpoPeriod: p)),
+          MinimalColorPicker(
+            value: Color(value),
+            swatches: [for (final c in IndicatorConfig.palette) Color(c)],
+            areaHeight: 80,
+            onChanged: (c) => apply(change(c.toARGB32())),
           ),
           const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Profiles shown',
-            first.months,
-            (v) => config.copyWith(months: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s4),
-          Text(
-            'The latest weeks, months, quarters or years each get their '
-            'own profile over their own candles. A letter is a day; in a '
-            'quarter it is a week, and in a year a month.',
-            style: t.text.caption.copyWith(color: t.mutedForeground),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Value area (%)',
-            first.valueArea,
-            (v) => config.copyWith(valueArea: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          number(
-            'Ticks per row (0 = auto)',
-            first.rowTicks,
-            (v) => config.copyWith(rowTicks: v.toInt()),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          Text('Style', style: t.text.label),
-          const MinimalGap(MinimalSpacing.s8),
-          MinimalSegmentedButton<TpoStyle>(
-            value: config.tpoStyle,
-            small: true,
-            segments: [
-              for (final s in TpoStyle.values) MinimalButtonSegment(s, s.label),
-            ],
-            onChanged: (s) => apply(config.copyWith(tpoStyle: s)),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-          MinimalSlider(
-            label: 'Opacity',
-            value: config.tpoOpacity / 100,
-            min: 0.05,
-            max: 1,
-            divisions: 19,
-            format: (v) => v.toStringAsFixed(2),
-            onChanged: (v) =>
-                apply(config.copyWith(tpoOpacity: (v * 100).round())),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
+        ],
+      ],
+      if (plots.isEmpty && kind != IndicatorKind.tpo)
+        Text(
+          'This indicator has no lines to style.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+      if (plots.isNotEmpty) ...[
+        const MinimalGap(MinimalSpacing.s8),
+        Text('Output values', style: t.text.label),
+        const MinimalGap(MinimalSpacing.s8),
+        MinimalSelect<int>(
+          label: 'Precision',
+          value: config.precision,
+          options: [
+            const MinimalSelectOption(-1, 'Default'),
+            for (var d = 0; d <= 8; d++) MinimalSelectOption(d, '$d'),
+          ],
+          onChanged: (d) => apply(config.copyWith(precision: d)),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        check(
+          'Labels on price scale',
+          config.scaleLabels,
+          (v) => apply(config.copyWith(scaleLabels: v)),
+        ),
+      ],
+    ];
+
+    final List<Widget> visibility = [
+      Text(
+        'Which bar sizes show it: daily bars (1M to 1Y) and weekly bars '
+        '(3Y).',
+        style: t.text.caption.copyWith(color: t.mutedForeground),
+      ),
+      const MinimalGap(MinimalSpacing.s12),
+      check(
+        'Daily bars',
+        config.onDaily,
+        (v) => apply(config.copyWith(onDaily: v)),
+      ),
+      const MinimalGap(MinimalSpacing.s8),
+      check(
+        'Weekly bars',
+        config.onWeekly,
+        (v) => apply(config.copyWith(onWeekly: v)),
+      ),
+    ];
+
+    return Padding(
+      padding: MinimalInsets.screen,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
             children: [
               Expanded(
-                child: Text(
-                  'Value area, POC, VAH and VAL lines',
-                  style: t.text.label,
+                child: MinimalTabBar(
+                  tabs: const ['Inputs', 'Style', 'Visibility'],
+                  selectedIndex: tab.value,
+                  onChanged: (i) => tab.value = i,
                 ),
               ),
-              MinimalSwitch(
-                value: config.showLevels,
-                label: 'Value area, POC, VAH and VAL lines',
-                onChanged: (v) => apply(config.copyWith(showLevels: v)),
+              MinimalButton(
+                'Defaults',
+                size: MinimalButtonSize.small,
+                variant: MinimalButtonVariant.ghost,
+                onPressed: () {
+                  error.value = null;
+                  cubit.update(config.withDefaultStyle());
+                },
               ),
             ],
           ),
           const MinimalGap(MinimalSpacing.s16),
-          for (final (label, value, change)
-              in <(String, int, IndicatorConfig Function(int))>[
-                (
-                  'Outside the value area',
-                  config.outsideColor,
-                  (c) => config.copyWith(outsideColor: c),
-                ),
-                (
-                  'Inside the value area',
-                  config.insideColor,
-                  (c) => config.copyWith(insideColor: c),
-                ),
-                (
-                  'Point of control',
-                  config.pocColor,
-                  (c) => config.copyWith(pocColor: c),
-                ),
-              ]) ...[
-            Text(label, style: t.text.label),
-            const MinimalGap(MinimalSpacing.s8),
-            MinimalColorPicker(
-              value: Color(value),
-              swatches: [for (final c in IndicatorConfig.palette) Color(c)],
-              areaHeight: 80,
-              onChanged: (c) => apply(change(c.toARGB32())),
+          ...switch (tab.value) {
+            0 => inputs,
+            1 => style,
+            _ => visibility,
+          },
+          if (error.value case final e?) ...[
+            Text(
+              e,
+              style: context.minimalTheme.text.caption.copyWith(
+                color: context.minimalTheme.destructive,
+              ),
             ),
             const MinimalGap(MinimalSpacing.s12),
           ],
         ],
-        if (error.value case final e?) ...[
-          Text(
-            e,
-            style: context.minimalTheme.text.caption.copyWith(
-              color: context.minimalTheme.destructive,
-            ),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
-        ],
-        if (kind == IndicatorKind.impulse) ...[
-          Text(
-            'Five rows of blocks under the candles, with the volume: Tenkan '
-            'slope, Kijun slope, Chikou against the price '
-            'displacement bars back, and price against the cloud. Lime is '
-            'up, red is down, blue is neither.',
-            style: t.text.caption.copyWith(color: t.mutedForeground),
-          ),
-          const MinimalGap(MinimalSpacing.s12),
+      ),
+    );
+  }
+}
+
+/// One plot in the Style tab, as on TradingView: shown or not, its colour,
+/// width and line style, how it is drawn, and its price line.
+class _PlotStyleRow extends HookWidget {
+  const _PlotStyleRow({
+    super.key,
+    required this.plot,
+    required this.style,
+    required this.onChanged,
+  });
+
+  final PlotDef plot;
+  final PlotStyle style;
+  final ValueChanged<PlotStyle> onChanged;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    final open = useState(false);
+    final look = plot.look(style);
+    final name = switch (plot.level) {
+      final v? => '${plot.name} ${_level(v)}',
+      null => plot.name,
+    };
+    final lined =
+        plot.role != PlotRole.fill &&
+        (plot.role == PlotRole.level ||
+            look.type == PlotType.line ||
+            look.type == PlotType.step ||
+            look.type == PlotType.area);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: MinimalSpacing.s12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
           Row(
             children: [
-              Expanded(child: Text('Row names', style: t.text.label)),
-              MinimalSwitch(
-                value: config.impulseLabels,
-                label: 'Row names',
-                onChanged: (v) => apply(config.copyWith(impulseLabels: v)),
+              MinimalCheckbox(
+                value: look.visible,
+                label: name,
+                onChanged: (v) => onChanged(style.copyWith(visible: v)),
+              ),
+              const MinimalGap(MinimalSpacing.s8),
+              Expanded(
+                child: ExcludeSemantics(
+                  child: GestureDetector(
+                    behavior: HitTestBehavior.opaque,
+                    onTap: () =>
+                        onChanged(style.copyWith(visible: !look.visible)),
+                    child: Text(name, style: t.text.body),
+                  ),
+                ),
+              ),
+              Semantics(
+                container: true,
+                button: true,
+                label: 'Colour and line of $name',
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () => open.value = !open.value,
+                  child: Padding(
+                    padding: const EdgeInsets.all(MinimalSpacing.s4),
+                    child: SizedBox(
+                      width: 28,
+                      height: 18,
+                      child: DecoratedBox(
+                        decoration: BoxDecoration(
+                          color: Color(look.color),
+                          borderRadius: BorderRadius.circular(3),
+                          border: Border.all(color: t.border),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
               ),
             ],
           ),
-        ],
-        if (kind != IndicatorKind.tpo &&
-            kind != IndicatorKind.impulse &&
-            kind != IndicatorKind.squeeze &&
-            kind != IndicatorKind.awesome &&
-            kind != IndicatorKind.patterns) ...[
-          Text('Line width', style: context.minimalTheme.text.label),
-          const MinimalGap(MinimalSpacing.s8),
-          MinimalSegmentedButton<double>(
-            value: config.width <= 1.2
-                ? 1.2
-                : config.width <= 2
-                ? 2
-                : 3,
-            small: true,
-            segments: const [
-              MinimalButtonSegment(1.2, 'Thin'),
-              MinimalButtonSegment(2, 'Medium'),
-              MinimalButtonSegment(3, 'Thick'),
-            ],
-            onChanged: (w) => apply(config.copyWith(width: w)),
-          ),
-          if (kind != IndicatorKind.ichimoku &&
-              kind != IndicatorKind.psar &&
-              kind != IndicatorKind.supertrend) ...[
-            const MinimalGap(MinimalSpacing.s16),
-            Text('Colour', style: context.minimalTheme.text.label),
+          if (open.value) ...[
             const MinimalGap(MinimalSpacing.s8),
             MinimalColorPicker(
-              value: Color(config.color),
+              value: Color(look.color),
               swatches: [for (final c in IndicatorConfig.palette) Color(c)],
-              areaHeight: 120,
-              onChanged: (c) => apply(config.copyWith(color: c.toARGB32())),
+              areaHeight: 80,
+              onChanged: (c) => onChanged(style.copyWith(color: c.toARGB32())),
+            ),
+            if (plot.role != PlotRole.fill) ...[
+              const MinimalGap(MinimalSpacing.s8),
+              MinimalSegmentedButton<int>(
+                value: look.width.round().clamp(1, 4),
+                small: true,
+                segments: const [
+                  MinimalButtonSegment(1, '1 px'),
+                  MinimalButtonSegment(2, '2 px'),
+                  MinimalButtonSegment(3, '3 px'),
+                  MinimalButtonSegment(4, '4 px'),
+                ],
+                onChanged: (w) =>
+                    onChanged(style.copyWith(width: w.toDouble())),
+              ),
+            ],
+            if (lined) ...[
+              const MinimalGap(MinimalSpacing.s8),
+              MinimalSegmentedButton<LineDash>(
+                value: look.dash,
+                small: true,
+                segments: [
+                  for (final d in LineDash.values)
+                    MinimalButtonSegment(d, d.label),
+                ],
+                onChanged: (d) => onChanged(style.copyWith(dash: d)),
+              ),
+            ],
+          ],
+          if (plot.role == PlotRole.series) ...[
+            const MinimalGap(MinimalSpacing.s8),
+            Row(
+              children: [
+                Expanded(
+                  child: MinimalSelect<PlotType>(
+                    label: 'Plot type',
+                    value: look.type,
+                    options: [
+                      for (final p in PlotType.values)
+                        MinimalSelectOption(p, p.label),
+                    ],
+                    onChanged: (p) => onChanged(style.copyWith(type: p)),
+                  ),
+                ),
+                const MinimalGap(MinimalSpacing.s12),
+                MinimalCheckbox(
+                  value: look.priceLine,
+                  label: 'Price line of $name',
+                  onChanged: (v) => onChanged(style.copyWith(priceLine: v)),
+                ),
+                const MinimalGap(MinimalSpacing.s4),
+                Text('Price line', style: t.text.caption),
+              ],
             ),
           ],
         ],
-      ],
+      ),
     );
   }
+
+  static String _level(double v) =>
+      v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v';
 }
 
 class _NumberField extends HookWidget {
@@ -865,10 +1103,12 @@ class ChartIndicatorLegend extends StatelessWidget {
   /// The colour of an indicator's [j]th value: its line's colour.
   static Color _valueColor(IndicatorConfig c, int j) {
     if (c.kind == IndicatorKind.volume) {
-      return j == 0 ? CandleInk.muted : Color(c.color);
+      return j == 0 ? CandleInk.muted : Color(IndicatorPlots.mainColor(c));
     }
     final legend = indicatorLegend(c);
-    return j < legend.length ? legend[j].$2 : Color(c.color);
+    return j < legend.length
+        ? legend[j].$2
+        : Color(IndicatorPlots.mainColor(c));
   }
 
   /// O, H, L and C of bar [i], then its change from the bar before.

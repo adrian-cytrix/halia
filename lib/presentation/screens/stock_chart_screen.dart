@@ -107,11 +107,18 @@ class _Charts extends HookWidget {
     ]);
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
+    // The indicators on: the ones set to show at this bar size (daily or
+    // weekly), as in each indicator's Visibility tab.
+    final onChart = useMemoized(
+      () => [
+        for (final i in indicatorState.visible)
+          if (i.shownOn(weekly: weekly)) i,
+      ],
+      [indicatorState.visible, weekly],
+    );
     // One TPO profile per month (or week) for the latest periods, each
     // built from that period's daily bars with the TPO's settings.
-    final tpo = indicatorState.visible
-        .where((i) => i.kind == IndicatorKind.tpo)
-        .firstOrNull;
+    final tpo = onChart.where((i) => i.kind == IndicatorKind.tpo).firstOrNull;
     final profiles = useMemoized(
       () => tpo == null
           ? const <MarketProfile>[]
@@ -126,16 +133,16 @@ class _Charts extends HookWidget {
         start: start,
         weekly: weekly,
         daily: bars,
-        indicators: indicatorState.visible,
+        indicators: onChart,
         key: '$symbol-${range.value}',
       ),
-      [history, start, weekly, bars, indicatorState.visible, range.value],
+      [history, start, weekly, bars, onChart, range.value],
     );
     // The legend's values: the bar under the crosshair, else the latest.
-    final readout = useMemoized(
-      () => ChartReadout.build(history, indicatorState.visible),
-      [history, indicatorState.visible],
-    );
+    final readout = useMemoized(() => ChartReadout.build(history, onChart), [
+      history,
+      onChart,
+    ]);
     final hover = useValueNotifier<String?>(null);
     final decimals = payload['decimals'] as int? ?? 2;
     final screen = MediaQuery.sizeOf(context);
@@ -184,7 +191,7 @@ class _Charts extends HookWidget {
       ],
     );
 
-    final active = indicatorState.visible;
+    final active = onChart;
     Widget panel() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
