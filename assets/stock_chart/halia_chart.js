@@ -74,9 +74,46 @@
     // quick two-click drawings lose their second point.
     const host = document.getElementById('chart');
     let down = null;
-    host.addEventListener('pointerdown', (e) => {
-      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+    // Dragging a drawing (cursor tool): its body moves it, an end point
+    // reshapes it. The chart's own panning is off for the drag.
+    let drag = null;
+    const local = (e) => {
+      const box = host.getBoundingClientRect();
+      return { x: e.clientX - box.left, y: e.clientY - box.top };
+    };
+    host.addEventListener(
+      'pointerdown',
+      (e) => {
+        down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
+        if (!down || draw.tool !== 'cursor') return;
+        const at = local(e);
+        drag = draw.grab(at.x, at.y);
+        if (!drag) return;
+        chart.applyOptions({ handleScroll: false, handleScale: false });
+        host.setPointerCapture(e.pointerId);
+        e.stopPropagation();
+      },
+      true,
+    );
+    host.addEventListener('pointermove', (e) => {
+      const at = local(e);
+      if (drag) {
+        draw.drag(drag, at.x, at.y);
+        return;
+      }
+      if (draw.tool === 'cursor') {
+        host.style.cursor = draw.grabbable(at.x, at.y) || '';
+      }
     });
+    const endDrag = () => {
+      if (!drag) return;
+      const moved = drag.moved;
+      drag = null;
+      chart.applyOptions({ handleScroll: true, handleScale: true });
+      if (moved) draw.changed();
+    };
+    host.addEventListener('pointercancel', endDrag);
+    host.addEventListener('pointerup', endDrag, true);
     host.addEventListener('pointerup', (e) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
       down = null;
@@ -172,7 +209,7 @@
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
   const titles = {
-    cursor: 'Select (Esc)',
+    cursor: 'Select and move (Esc)',
     trend: 'Trend line',
     horizontal: 'Horizontal line',
     rectangle: 'Rectangle',
@@ -301,6 +338,68 @@
       this.selected = id;
       this.use('cursor');
       this.changed();
+    }
+
+    // The end point of a drawing near (x, y): {id, index}, or null.
+    handleAt(x, y) {
+      const mid = chart.timeScale().width() / 2;
+      for (let i = this.items.length - 1; i >= 0; i--) {
+        const d = this.items[i];
+        const g = this.geo(d);
+        if (!g) continue;
+        for (let k = 0; k < g.length; k++) {
+          const hx = d.kind === 'horizontal' ? mid : g[k].x;
+          if (Math.hypot(x - hx, y - g[k].y) < 7) return { id: d.id, index: k };
+        }
+      }
+      return null;
+    }
+    // The CSS cursor for (x, y) with the cursor tool: a drawing can be
+    // moved, an end point resized.
+    grabbable(x, y) {
+      if (this.handleAt(x, y)) return 'grab';
+      return this.hit(x, y) ? 'move' : null;
+    }
+    // Starts a drag at (x, y), or returns null when nothing is there.
+    grab(x, y) {
+      const handle = this.handleAt(x, y);
+      const id = handle ? handle.id : this.hit(x, y);
+      if (!id) return null;
+      const d = this.items.find((i) => i.id === id);
+      const l = chart.timeScale().coordinateToLogical(x);
+      const p = this.series.coordinateToPrice(y);
+      if (!d || l === null || p === null) return null;
+      this.selected = id;
+      this.update();
+      return {
+        d,
+        index: handle ? handle.index : -1,
+        l,
+        p,
+        orig: d.points.map((q) => ({ t: q.t, p: q.p })),
+        moved: false,
+      };
+    }
+    drag(g, x, y) {
+      const l = chart.timeScale().coordinateToLogical(x);
+      const p = this.series.coordinateToPrice(y);
+      if (l === null || p === null) return;
+      if (g.index >= 0) {
+        // One end point follows the pointer (a horizontal line keeps its day).
+        const t = g.d.kind === 'horizontal' ? g.orig[g.index].t : timeOf(l);
+        if (t === null) return;
+        g.d.points[g.index] = { t, p };
+      } else {
+        // The whole drawing moves by whole bars and the price change.
+        const dl = Math.round(l - g.l);
+        const dp = p - g.p;
+        g.d.points = g.orig.map((q) => {
+          const t = g.d.kind === 'horizontal' ? q.t : timeOf(logicalOf(q.t) + dl);
+          return { t: t === null ? q.t : t, p: q.p + dp };
+        });
+      }
+      g.moved = true;
+      this.update();
     }
 
     // Screen geometry of a drawing, or null when it's off the chart.

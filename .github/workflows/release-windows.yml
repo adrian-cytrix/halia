@@ -92,7 +92,10 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.4:** the stock chart's TradingView logo is replaced
+            **New in 2.7.5:** drawings on the stock chart can be moved: drag
+            a drawing to move it, or drag an end point to reshape it.
+
+            **2.7.4:** the stock chart's TradingView logo is replaced
             by a small "Charts by TradingView" link under the dates.
 
             **2.7.3:** Ichimoku Impulse's TK Mom row compares the size
