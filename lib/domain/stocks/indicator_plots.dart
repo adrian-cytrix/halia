@@ -133,7 +133,13 @@ abstract final class IndicatorPlots {
       IndicatorKind.bbPercent => bounded('%B', 1, 0.5, 0),
       IndicatorKind.cci => bounded('CCI', 100, 0, -100),
       IndicatorKind.ravi => [
-        PlotDef('main', 'RAVI', color: main, width: c.width),
+        PlotDef(
+          'main',
+          'RAVI',
+          color: main,
+          type: PlotType.columns,
+          width: c.width,
+        ),
         lvl('threshold', 'Trend threshold', 3),
       ],
       IndicatorKind.adx => [
