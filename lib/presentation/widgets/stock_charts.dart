@@ -66,13 +66,13 @@ abstract final class CandleInk {
   static const pocLine = Color(0xFFE11D48);
   static const valLine = Color(0xFF7C3AED);
 
-  // Ichimoku lines: fixed hues over the white paper.
-  static const tenkan = Color(0xFFE11D48);
-  static const kijun = Color(0xFF1E40AF);
-  static const spanA = Color(0xFF16A34A);
-  static const spanB = Color(0xFFDC2626);
-  static const cloud = Color(0x1A16A34A);
-  static const lagging = Color(0xFF84CC16);
+  // Ichimoku lines, as on TradingView (and the WebView chart).
+  static const tenkan = Color(0xFF2962FF);
+  static const kijun = Color(0xFFB71C1C);
+  static const spanA = Color(0xFFA5D6A7);
+  static const spanB = Color(0xFFEF9A9A);
+  static const cloud = Color(0x1F43A047);
+  static const lagging = Color(0xFF43A047);
   static const volumeUp = Color(0xFFA1A1AA);
   static const volumeDown = Color(0xFF3F3F46);
 
@@ -83,6 +83,10 @@ abstract final class CandleInk {
 }
 
 /// Legend entries for [c]: the lines it draws and their colours.
+/// The colour of [c]'s plot [id] after the user's style.
+Color _plotColor(IndicatorConfig c, String id) =>
+    Color(IndicatorPlots.look(c, id)?.color ?? c.color);
+
 List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
   IndicatorKind.tpo => const [
     ('TPO', CandleInk.tpoValue),
@@ -95,11 +99,11 @@ List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
     ('Down', CandleInk.impulseDown),
   ],
   IndicatorKind.ichimoku => [
-    ('Tenkan ${c.conversion}', CandleInk.tenkan),
-    ('Kijun ${c.base}', CandleInk.kijun),
-    ('Span A', CandleInk.spanA),
-    ('Span B ${c.spanB}', CandleInk.spanB),
-    ('Chikou ${c.displacement}', CandleInk.lagging),
+    ('Tenkan ${c.conversion}', _plotColor(c, 'tenkan')),
+    ('Kijun ${c.base}', _plotColor(c, 'kijun')),
+    ('Span A', _plotColor(c, 'spanA')),
+    ('Span B ${c.spanB}', _plotColor(c, 'spanB')),
+    ('Chikou ${c.displacement}', _plotColor(c, 'lagging')),
   ],
   IndicatorKind.macd => [
     ('MACD', Color(IndicatorPlots.mainColor(c))),

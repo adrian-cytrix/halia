@@ -1113,8 +1113,29 @@ class ChartIndicatorLegend extends StatelessWidget {
 
   /// The colour of an indicator's [j]th value: its line's colour.
   static Color _valueColor(IndicatorConfig c, int j) {
-    if (c.kind == IndicatorKind.volume) {
-      return j == 0 ? CandleInk.muted : Color(IndicatorPlots.mainColor(c));
+    // The readout's values in order, by the plot that draws each.
+    final ids = switch (c.kind) {
+      IndicatorKind.ichimoku => const [
+        'tenkan',
+        'kijun',
+        'spanA',
+        'spanB',
+        'lagging',
+      ],
+      IndicatorKind.bb ||
+      IndicatorKind.keltner ||
+      IndicatorKind.donchian => const ['basis', 'upper', 'lower'],
+      IndicatorKind.volume => const ['volume', 'ma'],
+      _ => const <String>[],
+    };
+    if (j < ids.length) {
+      final look = IndicatorPlots.look(c, ids[j]);
+      if (c.kind == IndicatorKind.volume &&
+          j == 0 &&
+          !(look?.customColor ?? false)) {
+        return CandleInk.muted;
+      }
+      if (look != null) return Color(look.color);
     }
     final legend = indicatorLegend(c);
     return j < legend.length
