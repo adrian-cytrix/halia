@@ -21,6 +21,10 @@ The release also has `halia-mcp-…-windows-x64.exe`. It's optional: you only
 need it to ask an AI app about your money while Halia is closed (see
 *Ask an AI about your money* below).
 
+If Halia 2.5.0 to 2.6.1 closed straight away without opening a window,
+install 2.6.2 or later: those versions crashed on start-up on Windows. Your
+data was not affected.
+
 Other platforms can be built from source (see *Getting started* below).
 
 ## Features
@@ -47,13 +51,14 @@ Other platforms can be built from source (see *Getting started* below).
   disposed of.
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
   realized gains, cash dividends and live prices. Each stock has a chart
-  (new in 2.6.0): daily candles from 1M to 1Y or 3Y weekly bars, the monthly
-  TPO profile (POC and 70% value area) beside the candles and on them, one
-  profile per month for as many months as you choose (2.6.1), and indicators you configure yourself (MA, EMA, Bollinger Bands, Ichimoku,
-  volume), with a full-screen mode. On Windows (2.7.0) the chart is drawn by
-  TradingView Lightweight Charts, with weekly or monthly TPO profiles you can
-  style, and drawing tools (trend lines, horizontal lines, rectangles,
-  Fibonacci) saved for each stock.
+  (new in 2.6.0) with daily candles from 1M to 1Y, or 3Y as weekly bars, and
+  a full-screen mode. The monthly TPO profile (POC and 70% value area) sits
+  beside the candles and over them, one profile per month for as many
+  months as you choose (2.6.1). You can add and configure indicators: MA,
+  EMA, Bollinger Bands, Ichimoku and volume. On Windows (2.7.0) the chart is
+  drawn by TradingView Lightweight Charts, with weekly or monthly TPO profiles
+  you can style, and drawing tools (trend lines, horizontal lines,
+  rectangles, Fibonacci) saved for each stock.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
