@@ -52,6 +52,10 @@ abstract final class CandleInk {
   static const tpoOutside = Color(0xE67CB342);
   static const tpoValue = Color(0xE64A7EC2);
   static const tpoPoc = Color(0xF2D9534F);
+
+  /// Oscillators: signal lines and the MACD histogram.
+  static const signal = Color(0xFFFF6D00);
+  static const histogram = Color(0xFF26A69A);
   static const vahLine = Color(0xFF65A30D);
   static const pocLine = Color(0xFFE11D48);
   static const valLine = Color(0xFF7C3AED);
@@ -90,6 +94,17 @@ List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
     ('Span A', CandleInk.spanA),
     ('Span B ${c.spanB}', CandleInk.spanB),
     ('Chikou ${c.displacement}', CandleInk.lagging),
+  ],
+  IndicatorKind.macd => [
+    ('MACD', Color(c.color)),
+    ('Signal', CandleInk.signal),
+    ('Histogram', CandleInk.histogram),
+  ],
+  IndicatorKind.stoch => [('%K', Color(c.color)), ('%D', CandleInk.signal)],
+  IndicatorKind.squeeze => const [
+    ('Up', CandleInk.impulseUp),
+    ('Down', CandleInk.impulseDown),
+    ('Squeeze on', CandleInk.ink),
   ],
   _ => [(c.label, Color(c.color))],
 };
@@ -677,7 +692,15 @@ class _IndicatorLines {
           ], c.length);
           volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
           volumeColor = color;
-        case IndicatorKind.tpo || IndicatorKind.impulse:
+        case IndicatorKind.tpo ||
+            IndicatorKind.impulse ||
+            IndicatorKind.macd ||
+            IndicatorKind.rsi ||
+            IndicatorKind.stoch ||
+            IndicatorKind.ravi ||
+            IndicatorKind.bbPercent ||
+            IndicatorKind.squeeze:
+          // Oscillators are drawn by the TradingView chart only.
           break;
       }
     }

@@ -13,6 +13,7 @@
   let candles = null;
   let volume = null;
   let impulse = null;
+  let oscillators = [];
   let lines = [];
   let bands = [];
   let tpo = null;
@@ -780,6 +781,92 @@
     }
   }
 
+  // ---- Oscillators (MACD, RSI, ...) -------------------------------------
+
+  // Height of each oscillator's own pane.
+  const oscillatorPane = 110;
+
+  // The oscillator's name at the top left of its pane.
+  class PaneTitle {
+    constructor(text) {
+      this.text = text;
+      this._views = [{ zOrder: () => 'top', renderer: () => this }];
+    }
+    paneViews() {
+      return this._views;
+    }
+    draw(target) {
+      target.useMediaCoordinateSpace(({ context: ctx }) => {
+        ctx.font = '11px Geist, "Segoe UI", sans-serif';
+        ctx.textAlign = 'left';
+        ctx.textBaseline = 'top';
+        ctx.fillStyle = 'rgba(55,65,81,0.85)';
+        ctx.fillText(this.text, 6, 4);
+      });
+    }
+  }
+
+  function addOscillator(pane, index, decimals) {
+    const levels = (pane.levels || []).map((l) => l.v);
+    const autoscale = (original) => {
+      const r = original();
+      if (!r || !r.priceRange) return r;
+      let lo = r.priceRange.minValue;
+      let hi = r.priceRange.maxValue;
+      for (const v of levels) {
+        lo = Math.min(lo, v);
+        hi = Math.max(hi, v);
+      }
+      if (pane.min !== undefined) lo = pane.min;
+      if (pane.max !== undefined) hi = pane.max;
+      return Object.assign({}, r, { priceRange: { minValue: lo, maxValue: hi } });
+    };
+    const precision = pane.decimals ?? 2;
+    const priceFormat = { type: 'price', precision, minMove: Math.pow(10, -precision) };
+    let first = null;
+    for (const s of pane.series) {
+      const common = {
+        priceFormat,
+        priceLineVisible: false,
+        lastValueVisible: s.type !== 'dots',
+        autoscaleInfoProvider: autoscale,
+      };
+      let series;
+      if (s.type === 'histogram') {
+        series = chart.addSeries(LWC.HistogramSeries, common, index);
+      } else {
+        series = chart.addSeries(
+          LWC.LineSeries,
+          Object.assign(common, {
+            color: s.color || '#2962FF',
+            lineWidth: s.width || 1,
+            crosshairMarkerVisible: s.type !== 'dots',
+            lineVisible: s.type !== 'dots',
+            pointMarkersVisible: s.type === 'dots',
+            pointMarkersRadius: s.type === 'dots' ? s.width || 2 : undefined,
+          }),
+          index,
+        );
+      }
+      series.setData(
+        s.points.map((p) => (p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v })),
+      );
+      oscillators.push(series);
+      if (!first) first = series;
+    }
+    if (!first) return;
+    for (const l of pane.levels || []) {
+      first.createPriceLine({
+        price: l.v,
+        color: l.color,
+        lineWidth: 1,
+        lineStyle: LWC.LineStyle.Dashed,
+        axisLabelVisible: false,
+      });
+    }
+    first.attachPrimitive(new PaneTitle(pane.title || ''));
+  }
+
   // ---- Render ----------------------------------------------------------
 
   function clearIndicators() {
@@ -790,8 +877,10 @@
     if (impulse) {
       chart.removeSeries(impulse);
       impulse = null;
-      while (chart.panes().length > 1) chart.removePane(1);
     }
+    for (const o of oscillators) chart.removeSeries(o);
+    oscillators = [];
+    while (chart.panes().length > 1) chart.removePane(1);
     if (volume) {
       chart.removeSeries(volume.bars);
       if (volume.ma) chart.removeSeries(volume.ma);
@@ -887,6 +976,27 @@
       impulse.setData(payload.impulse.rows.map((r) => ({ time: r.t, value: 0 })));
       impulse.attachPrimitive(new ImpulsePrimitive(payload.impulse));
       chart.panes()[1].setHeight(impulsePane);
+    }
+    let paneIndex = payload.impulse ? 2 : 1;
+    for (const p of payload.panes || []) {
+      if (!p.series || !p.series.some((s) => s.points.length)) continue;
+      addOscillator(p, paneIndex, p.decimals);
+      paneIndex++;
+    }
+    // Heights once every pane exists: setting one while adding the next
+    // gets redistributed.
+    // Sizes by stretch factor (pixels here), so each pane keeps its own
+    // height and the candles get the rest.
+    const panes = chart.panes();
+    if (panes.length > 1) {
+      let used = 0;
+      for (let i = 1; i < panes.length; i++) {
+        const h = payload.impulse && i === 1 ? impulsePane : oscillatorPane;
+        panes[i].setStretchFactor(h);
+        used += h;
+      }
+      const total = document.getElementById('chart').clientHeight || 600;
+      panes[0].setStretchFactor(Math.max(total * 0.4, total - used));
     }
 
     tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));

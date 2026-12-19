@@ -123,4 +123,83 @@ void main() {
       expect(tk([1, 2, 4]).last, 1);
     });
   });
+
+  group('oscillators', () {
+    final rising = [for (var i = 0; i < 200; i++) i.toDouble()];
+
+    test('MACD on a steady rise settles at the gap between the EMA lags', () {
+      // An n-bar EMA of a line rising 1 a bar lags it by (n - 1) / 2.
+      final m = macd(rising);
+      expect(m.macd[24], isNull);
+      expect(m.macd[25], isNotNull);
+      expect(m.signal[25 + 7], isNull);
+      expect(m.signal[25 + 8], isNotNull);
+      expect(m.macd.last, closeTo(12.5 - 5.5, 1e-6));
+      expect(m.signal.last, closeTo(7, 1e-6));
+      expect(m.histogram.last, closeTo(0, 1e-6));
+    });
+
+    test("RSI uses Wilder's smoothing: 100 on gains only, 50 when even", () {
+      final r = rsi(rising, 14);
+      expect(r[13], isNull);
+      expect(r[14], 100);
+      final zigzag = [for (var i = 0; i < 60; i++) i.isEven ? 10.0 : 11.0];
+      expect(rsi(zigzag, 14)[14], closeTo(50, 1e-9));
+      // A known case: 7 gains of 1 and 7 losses of 1, then a gain of 2.
+      final seq = [for (var i = 0; i < 15; i++) i.isEven ? 10.0 : 11.0, 12.0];
+      // avg gain (7/14 * 13 + 2) / 14, avg loss (7/14 * 13) / 14.
+      final g = (0.5 * 13 + 2) / 14;
+      final l = (0.5 * 13) / 14;
+      expect(rsi(seq, 14).last, closeTo(100 - 100 / (1 + g / l), 1e-9));
+    });
+
+    test('Stochastic is 100 at the top of the range, %D trails %K', () {
+      final s = stochastic(rising, rising, rising, n: 14, smooth: 3, signal: 3);
+      expect(s.k[14], isNull);
+      expect(s.k[15], 100);
+      expect(s.d[17], 100);
+      expect(s.d[16], isNull);
+      final lows = [for (var i = 0; i < 30; i++) 1.0];
+      final highs = [for (var i = 0; i < 30; i++) 3.0];
+      final closes = [for (var i = 0; i < 30; i++) 2.0];
+      expect(stochastic(highs, lows, closes, smooth: 1).k.last, 50);
+    });
+
+    test('RAVI is the fast-slow MA gap in percent of the slow MA', () {
+      expect(ravi([for (var i = 0; i < 70; i++) 5.0]).last, 0);
+      final r = ravi(rising, fast: 7, slow: 65);
+      expect(r[63], isNull);
+      // At bar 199: SMA 7 = 196, SMA 65 = 167.
+      expect(r.last, closeTo(100 * (196 - 167) / 167, 1e-9));
+    });
+
+    test('BB %B is 0 at the lower band and 1 at the upper', () {
+      final values = <double>[2, 4, 4, 4, 5, 5, 7, 9];
+      // Bands 1 and 9 (see the Bollinger test): 9 sits on the upper band.
+      expect(bollingerPercentB(values, n: 8).last, 1);
+      // Same bands the other way round: 2 is an eighth of the way up.
+      expect(bollingerPercentB(values.reversed.toList(), n: 8).last, 0.125);
+      expect(bollingerPercentB([1, 1, 1], n: 3).last, 0.5);
+    });
+
+    test('squeeze momentum and state', () {
+      // On a steady rise the close sits (n - 1) / 2 above the mean of the
+      // mid range and the SMA, so the regression ends there too.
+      final s = squeeze(rising, rising, rising, n: 20);
+      expect(s.momentum[37], isNull);
+      expect(s.momentum[38], closeTo(9.5, 1e-9));
+      expect(s.momentum.last, closeTo(9.5, 1e-9));
+      // The trend's bands are wider than the channel: fired.
+      expect(s.state.last, SqueezeState.off);
+      // Wide bars but closes that barely move: bands inside the channel.
+      final closes = [for (var i = 0; i < 40; i++) i.isEven ? 10.0 : 10.1];
+      final tight = squeeze(
+        [for (final c in closes) c + 1],
+        [for (final c in closes) c - 1],
+        closes,
+      );
+      expect(tight.state[18], isNull);
+      expect(tight.state.last, SqueezeState.on);
+    });
+  });
 }

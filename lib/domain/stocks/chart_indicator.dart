@@ -10,7 +10,13 @@ enum IndicatorKind {
   ichimoku('Ichimoku Cloud', 'Ichimoku'),
   volume('Volume', 'Vol'),
   impulse('Ichimoku Impulse', 'Impulse'),
-  tpo('TPO profiles', 'TPO');
+  tpo('TPO profiles', 'TPO'),
+  macd('MACD', 'MACD'),
+  rsi('Relative Strength Index', 'RSI'),
+  stoch('Stochastic', 'Stoch'),
+  ravi('RAVI (Range Action Verification Index)', 'RAVI'),
+  bbPercent('Bollinger Bands %B', 'BB %B'),
+  squeeze('Squeeze Momentum', 'Squeeze');
 
   const IndicatorKind(this.title, this.short);
 
@@ -28,7 +34,24 @@ enum IndicatorKind {
   bool get hasIchimokuPeriods => this == ichimoku || this == impulse;
 
   /// Has a price source and length to set.
-  bool get hasSource => this == sma || this == ema || this == bb;
+  bool get hasSource =>
+      this == sma ||
+      this == ema ||
+      this == bb ||
+      this == rsi ||
+      this == bbPercent;
+
+  /// Drawn in its own pane under the chart rather than over the candles.
+  bool get oscillator =>
+      this == macd ||
+      this == rsi ||
+      this == stoch ||
+      this == ravi ||
+      this == bbPercent ||
+      this == squeeze;
+
+  /// Has a fast and a slow period to set.
+  bool get hasFastSlow => this == macd || this == ravi;
 }
 
 /// How TPO rows are drawn.
@@ -85,6 +108,11 @@ class IndicatorConfig extends Equatable {
     this.pocColor = 0xF2D9534F,
     this.tpoOpacity = 30,
     this.impulseLabels = false,
+    this.fast = 12,
+    this.slow = 26,
+    this.signal = 9,
+    this.smooth = 3,
+    this.kcWidth = 1.5,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -94,9 +122,19 @@ class IndicatorConfig extends Equatable {
         kind: kind,
         length: switch (kind) {
           IndicatorKind.ema => 9,
+          IndicatorKind.rsi || IndicatorKind.stoch => 14,
           _ => 20,
         },
-        color: color,
+        fast: kind == IndicatorKind.ravi ? 7 : 12,
+        slow: kind == IndicatorKind.ravi ? 65 : 26,
+        signal: kind == IndicatorKind.stoch ? 3 : 9,
+        color: switch (kind) {
+          IndicatorKind.macd || IndicatorKind.stoch => 0xFF2962FF,
+          IndicatorKind.rsi => 0xFF7E57C2,
+          IndicatorKind.ravi => 0xFF00897B,
+          IndicatorKind.bbPercent => 0xFF0891B2,
+          _ => color,
+        },
       );
 
   final int id;
@@ -158,6 +196,19 @@ class IndicatorConfig extends Equatable {
   /// blocks.
   final bool impulseLabels;
 
+  /// MACD and RAVI: the fast and slow periods.
+  final int fast;
+  final int slow;
+
+  /// MACD signal line period, and the Stochastic %D period.
+  final int signal;
+
+  /// Stochastic: the %K smoothing.
+  final int smooth;
+
+  /// Squeeze: the Keltner channel width in average true ranges.
+  final double kcWidth;
+
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
     IndicatorKind.sma || IndicatorKind.ema =>
@@ -169,6 +220,15 @@ class IndicatorConfig extends Equatable {
     IndicatorKind.impulse => 'Impulse $conversion $base $spanB $displacement',
     IndicatorKind.tpo =>
       'TPO $months ${tpoPeriod.name}${months == 1 ? '' : 's'}',
+    IndicatorKind.macd => 'MACD $fast $slow $signal',
+    IndicatorKind.rsi =>
+      'RSI $length${source == PriceSource.close ? '' : ' ${source.name}'}',
+    IndicatorKind.stoch => 'Stoch $length $smooth $signal',
+    IndicatorKind.ravi => 'RAVI $fast $slow',
+    IndicatorKind.bbPercent =>
+      'BB %B $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
+    IndicatorKind.squeeze =>
+      'Squeeze $length ${_trim(stdDev)} ${_trim(kcWidth)}',
   };
 
   static String _trim(double v) =>
@@ -177,10 +237,16 @@ class IndicatorConfig extends Equatable {
   /// The settings a user can type, checked: every period at least 1 (2 for
   /// averages) and at most 500, the band width above 0 and at most 10.
   String? get problem {
-    if (kind.hasSource || kind == IndicatorKind.volume) {
+    if (kind.hasSource ||
+        kind == IndicatorKind.volume ||
+        kind == IndicatorKind.stoch ||
+        kind == IndicatorKind.squeeze) {
       if (length < 1 || length > 500) return 'Length must be 1 to 500.';
     }
-    if (kind == IndicatorKind.bb && (stdDev <= 0 || stdDev > 10)) {
+    if ((kind == IndicatorKind.bb ||
+            kind == IndicatorKind.bbPercent ||
+            kind == IndicatorKind.squeeze) &&
+        (stdDev <= 0 || stdDev > 10)) {
       return 'Std dev must be above 0 and at most 10.';
     }
     if (kind.hasIchimokuPeriods) {
@@ -199,6 +265,22 @@ class IndicatorConfig extends Equatable {
     }
     if (kind == IndicatorKind.tpo && (tpoOpacity < 5 || tpoOpacity > 100)) {
       return 'Opacity must be 0.05 to 1.';
+    }
+    if (kind.hasFastSlow) {
+      if (fast < 1 || fast > 500 || slow < 1 || slow > 500) {
+        return 'Fast and slow must be 1 to 500.';
+      }
+      if (fast >= slow) return 'Fast must be shorter than slow.';
+    }
+    if ((kind == IndicatorKind.macd || kind == IndicatorKind.stoch) &&
+        (signal < 1 || signal > 500)) {
+      return 'Signal must be 1 to 500.';
+    }
+    if (kind == IndicatorKind.stoch && (smooth < 1 || smooth > 500)) {
+      return '%K smoothing must be 1 to 500.';
+    }
+    if (kind == IndicatorKind.squeeze && (kcWidth <= 0 || kcWidth > 10)) {
+      return 'Keltner width must be above 0 and at most 10.';
     }
     return null;
   }
@@ -225,6 +307,11 @@ class IndicatorConfig extends Equatable {
     int? pocColor,
     int? tpoOpacity,
     bool? impulseLabels,
+    int? fast,
+    int? slow,
+    int? signal,
+    int? smooth,
+    double? kcWidth,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -249,6 +336,11 @@ class IndicatorConfig extends Equatable {
     pocColor: pocColor ?? this.pocColor,
     tpoOpacity: tpoOpacity ?? this.tpoOpacity,
     impulseLabels: impulseLabels ?? this.impulseLabels,
+    fast: fast ?? this.fast,
+    slow: slow ?? this.slow,
+    signal: signal ?? this.signal,
+    smooth: smooth ?? this.smooth,
+    kcWidth: kcWidth ?? this.kcWidth,
   );
 
   Map<String, Object> toJson() => {
@@ -275,6 +367,11 @@ class IndicatorConfig extends Equatable {
     'pocColor': pocColor,
     'tpoOpacity': tpoOpacity,
     'impulseLabels': impulseLabels,
+    'fast': fast,
+    'slow': slow,
+    'signal': signal,
+    'smooth': smooth,
+    'kcWidth': kcWidth,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -314,6 +411,11 @@ class IndicatorConfig extends Equatable {
       pocColor: i('pocColor', 0xF2D9534F),
       tpoOpacity: i('tpoOpacity', 30),
       impulseLabels: json['impulseLabels'] as bool? ?? false,
+      fast: i('fast', 12),
+      slow: i('slow', 26),
+      signal: i('signal', 9),
+      smooth: i('smooth', 3),
+      kcWidth: f('kcWidth', 1.5),
     );
   }
 
@@ -357,5 +459,10 @@ class IndicatorConfig extends Equatable {
     pocColor,
     tpoOpacity,
     impulseLabels,
+    fast,
+    slow,
+    signal,
+    smooth,
+    kcWidth,
   ];
 }

@@ -227,12 +227,76 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
-        if (kind == IndicatorKind.bb) ...[
+        if (kind == IndicatorKind.stoch || kind == IndicatorKind.squeeze) ...[
           number(
-            'Std dev',
+            kind == IndicatorKind.stoch ? '%K length' : 'Length',
+            first.length,
+            (v) => config.copyWith(length: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind.hasFastSlow) ...[
+          number(
+            kind == IndicatorKind.macd ? 'Fast length' : 'Fast MA length',
+            first.fast,
+            (v) => config.copyWith(fast: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          number(
+            kind == IndicatorKind.macd ? 'Slow length' : 'Slow MA length',
+            first.slow,
+            (v) => config.copyWith(slow: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.stoch) ...[
+          number(
+            '%K smoothing',
+            first.smooth,
+            (v) => config.copyWith(smooth: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.macd || kind == IndicatorKind.stoch) ...[
+          number(
+            kind == IndicatorKind.macd ? 'Signal smoothing' : '%D smoothing',
+            first.signal,
+            (v) => config.copyWith(signal: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.bb ||
+            kind == IndicatorKind.bbPercent ||
+            kind == IndicatorKind.squeeze) ...[
+          number(
+            kind == IndicatorKind.squeeze ? 'BB std dev' : 'Std dev',
             first.stdDev,
             (v) => config.copyWith(stdDev: v.toDouble()),
             decimal: true,
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind == IndicatorKind.squeeze) ...[
+          number(
+            'Keltner width (ATR)',
+            first.kcWidth,
+            (v) => config.copyWith(kcWidth: v.toDouble()),
+            decimal: true,
+          ),
+          const MinimalGap(MinimalSpacing.s4),
+          Text(
+            'Bars above zero show momentum up (bright while it grows), '
+            'below zero down. The dots on the zero line are black while '
+            'the Bollinger bands sit inside the Keltner channel (a '
+            'squeeze), grey once it fires, and blue otherwise.',
+            style: t.text.caption.copyWith(color: t.mutedForeground),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+        if (kind.oscillator) ...[
+          Text(
+            'Drawn in its own pane under the chart (TradingView chart only).',
+            style: t.text.caption.copyWith(color: t.mutedForeground),
           ),
           const MinimalGap(MinimalSpacing.s12),
         ],
@@ -403,7 +467,9 @@ class _IndicatorSettings extends HookWidget {
             ],
           ),
         ],
-        if (kind != IndicatorKind.tpo && kind != IndicatorKind.impulse) ...[
+        if (kind != IndicatorKind.tpo &&
+            kind != IndicatorKind.impulse &&
+            kind != IndicatorKind.squeeze) ...[
           Text('Line width', style: context.minimalTheme.text.label),
           const MinimalGap(MinimalSpacing.s8),
           MinimalSegmentedButton<double>(
