@@ -92,7 +92,7 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.9:** the stock chart's legend shows the open,
+            **New in 2.8.0:** the stock chart's legend shows the open,
             high, low and close of the bar under the pointer, with each
             indicator's values beside its name, as on TradingView.
             The Indicators menu is now grouped (Favourites, Overlay,
