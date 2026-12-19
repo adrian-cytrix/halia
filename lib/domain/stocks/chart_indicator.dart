@@ -2,6 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import 'market_profile.dart';
 import 'plot_style.dart';
+import 'weekly_bars.dart';
 
 /// The kinds of indicator the stock chart can draw.
 enum IndicatorKind {
@@ -212,6 +213,8 @@ class IndicatorConfig extends Equatable {
     this.scaleLabels = true,
     this.onDaily = true,
     this.onWeekly = true,
+    this.onMonthly = true,
+    this.onQuarterly = true,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -355,8 +358,17 @@ class IndicatorConfig extends Equatable {
   final bool onDaily;
   final bool onWeekly;
 
-  /// Whether the indicator is drawn on daily (or [weekly]) bars.
-  bool shownOn({required bool weekly}) => weekly ? onWeekly : onDaily;
+  /// Shown on monthly bars, and on 3-month bars.
+  final bool onMonthly;
+  final bool onQuarterly;
+
+  /// Whether the indicator is drawn on bars of [size].
+  bool shownOn(BarSize size) => switch (size) {
+    BarSize.day => onDaily,
+    BarSize.week => onWeekly,
+    BarSize.month => onMonthly,
+    BarSize.quarter => onQuarterly,
+  };
 
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
@@ -455,8 +467,8 @@ class IndicatorConfig extends Equatable {
       }
     }
     if (precision < -1 || precision > 8) return 'Precision must be 0 to 8.';
-    if (!onDaily && !onWeekly) {
-      return 'Show it on daily or weekly bars, or remove it.';
+    if (!onDaily && !onWeekly && !onMonthly && !onQuarterly) {
+      return 'Show it on at least one timeframe, or remove it.';
     }
     if (kind == IndicatorKind.psar &&
         (step <= 0 || step > 1 || maxStep < step || maxStep > 1)) {
@@ -500,6 +512,8 @@ class IndicatorConfig extends Equatable {
     bool? scaleLabels,
     bool? onDaily,
     bool? onWeekly,
+    bool? onMonthly,
+    bool? onQuarterly,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -536,6 +550,8 @@ class IndicatorConfig extends Equatable {
     scaleLabels: scaleLabels ?? this.scaleLabels,
     onDaily: onDaily ?? this.onDaily,
     onWeekly: onWeekly ?? this.onWeekly,
+    onMonthly: onMonthly ?? this.onMonthly,
+    onQuarterly: onQuarterly ?? this.onQuarterly,
   );
 
   /// This indicator with plot [id] changed to [style] (or back to its
@@ -620,6 +636,8 @@ class IndicatorConfig extends Equatable {
     'scaleLabels': scaleLabels,
     'onDaily': onDaily,
     'onWeekly': onWeekly,
+    'onMonthly': onMonthly,
+    'onQuarterly': onQuarterly,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -677,6 +695,8 @@ class IndicatorConfig extends Equatable {
       scaleLabels: json['scaleLabels'] as bool? ?? true,
       onDaily: json['onDaily'] as bool? ?? true,
       onWeekly: json['onWeekly'] as bool? ?? true,
+      onMonthly: json['onMonthly'] as bool? ?? true,
+      onQuarterly: json['onQuarterly'] as bool? ?? true,
     );
   }
 
@@ -732,5 +752,7 @@ class IndicatorConfig extends Equatable {
     scaleLabels,
     onDaily,
     onWeekly,
+    onMonthly,
+    onQuarterly,
   ];
 }

@@ -23,7 +23,7 @@
   let lastKey = null;
   let draw = null;
   let barTimes = [];
-  let weekly = false;
+  let step = 'day';
 
   function post(message) {
     try {
@@ -162,14 +162,28 @@
     d.setUTCDate(d.getUTCDate() + n);
     return d.toISOString().slice(0, 10);
   }
+  // The next bar's date after [d]: a weekday, a week, a month or a quarter
+  // later, by the chart's bar size.
+  function nextBar(d) {
+    if (step === 'month' || step === 'quarter') {
+      const x = new Date(d + 'T00:00:00Z');
+      const months = step === 'month' ? 1 : 3;
+      return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + months, 1)).toISOString().slice(0, 10);
+    }
+    if (step === 'week') return addDays(d, 7);
+    let n = addDays(d, 1);
+    for (;;) {
+      const wd = new Date(n + 'T00:00:00Z').getUTCDay();
+      if (wd !== 0 && wd !== 6) return n;
+      n = addDays(n, 1);
+    }
+  }
   function stepsAfterLast(t) {
     const last = barTimes[barTimes.length - 1];
     let n = 0;
     let d = last;
     while (d < t && n < 2000) {
-      d = addDays(d, weekly ? 7 : 1);
-      const wd = new Date(d + 'T00:00:00Z').getUTCDay();
-      if (!weekly && (wd === 0 || wd === 6)) continue;
+      d = nextBar(d);
       n++;
     }
     return n;
@@ -196,9 +210,7 @@
     let d = barTimes[last];
     let n = i - last;
     while (n > 0) {
-      d = addDays(d, weekly ? 7 : 1);
-      const wd = new Date(d + 'T00:00:00Z').getUTCDay();
-      if (!weekly && (wd === 0 || wd === 6)) continue;
+      d = nextBar(d);
       n--;
     }
     return d;
@@ -1004,7 +1016,7 @@
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
     barTimes = payload.bars.map((b) => b.t);
-    weekly = !!payload.weekly;
+    step = payload.step || (payload.weekly ? 'week' : 'day');
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
     });

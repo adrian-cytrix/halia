@@ -45,4 +45,34 @@ void main() {
     expect(weeks.length, inInclusiveRange(156, 158));
     expect(weeks.every((w) => w.day.weekday <= DateTime.friday), isTrue);
   });
+
+  test('monthly and 3-month bars', () {
+    final days = sampleBars(days: 783);
+    final months = barsOf(days, BarSize.month);
+    final quarters = barsOf(days, BarSize.quarter);
+    expect(months.length, inInclusiveRange(36, 37));
+    expect(quarters.length, inInclusiveRange(12, 13));
+    // Each opens on its first trading day, with the period's high and low.
+    final m = months[1];
+    final inMonth = [
+      for (final d in days)
+        if (d.day.year == m.day.year &&
+            d.day.month == m.day.month &&
+            d.day.weekday <= DateTime.friday &&
+            d.volume > 0)
+          d,
+    ];
+    expect(m.day, inMonth.first.day);
+    expect(m.open, inMonth.first.open);
+    expect(m.close, inMonth.last.close);
+    expect(m.high, inMonth.map((d) => d.high).reduce((a, b) => a > b ? a : b));
+    expect(m.volume, inMonth.fold<int>(0, (s, d) => s + d.volume));
+    expect(
+      {for (final q in quarters) (q.day.month - 1) ~/ 3}.length,
+      lessThanOrEqualTo(4),
+    );
+    expect(BarSize.quarter.startOf(DateTime(2026, 8, 19)), DateTime(2026, 7));
+    expect(BarSize.quarter.next(DateTime(2026, 10)), DateTime(2027));
+    expect(BarSize.day.of(days), same(days));
+  });
 }

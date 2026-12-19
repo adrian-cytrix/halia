@@ -6,6 +6,7 @@ import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../../domain/stocks/plot_style.dart';
+import '../../domain/stocks/weekly_bars.dart';
 
 /// The Ichimoku cloud's colour where span A is under span B.
 abstract final class _Ichimoku {
@@ -19,7 +20,8 @@ abstract final class _Ichimoku {
 /// line and the TPO profiles. The page only draws. Numbers are display-only
 /// doubles; nothing here is money.
 abstract final class ChartPayload {
-  /// [history] is every bar at the chart's bar size (daily or weekly),
+  /// [history] is every bar at the chart's bar [size] (daily, weekly,
+  /// monthly or quarterly),
   /// oldest first, so the user can scroll back; the chart opens on the bars
   /// from `history[start]`. [daily] is the daily series the TPO profiles are
   /// built from. [key] changes when the chart should reset its zoom (a new
@@ -27,22 +29,21 @@ abstract final class ChartPayload {
   static Map<String, Object?> build({
     required List<PriceBar> history,
     required int start,
-    required bool weekly,
+    BarSize size = BarSize.day,
     required List<PriceBar> daily,
     required List<IndicatorConfig> indicators,
     required String key,
   }) {
     if (history.isEmpty) return {'bars': const <Object>[]};
     final times = [for (final b in history) day(b.day)];
-    // Business days (or weeks) after the last bar, for the Ichimoku cloud.
+    // Business days (or weeks, months, quarters) after the last bar, for
+    // the Ichimoku cloud.
     List<String> ahead(int n) {
       final out = <String>[];
-      var d = history.last.day;
+      var d = size.startOf(history.last.day);
       while (out.length < n) {
-        d = weekly
-            ? DateTime(d.year, d.month, d.day + 7)
-            : DateTime(d.year, d.month, d.day + 1);
-        if (!weekly && d.weekday > DateTime.friday) continue;
+        d = size.next(d);
+        if (size == BarSize.day && d.weekday > DateTime.friday) continue;
         out.add(day(d));
       }
       return out;
@@ -473,14 +474,14 @@ abstract final class ChartPayload {
             });
           }
         case IndicatorKind.tpo:
-          // With weekly bars a profile spans the bars of the weeks its days
-          // fall in; each weekly bar is dated on its week's first trading day.
-          final weekBar = {
-            for (final (i, b) in history.indexed)
-              TpoPeriod.week.startOf(b.day): times[i],
+          // With weekly (monthly, quarterly) bars a profile spans the bars
+          // of the periods its days fall in; each bar is dated on its
+          // period's first trading day.
+          final barOf = {
+            for (final (i, b) in history.indexed) size.startOf(b.day): times[i],
           };
           String at(DateTime d) =>
-              weekly ? weekBar[TpoPeriod.week.startOf(d)] ?? day(d) : day(d);
+              size == BarSize.day ? day(d) : barOf[size.startOf(d)] ?? day(d);
           profiles = [for (final p in profilesFor(daily, c)) profile(p, at)];
           tpo = {
             'mode': c.tpoStyle.name,
@@ -503,7 +504,8 @@ abstract final class ChartPayload {
 
     return {
       'key': key,
-      'weekly': weekly,
+      'weekly': size == BarSize.week,
+      'step': size.name,
       'decimals': decimals,
       'from': times[start.clamp(0, times.length - 1)],
       'bars': [

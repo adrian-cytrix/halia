@@ -9,6 +9,7 @@ import '../../domain/stocks/chart_indicator.dart';
 import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/weekly_bars.dart';
 import 'charts.dart';
 
 /// Daily candlesticks and the monthly TPO profile of one stock, drawn with
@@ -140,7 +141,7 @@ class CandlestickPanel extends StatelessWidget {
     super.key,
     required this.bars,
     this.profiles = const [],
-    this.weekly = false,
+    this.size = BarSize.day,
     this.indicators = const [],
     this.history,
     this.from = 0,
@@ -154,8 +155,9 @@ class CandlestickPanel extends StatelessWidget {
   final List<PriceBar>? history;
   final int from;
 
-  /// Each bar is a week, dated on its first trading day.
-  final bool weekly;
+  /// What each bar covers; a bar longer than a day is dated on its first
+  /// trading day.
+  final BarSize size;
   final List<MarketProfile> profiles;
 
   /// Room the price axis takes on the right and the dates below.
@@ -183,8 +185,8 @@ class CandlestickPanel extends StatelessWidget {
     final segments = <_ProfileSegment>[];
     for (final p in profiles) {
       // The bars that cover the profile's days (with weekly bars, the
-      // weeks they fall in).
-      DateTime at(DateTime d) => weekly ? TpoPeriod.week.startOf(d) : d;
+      // weeks they fall in, and so on).
+      DateTime at(DateTime d) => size.startOf(d);
       final first = at(p.days.first.day);
       final last = at(p.days.last.day);
       final inMonth = [
@@ -367,7 +369,12 @@ class CandlestickPanel extends StatelessWidget {
                       String p(double v) =>
                           v.toStringAsFixed(math.max(2, _decimalsFor(step)));
                       return CandlestickTooltipItem(
-                        '${weekly ? 'Week of ' : ''}${chartDay(b.day)}\n',
+                        '${switch (size) {
+                          BarSize.day => '',
+                          BarSize.week => 'Week of ',
+                          BarSize.month => 'Month of ',
+                          BarSize.quarter => 'Quarter of ',
+                        }}${chartDay(b.day)}\n',
                         textStyle: style.copyWith(fontWeight: FontWeight.w600),
                         textAlign: TextAlign.left,
                         children: [
