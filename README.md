@@ -50,7 +50,10 @@ Other platforms can be built from source (see *Getting started* below).
   (new in 2.6.0): daily candles from 1M to 1Y or 3Y weekly bars, the monthly
   TPO profile (POC and 70% value area) beside the candles and on them, one
   profile per month for as many months as you choose (2.6.1), and indicators you configure yourself (MA, EMA, Bollinger Bands, Ichimoku,
-  volume), with a full-screen mode.
+  volume), with a full-screen mode. On Windows (2.7.0) the chart is drawn by
+  TradingView Lightweight Charts, with weekly or monthly TPO profiles you can
+  style, and drawing tools (trend lines, horizontal lines, rectangles,
+  Fibonacci) saved for each stock.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.

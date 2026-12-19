@@ -92,7 +92,13 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.6.2:** fixes Halia closing straight away on start-up
+            **New in 2.7.0:** the stock chart on Windows is drawn by
+            TradingView Lightweight Charts. TPO profiles can cover a week or
+            a month, with your own value area, row size, style and colours.
+            Drawing tools (trend line, horizontal line, rectangle, Fibonacci)
+            are kept for each stock.
+
+            **2.6.2:** fixes Halia closing straight away on start-up
             in 2.5.0 to 2.6.1 (the receipt reader's Windows text recognition
             crashed while loading).
 
