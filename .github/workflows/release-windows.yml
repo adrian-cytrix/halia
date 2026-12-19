@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.1:** an Opacity setting for the TPO on the stock
+            **New in 2.7.2:** an Ichimoku Impulse indicator on the stock
+            chart: five rows of blocks under the volume (Tenkan, Kijun,
+            Chikou, Kumo, TK Mom), lime up, red down, blue neither.
+
+            **2.7.1:** an Opacity setting for the TPO on the stock
             chart (0.05 to 1, default 0.30), so the candles show through.
 
             **2.7.0:** the stock chart on Windows is drawn by
