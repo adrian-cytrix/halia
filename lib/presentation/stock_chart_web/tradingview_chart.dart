@@ -5,6 +5,7 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
 import '../../domain/stocks/chart_drawing.dart';
@@ -107,6 +108,14 @@ class _TradingViewChartState extends State<TradingViewChart> {
         widget.onDrawingsChanged?.call(items);
       case 'escape':
         widget.onEscape?.call();
+      case 'open':
+        // Only the TradingView credit link, in the user's browser.
+        if (message['url'] case final String url
+            when url == ChartPage.creditUrl) {
+          unawaited(
+            launchUrl(Uri.parse(url), mode: LaunchMode.externalApplication),
+          );
+        }
     }
   }
 

@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/domain/stocks/market_profile.dart';
@@ -109,6 +111,13 @@ void main() {
     final html = ChartPage.html(library: 'var a = "</script>";', app: 'b()');
     expect(html, contains(r'<\/script>'));
     expect(html, contains("default-src 'none'"));
+    // TradingView's credit is in the footer, since its logo is off.
+    expect(html, contains('href="${ChartPage.creditUrl}"'));
+    expect(html, contains('Charts by TradingView'));
+    expect(
+      File(ChartPage.appAsset).readAsStringSync(),
+      contains('attributionLogo: false'),
+    );
   });
 
   test('Ichimoku Impulse sends five rows for each bar', () {
