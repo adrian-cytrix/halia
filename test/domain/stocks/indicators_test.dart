@@ -100,5 +100,27 @@ void main() {
       final v = [for (var i = 0; i < 8; i++) i.toDouble(), 4.5];
       expect(run(v).last.kumo, 0);
     });
+
+    test('TK Mom follows the size of the gap, not its sign', () {
+      // Tenkan 1 (the close), Kijun 2: the gap is close - midpoint of two.
+      List<int?> tk(List<double> v) => [
+        for (final x in ichimokuImpulse(
+          v,
+          v,
+          v,
+          conversionPeriod: 1,
+          basePeriod: 2,
+          spanBPeriod: 2,
+          displacement: 2,
+        ))
+          x.tk,
+      ];
+      // Falling faster: the gap (below zero) widens, so up.
+      expect(tk([10, 9, 7]).last, 1);
+      // Falling slower: the gap narrows, so down.
+      expect(tk([10, 7, 6]).last, -1);
+      // Rising faster: up.
+      expect(tk([1, 2, 4]).last, 1);
+    });
   });
 }

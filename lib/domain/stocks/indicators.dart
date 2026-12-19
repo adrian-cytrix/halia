@@ -126,7 +126,9 @@ ichimoku(
 /// 4. Kumo: the close above the cloud now over the bar (the spans from
 ///    [displacement] - 1 bars back) with Span A over Span B ahead, or
 ///    below it with Span A under Span B.
-/// 5. TK Mom: Tenkan minus Kijun against the bar before (acceleration).
+/// 5. TK Mom: the size of the gap between Tenkan and Kijun against the bar
+///    before: up when it widens, down when it narrows, whichever side the
+///    Tenkan is on (acceleration).
 List<({int? tenkan, int? kijun, int? chikou, int? kumo, int? tk})>
 ichimokuImpulse(
   List<double> highs,
@@ -192,7 +194,7 @@ ichimokuImpulse(
           _ => null,
         },
         tk: spread(i) != null && spread(i - 1) != null
-            ? sign(spread(i)!, spread(i - 1)!)
+            ? sign(spread(i)!.abs(), spread(i - 1)!.abs())
             : null,
       ),
   ];
