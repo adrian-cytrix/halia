@@ -162,13 +162,13 @@ abstract final class ChartPayload {
             'flat': ImpulseInk.flat,
             'down': ImpulseInk.down,
             'labels': ImpulseInk.labels,
-            // One entry per bar: the four rows, top to bottom (null where
+            // One entry per bar: the five rows, top to bottom (null where
             // there isn't enough history yet).
             'rows': [
               for (final (i, r) in rows.indexed)
                 {
                   't': times[i],
-                  'r': [r.tenkan, r.kijun, r.chikou, r.kumo],
+                  'r': [r.tenkan, r.kijun, r.chikou, r.kumo, r.tk],
                 },
             ],
           };
@@ -315,5 +315,5 @@ abstract final class ImpulseInk {
   static const up = '#00E676';
   static const flat = '#2979FF';
   static const down = '#FF1744';
-  static const labels = ['Tenkan', 'Kijun', 'Chikou', 'Kumo'];
+  static const labels = ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom'];
 }

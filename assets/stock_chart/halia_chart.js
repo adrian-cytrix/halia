@@ -462,7 +462,7 @@
   // ---- Ichimoku Impulse (4-block matrix) -------------------------------
 
   // Height of the matrix's own pane, under the candles and volume.
-  const impulsePane = 64;
+  const impulsePane = 78;
 
   class ImpulsePrimitive {
     constructor(data) {
@@ -481,13 +481,14 @@
       const spacing = ts.options().barSpacing;
       target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
         const top = 2;
-        const rowH = (mediaSize.height - 4) / 4;
+        const n = (d.labels || []).length || 5;
+        const rowH = (mediaSize.height - 4) / n;
         const w = Math.max(1, spacing * 0.8);
         const gap = rowH > 6 ? 1.5 : 0.5;
         for (const bar of d.rows) {
           const x = ts.timeToCoordinate(bar.t);
           if (x === null || x < -w || x > mediaSize.width + w) continue;
-          for (let r = 0; r < 4; r++) {
+          for (let r = 0; r < n; r++) {
             const v = bar.r[r];
             if (v === null || v === undefined) continue;
             ctx.fillStyle = v > 0 ? d.up : v < 0 ? d.down : d.flat;
@@ -499,7 +500,7 @@
         ctx.font = `500 ${size}px Geist, "Segoe UI", sans-serif`;
         ctx.textAlign = 'right';
         ctx.textBaseline = 'middle';
-        for (let r = 0; r < 4; r++) {
+        for (let r = 0; r < n; r++) {
           const label = (d.labels || [])[r];
           if (!label) continue;
           const y = top + r * rowH + rowH / 2;

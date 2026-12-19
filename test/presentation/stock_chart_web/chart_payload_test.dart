@@ -111,7 +111,7 @@ void main() {
     expect(html, contains("default-src 'none'"));
   });
 
-  test('Ichimoku Impulse sends four rows for each bar', () {
+  test('Ichimoku Impulse sends five rows for each bar', () {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
@@ -123,9 +123,9 @@ void main() {
     final impulse = p['impulse']! as Map<String, Object?>;
     final rows = (impulse['rows']! as List).cast<Map<String, Object?>>();
     expect(rows, hasLength(daily.length));
-    expect(rows.first['r'], [null, null, null, null]);
+    expect(rows.first['r'], [null, null, null, null, null]);
     expect(rows.last['r'], everyElement(isIn([-1, 0, 1])));
-    expect(impulse['labels'], ['Tenkan', 'Kijun', 'Chikou', 'Kumo']);
+    expect(impulse['labels'], ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom']);
     expect(p['volume'], isNull);
   });
 }

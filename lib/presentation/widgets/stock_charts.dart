@@ -476,7 +476,7 @@ class CandlestickPanel extends StatelessWidget {
                   ),
                 if (impulse != null)
                   SizedBox(
-                    height: math.max(36, c.maxHeight * 0.12),
+                    height: math.max(45, c.maxHeight * 0.14),
                     child: Padding(
                       padding: const EdgeInsets.only(top: MinimalSpacing.s4),
                       child: CustomPaint(
@@ -684,8 +684,8 @@ class _IndicatorLines {
   }
 }
 
-/// The Ichimoku Impulse matrix under the candles: four rows of blocks on
-/// the candles' x positions (Tenkan, Kijun, Chikou, Kumo), lime for up,
+/// The Ichimoku Impulse matrix under the candles: five rows of blocks on
+/// the candles' x positions (Tenkan, Kijun, Chikou, Kumo, TK Mom), lime for up,
 /// red for down, blue for neither, with the row names on the right.
 class _ImpulsePainter extends CustomPainter {
   _ImpulsePainter({
@@ -696,23 +696,29 @@ class _ImpulsePainter extends CustomPainter {
     required this.label,
   });
 
-  final List<({int? tenkan, int? kijun, int? chikou, int? kumo})> rows;
+  final List<({int? tenkan, int? kijun, int? chikou, int? kumo, int? tk})> rows;
   final double maxX;
   final double rightAxis;
   final double bodyWidth;
   final TextStyle label;
 
-  static const names = ['Tenkan', 'Kijun', 'Chikou', 'Kumo'];
+  static const names = ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom'];
 
   @override
   void paint(Canvas canvas, Size size) {
     final plotW = size.width - rightAxis;
-    final rowH = size.height / 4;
+    final rowH = size.height / names.length;
     final gap = rowH > 6 ? 1.5 : 0.5;
     double x(int i) => (i + 0.5) / (maxX + 0.5) * plotW;
     final paint = Paint();
     for (final (i, r) in rows.indexed) {
-      for (final (j, v) in [r.tenkan, r.kijun, r.chikou, r.kumo].indexed) {
+      for (final (j, v) in [
+        r.tenkan,
+        r.kijun,
+        r.chikou,
+        r.kumo,
+        r.tk,
+      ].indexed) {
         if (v == null) continue;
         paint.color = v > 0
             ? CandleInk.impulseUp

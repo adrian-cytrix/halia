@@ -44,7 +44,7 @@ void main() {
   group('ichimokuImpulse', () {
     // Short periods so each row can be worked out by hand: Tenkan 2,
     // Kijun 3, Span B 4, displacement 3 (so "back" is 2 bars).
-    List<({int? tenkan, int? kijun, int? chikou, int? kumo})> run(
+    List<({int? tenkan, int? kijun, int? chikou, int? kumo, int? tk})> run(
       List<double> v,
     ) => ichimokuImpulse(
       v,
@@ -73,6 +73,11 @@ void main() {
         [for (final x in r) x.chikou],
         [null, null, 1, 1, 1, 1, 1, 1, 1, 1],
       );
+      // Tenkan - Kijun is a constant 0.5 from bar 2: no acceleration.
+      expect(
+        [for (final x in r) x.tk],
+        [null, null, null, 0, 0, 0, 0, 0, 0, 0],
+      );
       // Span B from bar 3, so the cloud over the bar (2 back) from bar 5.
       expect(
         [for (final x in r) x.kumo],
@@ -82,12 +87,12 @@ void main() {
 
     test('a steady fall is down', () {
       final r = run([for (var i = 10; i > 0; i--) i.toDouble()]);
-      expect(r.last, (tenkan: -1, kijun: -1, chikou: -1, kumo: -1));
+      expect(r.last, (tenkan: -1, kijun: -1, chikou: -1, kumo: -1, tk: 0));
     });
 
     test('a flat price is neither', () {
       final r = run(List.filled(10, 5));
-      expect(r.last, (tenkan: 0, kijun: 0, chikou: 0, kumo: 0));
+      expect(r.last, (tenkan: 0, kijun: 0, chikou: 0, kumo: 0, tk: 0));
     });
 
     test('price in the cloud is neither, however the spans lie', () {

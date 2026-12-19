@@ -114,7 +114,7 @@ ichimoku(
   );
 }
 
-/// The four rows of the "Ichimoku Impulse" block matrix, for each bar: 1 is
+/// The five rows of the "Ichimoku Impulse" block matrix, for each bar: 1 is
 /// up (lime), 0 neutral (blue), -1 down (red), null where there isn't
 /// enough history yet. From the Pine Script indicator, with the faster
 /// Tenkan slope on top in place of the TK spread:
@@ -126,7 +126,9 @@ ichimoku(
 /// 4. Kumo: the close above the cloud now over the bar (the spans from
 ///    [displacement] - 1 bars back) with Span A over Span B ahead, or
 ///    below it with Span A under Span B.
-List<({int? tenkan, int? kijun, int? chikou, int? kumo})> ichimokuImpulse(
+/// 5. TK Mom: Tenkan minus Kijun against the bar before (acceleration).
+List<({int? tenkan, int? kijun, int? chikou, int? kumo, int? tk})>
+ichimokuImpulse(
   List<double> highs,
   List<double> lows,
   List<double> closes, {
@@ -159,6 +161,9 @@ List<({int? tenkan, int? kijun, int? chikou, int? kumo})> ichimokuImpulse(
   final spanB = [for (var i = 0; i < len; i++) mid(i, spanBPeriod)];
   int? slope(List<double?> v, int i) =>
       i > 0 && v[i] != null && v[i - 1] != null ? sign(v[i]!, v[i - 1]!) : null;
+  double? spread(int i) => i >= 0 && tenkan[i] != null && kijun[i] != null
+      ? tenkan[i]! - kijun[i]!
+      : null;
   final back = displacement - 1;
   return [
     for (var i = 0; i < len; i++)
@@ -186,6 +191,9 @@ List<({int? tenkan, int? kijun, int? chikou, int? kumo})> ichimokuImpulse(
                 : 0,
           _ => null,
         },
+        tk: spread(i) != null && spread(i - 1) != null
+            ? sign(spread(i)!, spread(i - 1)!)
+            : null,
       ),
   ];
 }
