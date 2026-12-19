@@ -9,7 +9,9 @@ import '../../data/core/expense_analytics.dart';
 import '../../domain/analytics/cash_flow.dart';
 import '../../domain/analytics/period.dart';
 import '../../domain/analytics/spending_insights.dart';
+import '../../domain/models/account.dart';
 import '../../domain/models/expense.dart';
+import '../../domain/models/income.dart';
 import '../../domain/models/stock_transaction.dart';
 import '../../domain/money/money.dart';
 import '../bloc/account/account_bloc.dart';
@@ -26,6 +28,7 @@ import '../theme/halia_theme.dart';
 import '../widgets/charts.dart';
 import '../widgets/lookups.dart';
 import '../widgets/private_amounts.dart';
+import '../widgets/wallet_filter.dart';
 import 'analytics_cash_flow_tab.dart';
 import 'analytics_dashboard.dart';
 import 'analytics_spending_charts.dart';
@@ -46,6 +49,7 @@ class AnalyticsScreen extends HookWidget {
     );
     final p = period.value;
     final tab = useState(0);
+    final wallet = useState(allWallets);
     final state = context.watch<ExpenseBloc>().state;
     final currency = watchDefaultCurrency(context);
     final categories = watchExpenseCategories(context);
@@ -64,12 +68,37 @@ class AnalyticsScreen extends HookWidget {
       Money.parse(v.toStringAsFixed(currency.scale), currency),
       hidden,
     );
+    final accounts = accountState is AccountLoaded
+        ? accountState.accounts
+        : const <Account>[];
+    // One wallet's records only, when one is picked. Transfers, trades and
+    // loan money still move that wallet's balance, so CashFlow gets them
+    // all and keeps the ones touching the wallet.
+    final w = accounts.any((a) => a.id == wallet.value)
+        ? wallet.value
+        : allWallets;
+    bool mine(String accountId) => w == allWallets || accountId == w;
+    final allExpenses = state is ExpenseLoaded
+        ? state.expenses
+        : const <Expense>[];
+    final allIncomes = incomeState is IncomeLoaded
+        ? incomeState.incomes
+        : const <Income>[];
+    final expenses = [
+      for (final e in allExpenses)
+        if (mine(e.accountId)) e,
+    ];
+    final incomes = [
+      for (final i in allIncomes)
+        if (mine(i.accountId)) i,
+    ];
     final flow = CashFlow(
-      expenses: state is ExpenseLoaded ? state.expenses : const [],
-      incomes: incomeState is IncomeLoaded ? incomeState.incomes : const [],
-      accounts: accountState is AccountLoaded
-          ? accountState.accounts
-          : const [],
+      expenses: expenses,
+      incomes: incomes,
+      accounts: [
+        for (final a in accounts)
+          if (mine(a.id)) a,
+      ],
       transfers: transferState is TransferLoaded
           ? transferState.transfers
           : const [],
@@ -85,10 +114,8 @@ class AnalyticsScreen extends HookWidget {
         ? null
         : SpendingInsights(
             expenses: expenses,
-            incomes: incomeState is IncomeLoaded
-                ? incomeState.incomes
-                : const [],
-            budgets: budgetState is BudgetLoaded
+            incomes: incomes,
+            budgets: budgetState is BudgetLoaded && w == allWallets
                 ? budgetState.budgets
                 : const [],
             currency: currency,
@@ -123,13 +150,16 @@ class AnalyticsScreen extends HookWidget {
             HaliaTheme.user(categoryById(incomeCategories, id).colorHex),
         expenseName: (id) => categoryById(categories, id).name,
       ),
-      ExpenseLoaded(:final expenses) when expenses.isEmpty =>
-        const MinimalEmptyState(
-          icon: LucideIcons.chartPie,
-          title: 'No spending yet',
-          body: 'Charts appear once you add expenses.',
-        ),
-      ExpenseLoaded(:final expenses) when dash => SpendingDashboard(
+      ExpenseLoaded() when expenses.isEmpty => MinimalEmptyState(
+        icon: LucideIcons.chartPie,
+        title: w == allWallets
+            ? 'No spending yet'
+            : 'No spending from this wallet',
+        body: w == allWallets
+            ? 'Charts appear once you add expenses.'
+            : 'Pick another wallet or All wallets.',
+      ),
+      ExpenseLoaded() when dash => SpendingDashboard(
         expenses: expenses,
         currency: currency,
         period: p,
@@ -141,22 +171,12 @@ class AnalyticsScreen extends HookWidget {
             HaliaTheme.user(categoryById(categories, id).colorHex),
         format: fmt,
       ),
-      ExpenseLoaded(:final expenses) => Column(
+      ExpenseLoaded() => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (!year && p.current)
             _Guidance(
-              insights: SpendingInsights(
-                expenses: expenses,
-                incomes: incomeState is IncomeLoaded
-                    ? incomeState.incomes
-                    : const [],
-                budgets: budgetState is BudgetLoaded
-                    ? budgetState.budgets
-                    : const [],
-                currency: currency,
-                now: now,
-              ),
+              insights: insightsFor(expenses)!,
               categoryName: (id) => categoryById(categories, id).name,
             ),
           _Charts(
@@ -194,9 +214,25 @@ class AnalyticsScreen extends HookWidget {
       onChanged: (i) => tab.value = i,
       padding: const EdgeInsets.symmetric(horizontal: MinimalSpacing.s16),
     );
+    // The picker spans every record, so changing the wallet keeps the
+    // month or year that is showing.
+    final first = CashFlow(
+      expenses: allExpenses,
+      incomes: allIncomes,
+      accounts: const [],
+      currency: currency,
+      now: today,
+    ).firstRecord;
+    final walletFilter = accounts.length > 1
+        ? WalletFilter(
+            accounts: accounts,
+            value: w,
+            onChanged: (v) => wallet.value = v,
+          )
+        : null;
     final picker = _PeriodPicker(
       period: p,
-      first: flow.firstRecord ?? today,
+      first: first ?? today,
       onChanged: (v) => period.value = v,
       inline: dash,
     );
@@ -218,8 +254,23 @@ class AnalyticsScreen extends HookWidget {
                   Row(
                     crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
-                      SizedBox(width: 340, child: tabs),
-                      const Spacer(),
+                      Expanded(
+                        child: Align(
+                          alignment: Alignment.centerLeft,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 340),
+                            child: tabs,
+                          ),
+                        ),
+                      ),
+                      if (walletFilter != null)
+                        Padding(
+                          padding: const EdgeInsets.only(
+                            left: MinimalSpacing.s16,
+                            bottom: MinimalSpacing.s8,
+                          ),
+                          child: SizedBox(width: 200, child: walletFilter),
+                        ),
                       picker,
                     ],
                   ),
@@ -228,7 +279,21 @@ class AnalyticsScreen extends HookWidget {
               )
             : Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [tabs, picker, body],
+                children: [
+                  tabs,
+                  if (walletFilter != null)
+                    Padding(
+                      padding: const EdgeInsets.fromLTRB(
+                        MinimalSpacing.s16,
+                        MinimalSpacing.s8,
+                        MinimalSpacing.s16,
+                        0,
+                      ),
+                      child: walletFilter,
+                    ),
+                  picker,
+                  body,
+                ],
               ),
       ),
     );
