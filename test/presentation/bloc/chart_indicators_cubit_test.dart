@@ -149,6 +149,7 @@ void main() {
       outsideColor: 0xFF16A34A,
       insideColor: 0xFF2563EB,
       pocColor: 0xFFDC2626,
+      tpoOpacity: 55,
     );
     expect(custom.label, 'TPO 12 weeks');
     expect(IndicatorConfig.fromJson(custom.toJson()), custom);
@@ -157,6 +158,9 @@ void main() {
     expect(old.valueArea, 70);
     expect(old.tpoStyle, TpoStyle.blocks);
     expect(old.showLevels, isTrue);
+    expect(old.tpoOpacity, 30);
+    expect(tpo.copyWith(tpoOpacity: 4).problem, isNotNull);
+    expect(tpo.copyWith(tpoOpacity: 101).problem, isNotNull);
     expect(tpo.copyWith(valueArea: 40).problem, isNotNull);
     expect(tpo.copyWith(rowTicks: -1).problem, isNotNull);
   });
