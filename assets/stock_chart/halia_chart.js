@@ -42,7 +42,9 @@
         textColor: '#6b7280',
         fontSize: 11,
         fontFamily: 'Geist, "Segoe UI", system-ui, sans-serif',
-        attributionLogo: true,
+        // The credit TradingView's licence asks for is the #credit link in
+        // the page footer, which opens tradingview.com in the browser.
+        attributionLogo: false,
       },
       grid: {
         vertLines: { visible: false },
@@ -84,6 +86,14 @@
       draw.click({ point });
     });
     chart.subscribeCrosshairMove((p) => draw.move(p));
+    // The TradingView credit opens in the user's browser, not in the chart.
+    const credit = document.getElementById('credit');
+    if (credit) {
+      credit.addEventListener('click', (e) => {
+        e.preventDefault();
+        post({ type: 'open', url: credit.href });
+      });
+    }
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!draw.escape()) post({ type: 'escape' });
