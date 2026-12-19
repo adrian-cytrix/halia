@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/money/money.dart';
 import '../../injection.dart';
+import '../bloc/stocks/chart_drawings_cubit.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../screens/add_account_screen.dart';
@@ -179,6 +180,9 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
           providers: [
             BlocProvider(create: (_) => getIt<StockChartCubit>()..load(symbol)),
             BlocProvider(create: (_) => getIt<ChartIndicatorsCubit>()..load()),
+            BlocProvider(
+              create: (_) => getIt<ChartDrawingsCubit>()..load(symbol),
+            ),
           ],
           child: StockChartScreen(symbol: symbol),
         );

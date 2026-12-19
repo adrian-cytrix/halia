@@ -16,6 +16,9 @@
   let bands = [];
   let tpo = null;
   let lastKey = null;
+  let draw = null;
+  let barTimes = [];
+  let weekly = false;
 
   function post(message) {
     try {
@@ -60,9 +63,351 @@
     });
     tpo = new TpoPrimitive();
     candles.attachPrimitive(tpo);
-    window.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') post({ type: 'escape' });
+    draw = new Drawings();
+    candles.attachPrimitive(draw);
+    draw.toolbar(document.getElementById('tools'));
+    // Clicks are read from the pointer, not subscribeClick: the chart drops a
+    // second click that comes within its double-click window, which made
+    // quick two-click drawings lose their second point.
+    const host = document.getElementById('chart');
+    let down = null;
+    host.addEventListener('pointerdown', (e) => {
+      down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
     });
+    host.addEventListener('pointerup', (e) => {
+      if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
+      down = null;
+      const box = host.getBoundingClientRect();
+      const point = { x: e.clientX - box.left, y: e.clientY - box.top };
+      if (point.x > chart.timeScale().width() || point.y > box.height - chart.timeScale().height()) return;
+      draw.click({ point });
+    });
+    chart.subscribeCrosshairMove((p) => draw.move(p));
+    window.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape') {
+        if (!draw.escape()) post({ type: 'escape' });
+      } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        draw.removeSelected();
+      }
+    });
+  }
+
+  // ---- Time <-> x for drawings -------------------------------------------
+
+  // Dates are 'YYYY-MM-DD'. A drawing point maps to the bar on or before its
+  // date (so a daily drawing sits on the right weekly bar), and past the last
+  // bar to business days (or weeks) ahead.
+  function addDays(t, n) {
+    const d = new Date(t + 'T00:00:00Z');
+    d.setUTCDate(d.getUTCDate() + n);
+    return d.toISOString().slice(0, 10);
+  }
+  function stepsAfterLast(t) {
+    const last = barTimes[barTimes.length - 1];
+    let n = 0;
+    let d = last;
+    while (d < t && n < 2000) {
+      d = addDays(d, weekly ? 7 : 1);
+      const wd = new Date(d + 'T00:00:00Z').getUTCDay();
+      if (!weekly && (wd === 0 || wd === 6)) continue;
+      n++;
+    }
+    return n;
+  }
+  function logicalOf(t) {
+    if (!barTimes.length) return null;
+    const last = barTimes.length - 1;
+    if (t > barTimes[last]) return last + stepsAfterLast(t);
+    let lo = 0;
+    let hi = last;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (barTimes[mid] <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  }
+  function timeOf(logical) {
+    if (!barTimes.length || logical === null) return null;
+    const i = Math.round(logical);
+    const last = barTimes.length - 1;
+    if (i <= 0) return barTimes[0];
+    if (i <= last) return barTimes[i];
+    let d = barTimes[last];
+    let n = i - last;
+    while (n > 0) {
+      d = addDays(d, weekly ? 7 : 1);
+      const wd = new Date(d + 'T00:00:00Z').getUTCDay();
+      if (!weekly && (wd === 0 || wd === 6)) continue;
+      n--;
+    }
+    return d;
+  }
+  function xOf(t) {
+    const l = logicalOf(t);
+    return l === null ? null : chart.timeScale().logicalToCoordinate(l);
+  }
+
+  // ---- Drawing tools -------------------------------------------------------
+
+  const fibLevels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
+  const fibColors = ['#787B86', '#F23645', '#FF9800', '#4CAF50', '#089981', '#00BCD4', '#787B86'];
+  const icons = {
+    cursor: '<path d="M5 3l14 7-6 2-2 6z"/>',
+    trend: '<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>',
+    horizontal: '<path d="M3 12h18"/><circle cx="12" cy="12" r="1.8"/>',
+    rectangle: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
+    fib: '<path d="M3 5h18M3 9.5h18M3 13h18M3 19h18"/>',
+    remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  };
+  const titles = {
+    cursor: 'Select (Esc)',
+    trend: 'Trend line',
+    horizontal: 'Horizontal line',
+    rectangle: 'Rectangle',
+    fib: 'Fibonacci retracement',
+    remove: 'Delete the selected drawing (Del), or all if none is selected',
+  };
+
+  class Drawings {
+    constructor() {
+      this.items = []; // {id, kind, points: [{t, p}], color}
+      this.tool = 'cursor';
+      this.pending = null; // first point of a two-click drawing
+      this.hover = null; // where the mouse is, for the preview
+      this.selected = null;
+      this.buttons = {};
+      this._views = [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => this.draw(t) }) }];
+    }
+    attached(p) {
+      this.series = p.series;
+      this.requestUpdate = p.requestUpdate;
+    }
+    paneViews() {
+      return this._views;
+    }
+    update() {
+      if (this.requestUpdate) this.requestUpdate();
+    }
+
+    toolbar(el) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'remove']) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.title = titles[name];
+        b.setAttribute('aria-label', titles[name]);
+        b.innerHTML =
+          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+          'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
+        b.addEventListener('click', () => (name === 'remove' ? this.removeSelected(true) : this.use(name)));
+        if (name === 'remove') el.appendChild(document.createElement('hr'));
+        el.appendChild(b);
+        this.buttons[name] = b;
+      }
+      this.use('cursor');
+    }
+    use(tool) {
+      this.tool = tool;
+      this.pending = null;
+      for (const [name, b] of Object.entries(this.buttons)) b.classList.toggle('on', name === tool);
+      document.body.style.cursor = tool === 'cursor' ? '' : 'crosshair';
+      this.update();
+    }
+    escape() {
+      if (this.pending || this.tool !== 'cursor' || this.selected) {
+        this.selected = null;
+        this.use('cursor');
+        return true;
+      }
+      return false;
+    }
+    set(items) {
+      this.items = Array.isArray(items) ? items : [];
+      this.selected = null;
+      this.update();
+    }
+    changed() {
+      post({ type: 'drawings', items: this.items });
+      this.update();
+    }
+    removeSelected(allIfNone) {
+      if (this.selected) {
+        this.items = this.items.filter((d) => d.id !== this.selected);
+        this.selected = null;
+        this.changed();
+      } else if (allIfNone && this.items.length) {
+        // Nothing selected: a second press within 3 s deletes them all.
+        const b = this.buttons.remove;
+        if (this.armed) {
+          clearTimeout(this.armed);
+          this.armed = null;
+          b.classList.remove('armed');
+          b.title = titles.remove;
+          this.items = [];
+          this.changed();
+        } else {
+          b.classList.add('armed');
+          b.title = 'Press again to delete every drawing on this chart';
+          this.armed = setTimeout(() => {
+            this.armed = null;
+            b.classList.remove('armed');
+            b.title = titles.remove;
+          }, 3000);
+        }
+      }
+    }
+
+    pointAt(param) {
+      if (!param || !param.point) return null;
+      const t = timeOf(chart.timeScale().coordinateToLogical(param.point.x));
+      const p = this.series.coordinateToPrice(param.point.y);
+      if (t === null || p === null) return null;
+      return { t, p };
+    }
+    move(param) {
+      this.hover = this.tool === 'cursor' ? null : this.pointAt(param);
+      if (this.pending) this.update();
+    }
+    click(param) {
+      if (this.tool === 'cursor') {
+        this.selected = param && param.point ? this.hit(param.point.x, param.point.y) : null;
+        this.update();
+        return;
+      }
+      const at = this.pointAt(param);
+      if (!at) return;
+      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
+      if (this.tool === 'horizontal') {
+        this.items.push({ id, kind: 'horizontal', points: [at], color: '#2962FF' });
+      } else if (!this.pending) {
+        this.pending = at;
+        return;
+      } else {
+        const color = this.tool === 'rectangle' ? '#9C27B0' : this.tool === 'fib' ? '#787B86' : '#2962FF';
+        this.items.push({ id, kind: this.tool, points: [this.pending, at], color });
+        this.pending = null;
+      }
+      this.selected = id;
+      this.use('cursor');
+      this.changed();
+    }
+
+    // Screen geometry of a drawing, or null when it's off the chart.
+    geo(d) {
+      const pts = d.points.map((q) => ({ x: xOf(q.t), y: this.series.priceToCoordinate(q.p) }));
+      if (pts.some((q) => q.x === null || q.y === null)) return null;
+      return pts;
+    }
+    hit(x, y) {
+      const near = (ax, ay, bx, by) => {
+        const dx = bx - ax;
+        const dy = by - ay;
+        const len = dx * dx + dy * dy;
+        const k = len ? Math.max(0, Math.min(1, ((x - ax) * dx + (y - ay) * dy) / len)) : 0;
+        return Math.hypot(x - (ax + k * dx), y - (ay + k * dy)) < 6;
+      };
+      for (let i = this.items.length - 1; i >= 0; i--) {
+        const d = this.items[i];
+        const g = this.geo(d);
+        if (!g) continue;
+        if (d.kind === 'horizontal' && Math.abs(y - g[0].y) < 6) return d.id;
+        if (d.kind === 'trend' && near(g[0].x, g[0].y, g[1].x, g[1].y)) return d.id;
+        const l = Math.min(g[0].x, g[1].x);
+        const r = Math.max(g[0].x, g[1].x);
+        const t = Math.min(g[0].y, g[1].y);
+        const b = Math.max(g[0].y, g[1].y);
+        if (d.kind === 'rectangle' && x >= l - 4 && x <= r + 4 && y >= t - 4 && y <= b + 4) return d.id;
+        if (d.kind === 'fib' && x >= l && x <= r + 60) {
+          for (const lv of fibLevels) {
+            if (Math.abs(y - (g[0].y + (g[1].y - g[0].y) * lv)) < 5) return d.id;
+          }
+        }
+      }
+      return null;
+    }
+
+    draw(target) {
+      const decimals = (tpo && tpo.style.decimals) || 2;
+      const all = this.items.slice();
+      if (this.pending && this.hover) {
+        all.push({ id: '_preview', kind: this.tool, points: [this.pending, this.hover], color: '#2962FF' });
+      }
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        for (const d of all) {
+          const g = this.geo(d);
+          if (!g) continue;
+          const on = d.id === this.selected || d.id === '_preview';
+          ctx.strokeStyle = d.color;
+          ctx.fillStyle = d.color;
+          ctx.lineWidth = on ? 2 : 1.4;
+          ctx.setLineDash(d.id === '_preview' ? [4, 3] : []);
+          if (d.kind === 'horizontal') {
+            ctx.beginPath();
+            ctx.moveTo(0, g[0].y);
+            ctx.lineTo(mediaSize.width, g[0].y);
+            ctx.stroke();
+            ctx.font = '11px Geist, "Segoe UI", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'bottom';
+            ctx.fillText(d.points[0].p.toFixed(decimals), 6, g[0].y - 2);
+          } else if (d.kind === 'trend') {
+            ctx.beginPath();
+            ctx.moveTo(g[0].x, g[0].y);
+            ctx.lineTo(g[1].x, g[1].y);
+            ctx.stroke();
+          } else if (d.kind === 'rectangle') {
+            const l = Math.min(g[0].x, g[1].x);
+            const t = Math.min(g[0].y, g[1].y);
+            const w = Math.abs(g[1].x - g[0].x);
+            const h = Math.abs(g[1].y - g[0].y);
+            ctx.globalAlpha = 0.12;
+            ctx.fillRect(l, t, w, h);
+            ctx.globalAlpha = 1;
+            ctx.strokeRect(l, t, w, h);
+          } else if (d.kind === 'fib') {
+            const l = Math.min(g[0].x, g[1].x);
+            const r = Math.max(g[0].x, g[1].x);
+            const p0 = d.points[0].p;
+            const p1 = d.points[1].p;
+            ctx.font = '11px Geist, "Segoe UI", sans-serif';
+            ctx.textAlign = 'left';
+            ctx.textBaseline = 'middle';
+            fibLevels.forEach((lv, i) => {
+              // 0 at the second click, 1 at the first, as on TradingView.
+              const price = p1 + (p0 - p1) * lv;
+              const y = this.series.priceToCoordinate(price);
+              if (y === null) return;
+              ctx.strokeStyle = fibColors[i];
+              ctx.fillStyle = fibColors[i];
+              ctx.beginPath();
+              ctx.moveTo(l, y);
+              ctx.lineTo(r, y);
+              ctx.stroke();
+              ctx.fillText(lv + ' (' + price.toFixed(decimals) + ')', r + 4, y);
+            });
+            ctx.strokeStyle = d.color;
+            ctx.setLineDash([3, 3]);
+            ctx.beginPath();
+            ctx.moveTo(g[0].x, g[0].y);
+            ctx.lineTo(g[1].x, g[1].y);
+            ctx.stroke();
+          }
+          if (on && d.id !== '_preview') {
+            ctx.setLineDash([]);
+            for (const q of g) {
+              ctx.fillStyle = paper;
+              ctx.strokeStyle = d.color;
+              ctx.lineWidth = 1.4;
+              ctx.beginPath();
+              ctx.arc(d.kind === 'horizontal' ? mediaSize.width / 2 : q.x, q.y, 4, 0, Math.PI * 2);
+              ctx.fill();
+              ctx.stroke();
+            }
+          }
+        }
+        ctx.setLineDash([]);
+      });
+    }
   }
 
   // ---- Bands (Bollinger fill, Ichimoku cloud) -------------------------
@@ -285,6 +630,8 @@
   function render(payload) {
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
+    barTimes = payload.bars.map((b) => b.t);
+    weekly = !!payload.weekly;
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
     });
@@ -365,6 +712,13 @@
     post({ type: 'rendered', bars: payload.bars.length });
   }
 
-  window.haliaChart = { render };
+  // Drawings for this stock, from the app (saved on the device). Changes go
+  // back as {type: 'drawings', items}.
+  function setDrawings(items) {
+    if (!chart) create();
+    draw.set(items);
+  }
+
+  window.haliaChart = { render, setDrawings };
   post({ type: 'ready' });
 })();

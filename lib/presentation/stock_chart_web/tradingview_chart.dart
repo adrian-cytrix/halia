@@ -7,6 +7,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
+import '../../domain/stocks/chart_drawing.dart';
 import '../widgets/stock_charts.dart';
 import 'chart_page.dart';
 
@@ -21,11 +22,18 @@ class TradingViewChart extends StatefulWidget {
     super.key,
     required this.payload,
     required this.fallback,
+    this.drawings,
+    this.onDrawingsChanged,
     this.onEscape,
   });
 
   final Map<String, Object?> payload;
   final WidgetBuilder fallback;
+
+  /// The stock's saved drawings; null until they're loaded. The page owns
+  /// them once shown, and reports each change to [onDrawingsChanged].
+  final List<ChartDrawing>? drawings;
+  final ValueChanged<List<ChartDrawing>>? onDrawingsChanged;
 
   /// Esc pressed while the chart has the keyboard.
   final VoidCallback? onEscape;
@@ -44,6 +52,9 @@ class _TradingViewChartState extends State<TradingViewChart> {
   WebviewController? _controller;
   StreamSubscription<dynamic>? _messages;
   var _ready = false;
+
+  /// The drawings the page has: what was sent to it or last reported by it.
+  List<ChartDrawing>? _pageDrawings;
   var _failed = false;
 
   @override
@@ -87,7 +98,13 @@ class _TradingViewChartState extends State<TradingViewChart> {
     switch (message['type']) {
       case 'ready':
         _ready = true;
-        unawaited(_render());
+        unawaited(_render().then((_) => _sendDrawings()));
+      case 'drawings':
+        final raw = message['items'];
+        if (raw is! List) return;
+        final items = [for (final e in raw) ?ChartDrawing.fromJson(e)];
+        _pageDrawings = items;
+        widget.onDrawingsChanged?.call(items);
       case 'escape':
         widget.onEscape?.call();
     }
@@ -100,10 +117,23 @@ class _TradingViewChartState extends State<TradingViewChart> {
     await controller.executeScript('window.haliaChart.render($data)');
   }
 
+  /// Sends the saved drawings once they're loaded, unless the page already
+  /// has them.
+  Future<void> _sendDrawings() async {
+    final controller = _controller;
+    final drawings = widget.drawings;
+    if (controller == null || !_ready || drawings == null) return;
+    if (_pageDrawings != null && listEquals(_pageDrawings, drawings)) return;
+    _pageDrawings = drawings;
+    final data = jsonEncode([for (final d in drawings) d.toJson()]);
+    await controller.executeScript('window.haliaChart.setDrawings($data)');
+  }
+
   @override
   void didUpdateWidget(TradingViewChart old) {
     super.didUpdateWidget(old);
     if (!identical(old.payload, widget.payload)) unawaited(_render());
+    if (!identical(old.drawings, widget.drawings)) unawaited(_sendDrawings());
   }
 
   @override

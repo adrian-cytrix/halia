@@ -6,6 +6,7 @@ import 'package:injectable/injectable.dart';
 import '../../domain/failures.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/settings_repository.dart';
+import '../../domain/stocks/chart_drawing.dart';
 import '../../domain/stocks/chart_indicator.dart';
 import '../core/storage_guard.dart';
 
@@ -23,6 +24,9 @@ class CocoonSettingsRepository implements SettingsRepository {
   static const themeModeKey = 'theme_mode';
   static const hideAmountsKey = 'hide_amounts';
   static const chartIndicatorsKey = 'chart_indicators';
+
+  /// Drawings are kept per stock, under this prefix and the symbol.
+  static const chartDrawingsPrefix = 'chart_drawings:';
 
   static const presets = {
     'standard',
@@ -120,6 +124,33 @@ class CocoonSettingsRepository implements SettingsRepository {
         () => _db.prefs.setString(
           chartIndicatorsKey,
           json.encode([for (final i in indicators) i.toJson()]),
+        ),
+      );
+
+  @override
+  Future<List<ChartDrawing>> getChartDrawings(String symbol) =>
+      guardStorage('getChartDrawings', () async {
+        final stored = await _db.prefs.getString(
+          '$chartDrawingsPrefix${symbol.toUpperCase()}',
+        );
+        if (stored == null) return const <ChartDrawing>[];
+        final Object? decoded;
+        try {
+          decoded = json.decode(stored);
+        } on FormatException {
+          return const <ChartDrawing>[];
+        }
+        if (decoded is! List) return const <ChartDrawing>[];
+        return [for (final e in decoded) ?ChartDrawing.fromJson(e)];
+      });
+
+  @override
+  Future<void> saveChartDrawings(String symbol, List<ChartDrawing> drawings) =>
+      guardStorage(
+        'saveChartDrawings',
+        () => _db.prefs.setString(
+          '$chartDrawingsPrefix${symbol.toUpperCase()}',
+          json.encode([for (final d in drawings) d.toJson()]),
         ),
       );
 }

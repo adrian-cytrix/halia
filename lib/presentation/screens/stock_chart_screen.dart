@@ -11,6 +11,7 @@ import '../../domain/money/money.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../../domain/stocks/weekly_bars.dart';
 import '../../domain/stocks/chart_indicator.dart';
+import '../bloc/stocks/chart_drawings_cubit.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../format/money_formatter.dart';
@@ -93,6 +94,7 @@ class _Charts extends HookWidget {
   Widget build(BuildContext context) {
     final range = useState(1);
     final indicatorState = context.watch<ChartIndicatorsCubit>().state;
+    final drawingState = context.watch<ChartDrawingsCubit>().state;
     final bars = state.bars;
     final (_, days, weekly) = _ranges[range.value];
     final from = bars.last.day.subtract(Duration(days: days));
@@ -178,6 +180,15 @@ class _Charts extends HookWidget {
     Widget panel() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (drawingState.failure case final f?) ...[
+          Text(
+            "Couldn't save the drawings: ${f.userMessage}",
+            style: context.minimalTheme.text.caption.copyWith(
+              color: context.minimalTheme.destructive,
+            ),
+          ),
+          const MinimalGap(MinimalSpacing.s4),
+        ],
         if (indicatorState.failure case final f?) ...[
           Text(
             "Couldn't save the indicators: ${f.userMessage}",
@@ -193,6 +204,8 @@ class _Charts extends HookWidget {
               Positioned.fill(
                 child: TradingViewChart(
                   payload: payload,
+                  drawings: drawingState.loaded ? drawingState.items : null,
+                  onDrawingsChanged: context.read<ChartDrawingsCubit>().replace,
                   onEscape: () => setFull(false),
                   fallback: (_) => CandlestickPanel(
                     bars: shown,
@@ -207,7 +220,10 @@ class _Charts extends HookWidget {
               // What's on the chart, each with hide, settings and remove.
               if (indicatorState.items.isNotEmpty)
                 Positioned(
-                  left: MinimalSpacing.s8,
+                  // Right of the TradingView chart's drawing toolbar.
+                  left: TradingViewChart.supported
+                      ? 38 + MinimalSpacing.s8
+                      : MinimalSpacing.s8,
                   top: MinimalSpacing.s4,
                   child: ChartIndicatorLegend(items: indicatorState.items),
                 ),

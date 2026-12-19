@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/stocks/chart_drawing.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/data/repositories/cocoon_account_repository.dart';
 import 'package:halia/data/repositories/cocoon_budget_repository.dart';
@@ -454,6 +455,26 @@ void main() {
     ];
     await settings.saveChartIndicators(mine);
     expect(await CocoonSettingsRepository(t.db).getChartIndicators(), mine);
+  });
+
+  test('chart drawings are kept for each stock', () async {
+    final settings = CocoonSettingsRepository(t.db);
+    expect(await settings.getChartDrawings('NIKL'), isEmpty);
+    const lines = [
+      ChartDrawing(
+        id: 'a',
+        kind: DrawingKind.fib,
+        points: [
+          DrawingPoint('2026-11-03', 3.95),
+          DrawingPoint('2026-12-18', 3.24),
+        ],
+        color: '#787B86',
+      ),
+    ];
+    await settings.saveChartDrawings('nikl', lines);
+    final again = CocoonSettingsRepository(t.db);
+    expect(await again.getChartDrawings('NIKL'), lines);
+    expect(await again.getChartDrawings('COL'), isEmpty);
   });
 
   test('a cash dividend keeps its stock and credits the account', () async {

@@ -8,6 +8,7 @@ import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/injection.dart';
+import 'package:halia/presentation/bloc/stocks/chart_drawings_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
@@ -44,7 +45,10 @@ void main() {
       ..registerFactory<StockChartCubit>(() => StockChartCubit(repo))
       ..registerFactory<ChartIndicatorsCubit>(
         () => ChartIndicatorsCubit(settings),
-      );
+      )
+      ..registerFactory<ChartDrawingsCubit>(() => ChartDrawingsCubit(settings));
+    when(() => settings.getChartDrawings(any()))
+        .thenAnswer((_) async => const []);
   });
   tearDown(() => getIt.reset());
 

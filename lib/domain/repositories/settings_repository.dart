@@ -1,3 +1,4 @@
+import '../stocks/chart_drawing.dart';
 import '../stocks/chart_indicator.dart';
 
 /// App settings, stored with the data on this device.
@@ -22,4 +23,8 @@ abstract class SettingsRepository {
   /// A new install gets [IndicatorConfig.starter].
   Future<List<IndicatorConfig>> getChartIndicators();
   Future<void> saveChartIndicators(List<IndicatorConfig> indicators);
+
+  /// The lines and shapes drawn on [symbol]'s chart, oldest first.
+  Future<List<ChartDrawing>> getChartDrawings(String symbol);
+  Future<void> saveChartDrawings(String symbol, List<ChartDrawing> drawings);
 }

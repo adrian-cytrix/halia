@@ -175,6 +175,7 @@ abstract final class ChartPayload {
 
     return {
       'key': key,
+      'weekly': weekly,
       'decimals': decimals,
       'from': times[start.clamp(0, times.length - 1)],
       'bars': [
