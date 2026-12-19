@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.7.6:** oscillators on the stock chart, each in its
+            **New in 2.7.8:** TPO profiles can cover a quarter (one letter
+            per week) or a year (one letter per month), as well as a week or
+            a month.
+
+            **2.7.6:** oscillators on the stock chart, each in its
             own pane under the candles: MACD, RSI, Stochastic, RAVI,
             Bollinger %B and Squeeze Momentum, with their own settings.
 

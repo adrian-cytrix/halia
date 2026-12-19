@@ -354,8 +354,9 @@ class _IndicatorSettings extends HookWidget {
           ),
           const MinimalGap(MinimalSpacing.s4),
           Text(
-            'The latest months or weeks each get their own profile over '
-            'their own candles.',
+            'The latest weeks, months, quarters or years each get their '
+            'own profile over their own candles. A letter is a day; in a '
+            'quarter it is a week, and in a year a month.',
             style: t.text.caption.copyWith(color: t.mutedForeground),
           ),
           const MinimalGap(MinimalSpacing.s12),

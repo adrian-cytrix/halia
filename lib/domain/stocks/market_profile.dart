@@ -39,7 +39,9 @@ class ProfileRow {
 /// How long one TPO profile covers.
 enum TpoPeriod {
   week('Week'),
-  month('Month');
+  month('Month'),
+  quarter('Quarter'),
+  year('Year');
 
   const TpoPeriod(this.label);
 
@@ -53,11 +55,23 @@ enum TpoPeriod {
       day.day - (day.weekday - 1),
     ),
     TpoPeriod.month => DateTime(day.year, day.month),
+    TpoPeriod.quarter => DateTime(day.year, day.month - (day.month - 1) % 3),
+    TpoPeriod.year => DateTime(day.year),
+  };
+
+  /// What one letter stands for: a trading day in a week or month profile,
+  /// a week in a quarter and a month in a year, so long profiles keep a
+  /// readable number of letters.
+  TpoPeriod? get letterUnit => switch (this) {
+    TpoPeriod.week || TpoPeriod.month => null,
+    TpoPeriod.quarter => TpoPeriod.week,
+    TpoPeriod.year => TpoPeriod.month,
   };
 }
 
 /// A TPO (time price opportunity) profile built from daily bars over a
-/// month or a week: each trading day is one period and gets a letter, and
+/// week, month, quarter or year: each trading day (each week of a quarter,
+/// each month of a year) is one period and gets a letter, and
 /// every price row its range covers gets that letter.
 class MarketProfile {
   const MarketProfile({
@@ -167,10 +181,20 @@ class MarketProfile {
     int rowOf(Decimal price) => ((price - base) / rowSize).floor().toInt();
     final rowCount = rowOf(high) + 1;
 
+    // One letter per day, or per week or month of a longer profile: a
+    // row gets a unit's letter once if any of its days traded there.
+    final unit = period.letterUnit;
+    final units = <DateTime, int>{};
     final letters = List.generate(rowCount, (_) => <String>[]);
     for (final (i, b) in days.indexed) {
+      final index = unit == null
+          ? i
+          : units.putIfAbsent(unit.startOf(b.day), () => units.length);
+      final letter = letterFor(index);
       for (var r = rowOf(b.low); r <= rowOf(b.high); r++) {
-        letters[r].add(letterFor(i));
+        if (unit == null || letters[r].lastOrNull != letter) {
+          letters[r].add(letter);
+        }
       }
     }
     final rows = [
