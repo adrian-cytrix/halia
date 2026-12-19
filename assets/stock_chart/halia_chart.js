@@ -14,6 +14,7 @@
   let volume = null;
   let impulse = null;
   let oscillators = [];
+  let markers = null;
   // The bar under the crosshair ('YYYY-MM-DD'), or null off the chart.
   let hoverTime = null;
   let lines = [];
@@ -948,12 +949,17 @@
         color: l.color,
         lineWidth: l.width || 1,
         lineStyle: l.dashed ? LWC.LineStyle.Dashed : LWC.LineStyle.Solid,
+        lineVisible: !l.dots,
+        pointMarkersVisible: !!l.dots,
+        pointMarkersRadius: l.dots ? l.width || 1.5 : undefined,
         priceLineVisible: false,
         lastValueVisible: false,
         crosshairMarkerVisible: false,
         title: l.title || '',
       });
-      series.setData(l.points.map((p) => ({ time: p.t, value: p.v })));
+      series.setData(
+        l.points.map((p) => (p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v })),
+      );
       lines.push(series);
     }
     for (const b of payload.bands || []) {
@@ -1040,6 +1046,17 @@
       const total = document.getElementById('chart').clientHeight || 600;
       panes[0].setStretchFactor(Math.max(total * 0.4, total - used));
     }
+
+    // Candlestick patterns, as markers on the candles.
+    const marks = (payload.markers || []).map((m) => ({
+      time: m.t,
+      position: m.position,
+      shape: m.shape,
+      color: m.color,
+      text: m.text || '',
+    }));
+    if (!markers) markers = LWC.createSeriesMarkers(candles, marks);
+    else markers.setMarkers(marks);
 
     tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));
 

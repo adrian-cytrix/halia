@@ -24,6 +24,7 @@ class CocoonSettingsRepository implements SettingsRepository {
   static const themeModeKey = 'theme_mode';
   static const hideAmountsKey = 'hide_amounts';
   static const chartIndicatorsKey = 'chart_indicators';
+  static const chartFavouritesKey = 'chart_favourites';
 
   /// Drawings are kept per stock, under this prefix and the symbol.
   static const chartDrawingsPrefix = 'chart_drawings:';
@@ -126,6 +127,31 @@ class CocoonSettingsRepository implements SettingsRepository {
           json.encode([for (final i in indicators) i.toJson()]),
         ),
       );
+
+  @override
+  Future<Set<IndicatorKind>> getChartFavourites() =>
+      guardStorage('getChartFavourites', () async {
+        final stored = await _db.prefs.getString(chartFavouritesKey);
+        if (stored == null) return const <IndicatorKind>{};
+        final Object? decoded;
+        try {
+          decoded = json.decode(stored);
+        } on FormatException {
+          return const <IndicatorKind>{};
+        }
+        if (decoded is! List) return const <IndicatorKind>{};
+        final byName = IndicatorKind.values.asNameMap();
+        return {for (final e in decoded) ?byName[e]};
+      });
+
+  @override
+  Future<void> saveChartFavourites(Set<IndicatorKind> kinds) => guardStorage(
+    'saveChartFavourites',
+    () => _db.prefs.setString(
+      chartFavouritesKey,
+      json.encode([for (final k in kinds) k.name]),
+    ),
+  );
 
   @override
   Future<List<ChartDrawing>> getChartDrawings(String symbol) =>

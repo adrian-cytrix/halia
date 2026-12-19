@@ -16,7 +16,24 @@ enum IndicatorKind {
   stoch('Stochastic', 'Stoch'),
   ravi('RAVI (Range Action Verification Index)', 'RAVI'),
   bbPercent('Bollinger Bands %B', 'BB %B'),
-  squeeze('Squeeze Momentum', 'Squeeze');
+  squeeze('Squeeze Momentum', 'Squeeze'),
+  wma('Weighted Moving Average', 'WMA'),
+  hma('Hull Moving Average', 'HMA'),
+  keltner('Keltner Channels', 'KC'),
+  donchian('Donchian Channels', 'DC'),
+  psar('Parabolic SAR', 'SAR'),
+  supertrend('SuperTrend', 'SuperTrend'),
+  roc('Rate of Change', 'ROC'),
+  momentum('Momentum', 'Mom'),
+  adx('ADX / DMI', 'ADX'),
+  williamsR('Williams %R', '%R'),
+  cci('Commodity Channel Index', 'CCI'),
+  awesome('Awesome Oscillator', 'AO'),
+  stochRsi('Stochastic RSI', 'Stoch RSI'),
+  obv('On Balance Volume', 'OBV'),
+  mfi('Money Flow Index', 'MFI'),
+  cmf('Chaikin Money Flow', 'CMF'),
+  patterns('Candlestick patterns', 'Patterns');
 
   const IndicatorKind(this.title, this.short);
 
@@ -28,7 +45,12 @@ enum IndicatorKind {
 
   /// Only one of these can be on the chart at a time.
   bool get single =>
-      this == ichimoku || this == volume || this == tpo || this == impulse;
+      this == ichimoku ||
+      this == volume ||
+      this == tpo ||
+      this == impulse ||
+      this == patterns ||
+      this == obv;
 
   /// Has the Ichimoku periods to set.
   bool get hasIchimokuPeriods => this == ichimoku || this == impulse;
@@ -39,19 +61,88 @@ enum IndicatorKind {
       this == ema ||
       this == bb ||
       this == rsi ||
-      this == bbPercent;
+      this == bbPercent ||
+      this == wma ||
+      this == hma;
 
   /// Drawn in its own pane under the chart rather than over the candles.
-  bool get oscillator =>
-      this == macd ||
-      this == rsi ||
-      this == stoch ||
-      this == ravi ||
-      this == bbPercent ||
-      this == squeeze;
+  bool get oscillator => switch (group) {
+    StudyGroup.momentum || StudyGroup.oscillators => this != impulse,
+    StudyGroup.volume => this != volume,
+    _ => false,
+  };
 
   /// Has a fast and a slow period to set.
-  bool get hasFastSlow => this == macd || this == ravi;
+  bool get hasFastSlow => this == macd || this == ravi || this == awesome;
+
+  /// Has one length to set (besides those with a source).
+  bool get hasLength =>
+      hasSource ||
+      this == volume ||
+      this == stoch ||
+      this == squeeze ||
+      this == keltner ||
+      this == donchian ||
+      this == supertrend ||
+      this == roc ||
+      this == momentum ||
+      this == adx ||
+      this == williamsR ||
+      this == cci ||
+      this == stochRsi ||
+      this == mfi ||
+      this == cmf;
+
+  /// Where the study is listed in the Indicators menu.
+  StudyGroup get group => switch (this) {
+    sma ||
+    ema ||
+    wma ||
+    hma ||
+    bb ||
+    keltner ||
+    donchian ||
+    ichimoku ||
+    psar ||
+    supertrend => StudyGroup.overlay,
+    roc ||
+    momentum ||
+    adx ||
+    awesome ||
+    impulse ||
+    squeeze => StudyGroup.momentum,
+    macd ||
+    rsi ||
+    stoch ||
+    stochRsi ||
+    williamsR ||
+    cci ||
+    ravi ||
+    bbPercent => StudyGroup.oscillators,
+    volume || obv || mfi || cmf => StudyGroup.volume,
+    patterns => StudyGroup.candlePatterns,
+    tpo => StudyGroup.orderflow,
+  };
+}
+
+/// The groups of the Indicators menu, in its order.
+enum StudyGroup {
+  overlay('Overlay'),
+  momentum('Momentum'),
+  oscillators('Oscillators'),
+  volume('Volume'),
+  candlePatterns('Candle Patterns'),
+  orderflow('Orderflow');
+
+  const StudyGroup(this.label);
+
+  final String label;
+
+  /// The studies in this group, in menu order.
+  List<IndicatorKind> get kinds => [
+    for (final k in IndicatorKind.values)
+      if (k.group == this) k,
+  ];
 }
 
 /// How TPO rows are drawn.
@@ -113,6 +204,8 @@ class IndicatorConfig extends Equatable {
     this.signal = 9,
     this.smooth = 3,
     this.kcWidth = 1.5,
+    this.step = 0.02,
+    this.maxStep = 0.2,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -121,18 +214,44 @@ class IndicatorConfig extends Equatable {
         id: id,
         kind: kind,
         length: switch (kind) {
-          IndicatorKind.ema => 9,
-          IndicatorKind.rsi || IndicatorKind.stoch => 14,
+          IndicatorKind.ema || IndicatorKind.hma => 9,
+          IndicatorKind.rsi ||
+          IndicatorKind.stoch ||
+          IndicatorKind.adx ||
+          IndicatorKind.williamsR ||
+          IndicatorKind.stochRsi ||
+          IndicatorKind.mfi => 14,
+          IndicatorKind.supertrend || IndicatorKind.momentum => 10,
+          IndicatorKind.roc => 9,
           _ => 20,
         },
-        fast: kind == IndicatorKind.ravi ? 7 : 12,
-        slow: kind == IndicatorKind.ravi ? 65 : 26,
-        signal: kind == IndicatorKind.stoch ? 3 : 9,
+        fast: switch (kind) {
+          IndicatorKind.ravi => 7,
+          IndicatorKind.awesome => 5,
+          IndicatorKind.stochRsi => 14,
+          _ => 12,
+        },
+        slow: switch (kind) {
+          IndicatorKind.ravi => 65,
+          IndicatorKind.awesome => 34,
+          _ => 26,
+        },
+        signal: kind == IndicatorKind.stoch || kind == IndicatorKind.stochRsi
+            ? 3
+            : 9,
+        kcWidth: switch (kind) {
+          IndicatorKind.keltner => 2,
+          IndicatorKind.supertrend => 3,
+          _ => 1.5,
+        },
         color: switch (kind) {
           IndicatorKind.macd || IndicatorKind.stoch => 0xFF2962FF,
           IndicatorKind.rsi => 0xFF7E57C2,
           IndicatorKind.ravi => 0xFF00897B,
           IndicatorKind.bbPercent => 0xFF0891B2,
+          IndicatorKind.adx => 0xFFFF6D00,
+          IndicatorKind.cci || IndicatorKind.mfi => 0xFF7E57C2,
+          IndicatorKind.stochRsi => 0xFF2962FF,
           _ => color,
         },
       );
@@ -193,7 +312,7 @@ class IndicatorConfig extends Equatable {
   final int tpoOpacity;
 
   /// Ichimoku Impulse: show the row names (Tenkan, Kijun, ...) beside the
-  /// blocks.
+  /// blocks. Candle patterns: show each pattern's short name by its mark.
   final bool impulseLabels;
 
   /// MACD and RAVI: the fast and slow periods.
@@ -206,8 +325,13 @@ class IndicatorConfig extends Equatable {
   /// Stochastic: the %K smoothing.
   final int smooth;
 
-  /// Squeeze: the Keltner channel width in average true ranges.
+  /// Squeeze and Keltner: the channel width in average true ranges;
+  /// SuperTrend: its ATR factor.
   final double kcWidth;
+
+  /// Parabolic SAR: the acceleration step and its cap.
+  final double step;
+  final double maxStep;
 
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
@@ -229,6 +353,23 @@ class IndicatorConfig extends Equatable {
       'BB %B $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.squeeze =>
       'Squeeze $length ${_trim(stdDev)} ${_trim(kcWidth)}',
+    IndicatorKind.wma || IndicatorKind.hma =>
+      '${kind.short} $length${source == PriceSource.close ? '' : ' ${source.name}'}',
+    IndicatorKind.keltner => 'KC $length ${_trim(kcWidth)}',
+    IndicatorKind.donchian => 'DC $length',
+    IndicatorKind.psar => 'SAR ${_trim(step)} ${_trim(maxStep)}',
+    IndicatorKind.supertrend => 'SuperTrend $length ${_trim(kcWidth)}',
+    IndicatorKind.roc ||
+    IndicatorKind.momentum ||
+    IndicatorKind.adx ||
+    IndicatorKind.williamsR ||
+    IndicatorKind.cci ||
+    IndicatorKind.mfi ||
+    IndicatorKind.cmf => '${kind.short} $length',
+    IndicatorKind.awesome => 'AO $fast $slow',
+    IndicatorKind.stochRsi => 'Stoch RSI $length $fast $smooth $signal',
+    IndicatorKind.obv => 'OBV',
+    IndicatorKind.patterns => 'Candle patterns',
   };
 
   static String _trim(double v) =>
@@ -237,10 +378,7 @@ class IndicatorConfig extends Equatable {
   /// The settings a user can type, checked: every period at least 1 (2 for
   /// averages) and at most 500, the band width above 0 and at most 10.
   String? get problem {
-    if (kind.hasSource ||
-        kind == IndicatorKind.volume ||
-        kind == IndicatorKind.stoch ||
-        kind == IndicatorKind.squeeze) {
+    if (kind.hasLength) {
       if (length < 1 || length > 500) return 'Length must be 1 to 500.';
     }
     if ((kind == IndicatorKind.bb ||
@@ -279,8 +417,22 @@ class IndicatorConfig extends Equatable {
     if (kind == IndicatorKind.stoch && (smooth < 1 || smooth > 500)) {
       return '%K smoothing must be 1 to 500.';
     }
-    if (kind == IndicatorKind.squeeze && (kcWidth <= 0 || kcWidth > 10)) {
-      return 'Keltner width must be above 0 and at most 10.';
+    if ((kind == IndicatorKind.squeeze ||
+            kind == IndicatorKind.keltner ||
+            kind == IndicatorKind.supertrend) &&
+        (kcWidth <= 0 || kcWidth > 10)) {
+      return 'Multiplier must be above 0 and at most 10.';
+    }
+    if (kind == IndicatorKind.stochRsi) {
+      if (fast < 1 || fast > 500) return 'Stochastic length must be 1 to 500.';
+      if (smooth < 1 || smooth > 500 || signal < 1 || signal > 500) {
+        return 'Smoothing must be 1 to 500.';
+      }
+    }
+    if (kind == IndicatorKind.psar &&
+        (step <= 0 || step > 1 || maxStep < step || maxStep > 1)) {
+      return 'Step must be above 0, and the maximum at least the step and '
+          'at most 1.';
     }
     return null;
   }
@@ -312,6 +464,8 @@ class IndicatorConfig extends Equatable {
     int? signal,
     int? smooth,
     double? kcWidth,
+    double? step,
+    double? maxStep,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -341,6 +495,8 @@ class IndicatorConfig extends Equatable {
     signal: signal ?? this.signal,
     smooth: smooth ?? this.smooth,
     kcWidth: kcWidth ?? this.kcWidth,
+    step: step ?? this.step,
+    maxStep: maxStep ?? this.maxStep,
   );
 
   Map<String, Object> toJson() => {
@@ -372,6 +528,8 @@ class IndicatorConfig extends Equatable {
     'signal': signal,
     'smooth': smooth,
     'kcWidth': kcWidth,
+    'step': step,
+    'maxStep': maxStep,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -416,6 +574,8 @@ class IndicatorConfig extends Equatable {
       signal: i('signal', 9),
       smooth: i('smooth', 3),
       kcWidth: f('kcWidth', 1.5),
+      step: f('step', 0.02),
+      maxStep: f('maxStep', 0.2),
     );
   }
 
@@ -464,5 +624,7 @@ class IndicatorConfig extends Equatable {
     signal,
     smooth,
     kcWidth,
+    step,
+    maxStep,
   ];
 }

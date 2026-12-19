@@ -57,6 +57,26 @@ class ChartReadout {
           [for (final b in history) b.volume.toDouble()],
           sma([for (final b in history) b.volume.toDouble()], c.length),
         ],
+        IndicatorKind.wma => [
+          wma(ChartPayload.source(history, c.source), c.length),
+        ],
+        IndicatorKind.hma => [
+          hma(ChartPayload.source(history, c.source), c.length),
+        ],
+        IndicatorKind.keltner => () {
+          final k = keltner(highs, lows, closes, n: c.length, width: c.kcWidth);
+          return [k.middle, k.upper, k.lower];
+        }(),
+        IndicatorKind.donchian => () {
+          final d = donchian(highs, lows, n: c.length);
+          return [d.middle, d.upper, d.lower];
+        }(),
+        IndicatorKind.psar => [
+          parabolicSar(highs, lows, step: c.step, maxStep: c.maxStep).value,
+        ],
+        IndicatorKind.supertrend => [
+          superTrend(highs, lows, closes, n: c.length, factor: c.kcWidth).value,
+        ],
         _ => const <List<double?>>[],
       };
     }

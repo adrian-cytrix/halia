@@ -202,4 +202,133 @@ void main() {
       expect(tight.state.last, SqueezeState.on);
     });
   });
+
+  group('more studies', () {
+    final rising = [for (var i = 0; i < 120; i++) 10 + i.toDouble()];
+    final highs = [for (final c in rising) c + 1];
+    final lows = [for (final c in rising) c - 1];
+    final flat = [for (var i = 0; i < 60; i++) 5.0];
+
+    test('WMA weighs the latest most; HMA tracks a line exactly', () {
+      expect(wma([1, 2, 3], 3).last, (1 + 4 + 9) / 6);
+      expect(wma([1, 2, 3], 3).first, isNull);
+      // A straight line: the Hull average has no lag.
+      expect(hma(rising, 9).last, closeTo(rising.last, 1e-9));
+    });
+
+    test('Keltner and Donchian channels', () {
+      final k = keltner(highs, lows, rising, n: 10, width: 2);
+      // True range is 2 every bar (1 above and 1 below a close 1 higher).
+      expect(k.upper.last! - k.middle.last!, closeTo(4, 1e-9));
+      expect(k.middle.last! - k.lower.last!, closeTo(4, 1e-9));
+      final d = donchian(highs, lows, n: 5);
+      expect(d.upper.last, highs.last);
+      expect(d.lower.last, lows[lows.length - 5]);
+      expect(d.middle.last, (highs.last + lows[lows.length - 5]) / 2);
+      expect(d.upper[3], isNull);
+    });
+
+    test('Parabolic SAR sits under a rise and flips on a fall', () {
+      final h = [...highs, for (var i = 0; i < 10; i++) highs.last - 5 - 3 * i];
+      final l = [...lows, for (var i = 0; i < 10; i++) lows.last - 5 - 3 * i];
+      final s = parabolicSar(h, l);
+      expect(s.up[100], isTrue);
+      expect(s.value[100]!, lessThan(l[100]));
+      expect(s.up.last, isFalse);
+      expect(s.value.last!, greaterThan(h.last));
+    });
+
+    test('SuperTrend follows the trend side', () {
+      final c = [...rising, for (var i = 1; i <= 30; i++) rising.last - 4 * i];
+      final h = [for (final x in c) x + 1];
+      final l = [for (final x in c) x - 1];
+      final st = superTrend(h, l, c);
+      expect(st.up[100], isTrue);
+      expect(st.value[100]!, lessThan(c[100]));
+      expect(st.up.last, isFalse);
+      expect(st.value.last!, greaterThan(c.last));
+    });
+
+    test('rate of change, momentum and Williams %R', () {
+      expect(rateOfChange([10, 11, 12], 2).last, closeTo(20, 1e-9));
+      expect(momentum([10, 11, 12], 2).last, 2);
+      expect(momentum([10, 11, 12], 2)[1], isNull);
+      // The close 1 under the top of the range.
+      final w = williamsR(highs, lows, rising, 14);
+      expect(
+        w.last,
+        closeTo(-100 * 1 / (highs.last - lows[lows.length - 14]), 1e-9),
+      );
+    });
+
+    test('ADX is strong and +DI leads on a steady rise', () {
+      final a = adx(highs, lows, rising);
+      expect(a.plus.last!, greaterThan(a.minus.last!));
+      expect(a.minus.last, 0);
+      expect(a.adx.last, closeTo(100, 1e-6));
+      expect(a.adx[20], isNull);
+    });
+
+    test('CCI is 0 on a flat series and AO is the SMA gap', () {
+      expect(cci(flat, flat, flat, 20).last, 0);
+      // Middles rise 1 a bar: SMA 5 leads SMA 34 by (34 - 5) / 2.
+      expect(awesome(highs, lows).last, closeTo(14.5, 1e-9));
+    });
+
+    test('Stochastic RSI pins at 50 when RSI is flat', () {
+      final s = stochRsi(rising);
+      // RSI is 100 throughout, so the range is empty.
+      expect(s.k.last, 50);
+      expect(s.d.last, 50);
+    });
+
+    test('OBV, MFI and CMF', () {
+      final c = <double>[10, 11, 10, 10, 12];
+      final v = <double>[100, 200, 50, 70, 30];
+      expect(onBalanceVolume(c, v), [0, 200, 150, 150, 180]);
+      final volume = [for (var i = 0; i < rising.length; i++) 1000.0];
+      expect(moneyFlowIndex(highs, lows, rising, volume, 14).last, 100);
+      // Every close at the top of its bar: full buying pressure.
+      expect(
+        chaikinMoneyFlow(
+          highs,
+          highs.map((h) => h - 2).toList(),
+          highs,
+          volume,
+          20,
+        ).last,
+        1,
+      );
+    });
+
+    test('candlestick patterns', () {
+      // Twelve falling bars, then a hammer, then a bullish engulfing bar.
+      final o = <double>[for (var i = 0; i < 12; i++) 23 - i.toDouble()];
+      final c = <double>[for (var i = 0; i < 12; i++) 22.5 - i.toDouble()];
+      final h = <double>[for (var i = 0; i < 12; i++) 23.2 - i.toDouble()];
+      final l = <double>[for (var i = 0; i < 12; i++) 22.3 - i.toDouble()];
+      // Hammer: small body at the top, long lower wick.
+      o.add(11.8);
+      c.add(12);
+      h.add(12.05);
+      l.add(11);
+      // A bear bar, then a bull bar that swallows it.
+      o.add(11.9);
+      c.add(11.6);
+      h.add(11.95);
+      l.add(11.55);
+      o.add(11.5);
+      c.add(12.1);
+      h.add(12.15);
+      l.add(11.45);
+      final found = candlePatterns(o, h, l, c);
+      expect(found[12], contains(CandlePattern.hammer));
+      expect(found[14], contains(CandlePattern.bullishEngulfing));
+      // A doji: open and close equal.
+      expect(
+        candlePatterns([5], [6], [4], [5.02])[0],
+        contains(CandlePattern.doji),
+      );
+    });
+  });
 }

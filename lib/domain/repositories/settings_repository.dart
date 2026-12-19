@@ -24,6 +24,10 @@ abstract class SettingsRepository {
   Future<List<IndicatorConfig>> getChartIndicators();
   Future<void> saveChartIndicators(List<IndicatorConfig> indicators);
 
+  /// The studies starred in the Indicators menu.
+  Future<Set<IndicatorKind>> getChartFavourites();
+  Future<void> saveChartFavourites(Set<IndicatorKind> kinds);
+
   /// The lines and shapes drawn on [symbol]'s chart, oldest first.
   Future<List<ChartDrawing>> getChartDrawings(String symbol);
   Future<void> saveChartDrawings(String symbol, List<ChartDrawing> drawings);

@@ -696,7 +696,38 @@ class _IndicatorLines {
           ], c.length);
           volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
           volumeColor = color;
-        case IndicatorKind.tpo ||
+        case IndicatorKind.wma:
+          add(
+            line(
+              wma(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.hma:
+          add(
+            line(
+              hma(_source(history, c.source), c.length),
+              color,
+              width: c.width,
+            ),
+          );
+        case IndicatorKind.keltner ||
+            IndicatorKind.donchian ||
+            IndicatorKind.psar ||
+            IndicatorKind.supertrend ||
+            IndicatorKind.roc ||
+            IndicatorKind.momentum ||
+            IndicatorKind.adx ||
+            IndicatorKind.williamsR ||
+            IndicatorKind.cci ||
+            IndicatorKind.awesome ||
+            IndicatorKind.stochRsi ||
+            IndicatorKind.obv ||
+            IndicatorKind.mfi ||
+            IndicatorKind.cmf ||
+            IndicatorKind.patterns ||
+            IndicatorKind.tpo ||
             IndicatorKind.impulse ||
             IndicatorKind.macd ||
             IndicatorKind.rsi ||

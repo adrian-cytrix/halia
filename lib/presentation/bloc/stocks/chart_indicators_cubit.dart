@@ -18,11 +18,43 @@ class ChartIndicatorsCubit extends Cubit<ChartIndicatorsState> {
   Future<void> load() async {
     try {
       final items = await _settings.getChartIndicators();
-      emit(ChartIndicatorsState(items: items, loaded: true));
+      final favourites = await _settings.getChartFavourites();
+      emit(
+        ChartIndicatorsState(
+          items: items,
+          favourites: favourites,
+          loaded: true,
+        ),
+      );
     } catch (e) {
       emit(
         ChartIndicatorsState(
           items: IndicatorConfig.starter,
+          loaded: true,
+          failure: toFailure(e),
+        ),
+      );
+    }
+  }
+
+  /// Stars [kind] in the Indicators menu, or takes its star off.
+  Future<void> toggleFavourite(IndicatorKind kind) async {
+    final favourites = {...state.favourites};
+    if (!favourites.remove(kind)) favourites.add(kind);
+    emit(
+      ChartIndicatorsState(
+        items: state.items,
+        favourites: favourites,
+        loaded: true,
+      ),
+    );
+    try {
+      await _settings.saveChartFavourites(favourites);
+    } catch (e) {
+      emit(
+        ChartIndicatorsState(
+          items: state.items,
+          favourites: favourites,
           loaded: true,
           failure: toFailure(e),
         ),
@@ -61,12 +93,20 @@ class ChartIndicatorsCubit extends Cubit<ChartIndicatorsState> {
 
   Future<void> _save(List<IndicatorConfig> items) async {
     // The chart follows at once; a failed save is reported, not undone.
-    emit(ChartIndicatorsState(items: items, loaded: true));
+    final favourites = state.favourites;
+    emit(
+      ChartIndicatorsState(items: items, favourites: favourites, loaded: true),
+    );
     try {
       await _settings.saveChartIndicators(items);
     } catch (e) {
       emit(
-        ChartIndicatorsState(items: items, loaded: true, failure: toFailure(e)),
+        ChartIndicatorsState(
+          items: items,
+          favourites: favourites,
+          loaded: true,
+          failure: toFailure(e),
+        ),
       );
     }
   }
@@ -75,6 +115,7 @@ class ChartIndicatorsCubit extends Cubit<ChartIndicatorsState> {
 class ChartIndicatorsState extends Equatable {
   const ChartIndicatorsState({
     this.items = const [],
+    this.favourites = const {},
     this.loaded = false,
     this.failure,
   });
@@ -82,6 +123,9 @@ class ChartIndicatorsState extends Equatable {
   /// In drawing order.
   final List<IndicatorConfig> items;
   final bool loaded;
+
+  /// Studies starred in the Indicators menu.
+  final Set<IndicatorKind> favourites;
 
   /// The last load or save that failed.
   final Failure? failure;
@@ -92,5 +136,5 @@ class ChartIndicatorsState extends Equatable {
   ];
 
   @override
-  List<Object?> get props => [items, loaded, failure?.message];
+  List<Object?> get props => [items, favourites, loaded, failure?.message];
 }

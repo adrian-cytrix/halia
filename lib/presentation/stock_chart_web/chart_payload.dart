@@ -77,6 +77,9 @@ abstract final class ChartPayload {
     Map<String, Object?>? impulse;
     var profiles = <Map<String, Object?>>[];
     final panes = <Map<String, Object?>>[];
+    final markers = <Map<String, Object?>>[];
+    final opens = [for (final b in history) b.open.toDouble()];
+    final volumes = [for (final b in history) b.volume.toDouble()];
     final highs = [for (final b in history) b.high.toDouble()];
     final lows = [for (final b in history) b.low.toDouble()];
     final closes = [for (final b in history) b.close.toDouble()];
@@ -120,17 +123,40 @@ abstract final class ChartPayload {
       String color, {
       double width = 1.2,
       bool dashed = false,
+      bool dots = false,
       String title = '',
+      String? Function(int i)? colorOf,
     }) {
-      final p = points(v);
+      final p = colorOf == null
+          ? points(v)
+          : [
+              for (var i = 0; i < math.min(v.length, times.length); i++)
+                if (v[i] case final y? when y.isFinite)
+                  {'t': times[i], 'v': y, 'color': ?colorOf(i)},
+            ];
       if (p.isEmpty) return;
       lines.add({
         'color': color,
         'width': width,
         'dashed': dashed,
+        'dots': dots,
         'title': title,
         'points': p,
       });
+    }
+
+    void channel(
+      ({List<double?> middle, List<double?> upper, List<double?> lower}) b,
+      IndicatorConfig c,
+    ) {
+      bands.add({
+        'upper': points(b.upper),
+        'lower': points(b.lower),
+        'color': css(c.color, alpha: 0.08),
+      });
+      line(b.upper, css(c.color), width: c.width);
+      line(b.lower, css(c.color), width: c.width);
+      line(b.middle, css(c.color), width: 1, dashed: true);
     }
 
     for (final c in indicators) {
@@ -341,6 +367,220 @@ abstract final class ChartPayload {
               width: 2,
             ),
           ], places: decimals + 1);
+        case IndicatorKind.wma:
+          line(wma(source(history, c.source), c.length), color, width: c.width);
+        case IndicatorKind.hma:
+          line(hma(source(history, c.source), c.length), color, width: c.width);
+        case IndicatorKind.keltner:
+          channel(
+            keltner(highs, lows, closes, n: c.length, width: c.kcWidth),
+            c,
+          );
+        case IndicatorKind.donchian:
+          channel(donchian(highs, lows, n: c.length), c);
+        case IndicatorKind.psar:
+          final sar = parabolicSar(
+            highs,
+            lows,
+            step: c.step,
+            maxStep: c.maxStep,
+          );
+          line(
+            sar.value,
+            color,
+            width: 1.5,
+            dots: true,
+            colorOf: (i) => sar.up[i] == true
+                ? OscillatorInk.upStrong
+                : OscillatorInk.downStrong,
+          );
+        case IndicatorKind.supertrend:
+          final st = superTrend(
+            highs,
+            lows,
+            closes,
+            n: c.length,
+            factor: c.kcWidth,
+          );
+          line(
+            st.value,
+            color,
+            width: c.width,
+            colorOf: (i) => st.up[i] == true
+                ? OscillatorInk.upStrong
+                : OscillatorInk.downStrong,
+          );
+        case IndicatorKind.roc:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(rateOfChange(closes, c.length)),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [0],
+          );
+        case IndicatorKind.momentum:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(momentum(closes, c.length)),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [0],
+            places: decimals,
+          );
+        case IndicatorKind.adx:
+          final a = adx(highs, lows, closes, n: c.length);
+          pane(
+            c,
+            [
+              series('line', barPoints(a.adx), color: color, width: c.width),
+              series('line', barPoints(a.plus), color: OscillatorInk.plusDi),
+              series('line', barPoints(a.minus), color: OscillatorInk.minusDi),
+            ],
+            levels: const [25],
+            min: 0,
+          );
+        case IndicatorKind.williamsR:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(williamsR(highs, lows, closes, c.length)),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [-20, -50, -80],
+            min: -100,
+            max: 0,
+          );
+        case IndicatorKind.cci:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(cci(highs, lows, closes, c.length)),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [100, 0, -100],
+          );
+        case IndicatorKind.awesome:
+          final ao = awesome(highs, lows, fast: c.fast, slow: c.slow);
+          pane(
+            c,
+            [
+              series(
+                'histogram',
+                barPoints(
+                  ao,
+                  (i) => i > 0 && ao[i - 1] != null && ao[i]! < ao[i - 1]!
+                      ? OscillatorInk.downStrong
+                      : OscillatorInk.upStrong,
+                ),
+              ),
+            ],
+            levels: const [0],
+            places: decimals + 1,
+          );
+        case IndicatorKind.stochRsi:
+          final sr = stochRsi(
+            closes,
+            rsiLength: c.length,
+            stochLength: c.fast,
+            smooth: c.smooth,
+            signal: c.signal,
+          );
+          pane(
+            c,
+            [
+              series('line', barPoints(sr.k), color: color, width: c.width),
+              series('line', barPoints(sr.d), color: OscillatorInk.signal),
+            ],
+            levels: const [80, 50, 20],
+            min: 0,
+            max: 100,
+          );
+        case IndicatorKind.obv:
+          pane(c, [
+            series(
+              'line',
+              barPoints(onBalanceVolume(closes, volumes)),
+              color: color,
+              width: c.width,
+            ),
+          ], places: 0);
+        case IndicatorKind.mfi:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(
+                  moneyFlowIndex(highs, lows, closes, volumes, c.length),
+                ),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [80, 50, 20],
+            min: 0,
+            max: 100,
+          );
+        case IndicatorKind.cmf:
+          pane(
+            c,
+            [
+              series(
+                'line',
+                barPoints(
+                  chaikinMoneyFlow(highs, lows, closes, volumes, c.length),
+                ),
+                color: color,
+                width: c.width,
+              ),
+            ],
+            levels: const [0],
+          );
+        case IndicatorKind.patterns:
+          for (final MapEntry(key: i, value: found) in candlePatterns(
+            opens,
+            highs,
+            lows,
+            closes,
+          ).entries) {
+            final bias = found.fold<int>(0, (s, p) => s + p.bias);
+            markers.add({
+              't': times[i],
+              'position': bias < 0 ? 'aboveBar' : 'belowBar',
+              'shape': bias > 0
+                  ? 'arrowUp'
+                  : bias < 0
+                  ? 'arrowDown'
+                  : 'circle',
+              'color': bias > 0
+                  ? OscillatorInk.upStrong
+                  : bias < 0
+                  ? OscillatorInk.downStrong
+                  : OscillatorInk.level,
+              'text': c.impulseLabels
+                  ? found.map((p) => p.short).join(' ')
+                  : '',
+              'title': found.map((p) => p.title).join(', '),
+            });
+          }
         case IndicatorKind.tpo:
           // With weekly bars a profile spans the bars of the weeks its days
           // fall in; each weekly bar is dated on its week's first trading day.
@@ -393,6 +633,7 @@ abstract final class ChartPayload {
       'tpo': tpo,
       'impulse': impulse,
       'panes': panes,
+      'markers': markers,
     };
   }
 
@@ -504,4 +745,6 @@ abstract final class OscillatorInk {
   static const squeezeOn = '#000000';
   static const squeezeOff = '#9E9E9E';
   static const squeezeNone = '#2962FF';
+  static const plusDi = '#26A69A';
+  static const minusDi = '#FF5252';
 }
