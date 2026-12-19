@@ -168,7 +168,7 @@ abstract final class ChartPayload {
               for (final (i, r) in rows.indexed)
                 {
                   't': times[i],
-                  'r': [r.kijun, r.tk, r.chikou, r.kumo],
+                  'r': [r.tenkan, r.kijun, r.chikou, r.kumo],
                 },
             ],
           };
@@ -315,5 +315,5 @@ abstract final class ImpulseInk {
   static const up = '#00E676';
   static const flat = '#2979FF';
   static const down = '#FF1744';
-  static const labels = ['Kijun', 'TK Mom', 'Chikou', 'Kumo'];
+  static const labels = ['Tenkan', 'Kijun', 'Chikou', 'Kumo'];
 }

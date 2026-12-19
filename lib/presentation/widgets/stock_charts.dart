@@ -685,7 +685,7 @@ class _IndicatorLines {
 }
 
 /// The Ichimoku Impulse matrix under the candles: four rows of blocks on
-/// the candles' x positions (Kijun, TK Mom, Chikou, Kumo), lime for up,
+/// the candles' x positions (Tenkan, Kijun, Chikou, Kumo), lime for up,
 /// red for down, blue for neither, with the row names on the right.
 class _ImpulsePainter extends CustomPainter {
   _ImpulsePainter({
@@ -696,13 +696,13 @@ class _ImpulsePainter extends CustomPainter {
     required this.label,
   });
 
-  final List<({int? kijun, int? tk, int? chikou, int? kumo})> rows;
+  final List<({int? tenkan, int? kijun, int? chikou, int? kumo})> rows;
   final double maxX;
   final double rightAxis;
   final double bodyWidth;
   final TextStyle label;
 
-  static const names = ['Kijun', 'TK Mom', 'Chikou', 'Kumo'];
+  static const names = ['Tenkan', 'Kijun', 'Chikou', 'Kumo'];
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -712,7 +712,7 @@ class _ImpulsePainter extends CustomPainter {
     double x(int i) => (i + 0.5) / (maxX + 0.5) * plotW;
     final paint = Paint();
     for (final (i, r) in rows.indexed) {
-      for (final (j, v) in [r.kijun, r.tk, r.chikou, r.kumo].indexed) {
+      for (final (j, v) in [r.tenkan, r.kijun, r.chikou, r.kumo].indexed) {
         if (v == null) continue;
         paint.color = v > 0
             ? CandleInk.impulseUp

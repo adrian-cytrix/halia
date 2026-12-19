@@ -385,8 +385,8 @@ class _IndicatorSettings extends HookWidget {
         ],
         if (kind == IndicatorKind.impulse) ...[
           Text(
-            'Four rows of blocks under the candles, with the volume: Kijun '
-            'slope, Tenkan minus Kijun, Chikou against the price '
+            'Four rows of blocks under the candles, with the volume: Tenkan '
+            'slope, Kijun slope, Chikou against the price '
             'displacement bars back, and price against the cloud. Lime is '
             'up, red is down, blue is neither.',
             style: t.text.caption.copyWith(color: t.mutedForeground),

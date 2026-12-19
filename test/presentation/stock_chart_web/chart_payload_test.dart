@@ -125,7 +125,7 @@ void main() {
     expect(rows, hasLength(daily.length));
     expect(rows.first['r'], [null, null, null, null]);
     expect(rows.last['r'], everyElement(isIn([-1, 0, 1])));
-    expect(impulse['labels'], ['Kijun', 'TK Mom', 'Chikou', 'Kumo']);
+    expect(impulse['labels'], ['Tenkan', 'Kijun', 'Chikou', 'Kumo']);
     expect(p['volume'], isNull);
   });
 }

@@ -44,16 +44,17 @@ void main() {
   group('ichimokuImpulse', () {
     // Short periods so each row can be worked out by hand: Tenkan 2,
     // Kijun 3, Span B 4, displacement 3 (so "back" is 2 bars).
-    List<({int? kijun, int? tk, int? chikou, int? kumo})> run(List<double> v) =>
-        ichimokuImpulse(
-          v,
-          v,
-          v,
-          conversionPeriod: 2,
-          basePeriod: 3,
-          spanBPeriod: 4,
-          displacement: 3,
-        );
+    List<({int? tenkan, int? kijun, int? chikou, int? kumo})> run(
+      List<double> v,
+    ) => ichimokuImpulse(
+      v,
+      v,
+      v,
+      conversionPeriod: 2,
+      basePeriod: 3,
+      spanBPeriod: 4,
+      displacement: 3,
+    );
 
     test('a steady rise is up wherever there is history', () {
       final r = run([for (var i = 0; i < 10; i++) i.toDouble()]);
@@ -62,10 +63,10 @@ void main() {
         [for (final x in r) x.kijun],
         [null, null, null, 1, 1, 1, 1, 1, 1, 1],
       );
-      // Tenkan - Kijun is a constant 0.5 from bar 2: flat.
+      // Tenkan from bar 1, so its slope from bar 2.
       expect(
-        [for (final x in r) x.tk],
-        [null, null, null, 0, 0, 0, 0, 0, 0, 0],
+        [for (final x in r) x.tenkan],
+        [null, null, 1, 1, 1, 1, 1, 1, 1, 1],
       );
       // The close against the high 2 bars back.
       expect(
@@ -81,12 +82,12 @@ void main() {
 
     test('a steady fall is down', () {
       final r = run([for (var i = 10; i > 0; i--) i.toDouble()]);
-      expect(r.last, (kijun: -1, tk: 0, chikou: -1, kumo: -1));
+      expect(r.last, (tenkan: -1, kijun: -1, chikou: -1, kumo: -1));
     });
 
     test('a flat price is neither', () {
       final r = run(List.filled(10, 5));
-      expect(r.last, (kijun: 0, tk: 0, chikou: 0, kumo: 0));
+      expect(r.last, (tenkan: 0, kijun: 0, chikou: 0, kumo: 0));
     });
 
     test('price in the cloud is neither, however the spans lie', () {
