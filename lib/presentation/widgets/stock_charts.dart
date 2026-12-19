@@ -65,6 +65,11 @@ abstract final class CandleInk {
   static const lagging = Color(0xFF84CC16);
   static const volumeUp = Color(0xFFA1A1AA);
   static const volumeDown = Color(0xFF3F3F46);
+
+  // Ichimoku Impulse blocks, as in the Pine Script it comes from.
+  static const impulseUp = Color(0xFF00E676);
+  static const impulseFlat = Color(0xFF2979FF);
+  static const impulseDown = Color(0xFFFF1744);
 }
 
 /// Legend entries for [c]: the lines it draws and their colours.
@@ -73,6 +78,11 @@ List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
     ('TPO', CandleInk.tpoValue),
     ('POC', CandleInk.tpoPoc),
     ('Outside VA', CandleInk.tpoOutside),
+  ],
+  IndicatorKind.impulse => const [
+    ('Up', CandleInk.impulseUp),
+    ('Neither', CandleInk.impulseFlat),
+    ('Down', CandleInk.impulseDown),
   ],
   IndicatorKind.ichimoku => [
     ('Tenkan ${c.conversion}', CandleInk.tenkan),
@@ -169,6 +179,28 @@ class CandlestickPanel extends StatelessWidget {
       count: bars.length,
       indicators: indicators,
     );
+    final impulseConfig = indicators
+        .where((i) => i.kind == IndicatorKind.impulse)
+        .firstOrNull;
+    final impulse = impulseConfig == null
+        ? null
+        : () {
+            final all = history ?? bars;
+            final start = history == null ? 0 : from;
+            final rows = ichimokuImpulse(
+              [for (final b in all) b.high.toDouble()],
+              [for (final b in all) b.low.toDouble()],
+              [for (final b in all) b.close.toDouble()],
+              conversionPeriod: impulseConfig.conversion,
+              basePeriod: impulseConfig.base,
+              spanBPeriod: impulseConfig.spanB,
+              displacement: impulseConfig.displacement,
+            );
+            return rows.sublist(
+              math.min(start, rows.length),
+              math.min(rows.length, start + bars.length),
+            );
+          }();
     for (final v in lines.priceValues) {
       lo = math.min(lo, v);
       hi = math.max(hi, v);
@@ -416,30 +448,49 @@ class CandlestickPanel extends StatelessWidget {
                   ),
               ],
             );
-            if (!indicators.any((i) => i.kind == IndicatorKind.volume)) {
-              return priced;
-            }
+            final hasVolume = indicators.any(
+              (i) => i.kind == IndicatorKind.volume,
+            );
+            if (!hasVolume && impulse == null) return priced;
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(child: priced),
-                SizedBox(
-                  height: math.max(48, c.maxHeight * 0.2),
-                  child: Padding(
-                    padding: const EdgeInsets.only(top: MinimalSpacing.s4),
-                    child: CustomPaint(
-                      painter: _VolumePainter(
-                        bars: bars,
-                        average: lines.volumeAverage,
-                        averageColor: lines.volumeColor,
-                        maxX: maxX,
-                        rightAxis: _rightAxis,
-                        bodyWidth: body,
-                        label: axis,
+                if (hasVolume)
+                  SizedBox(
+                    height: math.max(48, c.maxHeight * 0.2),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: MinimalSpacing.s4),
+                      child: CustomPaint(
+                        painter: _VolumePainter(
+                          bars: bars,
+                          average: lines.volumeAverage,
+                          averageColor: lines.volumeColor,
+                          maxX: maxX,
+                          rightAxis: _rightAxis,
+                          bodyWidth: body,
+                          label: axis,
+                        ),
                       ),
                     ),
                   ),
-                ),
+                if (impulse != null)
+                  SizedBox(
+                    height: math.max(45, c.maxHeight * 0.14),
+                    child: Padding(
+                      padding: const EdgeInsets.only(top: MinimalSpacing.s4),
+                      child: CustomPaint(
+                        painter: _ImpulsePainter(
+                          rows: impulse,
+                          showLabels: impulseConfig?.impulseLabels ?? false,
+                          maxX: maxX,
+                          rightAxis: _rightAxis,
+                          bodyWidth: body,
+                          label: axis,
+                        ),
+                      ),
+                    ),
+                  ),
               ],
             );
           },
@@ -626,12 +677,88 @@ class _IndicatorLines {
           ], c.length);
           volumeAverage = avg.sublist(from, math.min(avg.length, from + count));
           volumeColor = color;
-        case IndicatorKind.tpo:
+        case IndicatorKind.tpo || IndicatorKind.impulse:
           break;
       }
     }
     return _IndicatorLines(bars, fills, values, volumeAverage, volumeColor);
   }
+}
+
+/// The Ichimoku Impulse matrix under the candles: five rows of blocks on
+/// the candles' x positions (Tenkan, Kijun, Chikou, Kumo, TK Mom), lime for up,
+/// red for down, blue for neither, with the row names on the right when
+/// [showLabels] is on.
+class _ImpulsePainter extends CustomPainter {
+  _ImpulsePainter({
+    required this.rows,
+    required this.maxX,
+    required this.rightAxis,
+    required this.bodyWidth,
+    required this.label,
+    this.showLabels = false,
+  });
+
+  final List<({int? tenkan, int? kijun, int? chikou, int? kumo, int? tk})> rows;
+  final double maxX;
+  final double rightAxis;
+  final double bodyWidth;
+  final TextStyle label;
+  final bool showLabels;
+
+  static const names = ['Tenkan', 'Kijun', 'Chikou', 'Kumo', 'TK Mom'];
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final plotW = size.width - rightAxis;
+    final rowH = size.height / names.length;
+    final gap = rowH > 6 ? 1.5 : 0.5;
+    double x(int i) => (i + 0.5) / (maxX + 0.5) * plotW;
+    final paint = Paint();
+    for (final (i, r) in rows.indexed) {
+      for (final (j, v) in [
+        r.tenkan,
+        r.kijun,
+        r.chikou,
+        r.kumo,
+        r.tk,
+      ].indexed) {
+        if (v == null) continue;
+        paint.color = v > 0
+            ? CandleInk.impulseUp
+            : v < 0
+            ? CandleInk.impulseDown
+            : CandleInk.impulseFlat;
+        canvas.drawRect(
+          Rect.fromLTWH(
+            x(i) - bodyWidth / 2,
+            j * rowH + gap / 2,
+            math.max(1, bodyWidth),
+            rowH - gap,
+          ),
+          paint,
+        );
+      }
+    }
+    if (!showLabels) return;
+    for (final (j, name) in names.indexed) {
+      final tp = TextPainter(
+        text: TextSpan(
+          text: name,
+          style: label.copyWith(fontSize: math.min(10, rowH * 0.8)),
+        ),
+        textDirection: TextDirection.ltr,
+      )..layout();
+      tp.paint(canvas, Offset(plotW + 4, j * rowH + (rowH - tp.height) / 2));
+    }
+  }
+
+  @override
+  bool shouldRepaint(_ImpulsePainter old) =>
+      old.rows != rows ||
+      old.maxX != maxX ||
+      old.bodyWidth != bodyWidth ||
+      old.showLabels != showLabels;
 }
 
 /// Volume bars under the candles on the same x positions, with their

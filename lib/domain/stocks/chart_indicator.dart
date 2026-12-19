@@ -9,6 +9,7 @@ enum IndicatorKind {
   bb('Bollinger Bands', 'BB'),
   ichimoku('Ichimoku Cloud', 'Ichimoku'),
   volume('Volume', 'Vol'),
+  impulse('Ichimoku Impulse', 'Impulse'),
   tpo('TPO profiles', 'TPO');
 
   const IndicatorKind(this.title, this.short);
@@ -20,7 +21,11 @@ enum IndicatorKind {
   final String short;
 
   /// Only one of these can be on the chart at a time.
-  bool get single => this == ichimoku || this == volume || this == tpo;
+  bool get single =>
+      this == ichimoku || this == volume || this == tpo || this == impulse;
+
+  /// Has the Ichimoku periods to set.
+  bool get hasIchimokuPeriods => this == ichimoku || this == impulse;
 
   /// Has a price source and length to set.
   bool get hasSource => this == sma || this == ema || this == bb;
@@ -79,6 +84,7 @@ class IndicatorConfig extends Equatable {
     this.insideColor = 0xE64A7EC2,
     this.pocColor = 0xF2D9534F,
     this.tpoOpacity = 30,
+    this.impulseLabels = false,
   });
 
   /// A new [kind] with the usual defaults and [color].
@@ -148,6 +154,10 @@ class IndicatorConfig extends Equatable {
   /// 30 is 0.30). The colours above are drawn at this opacity.
   final int tpoOpacity;
 
+  /// Ichimoku Impulse: show the row names (Tenkan, Kijun, ...) beside the
+  /// blocks.
+  final bool impulseLabels;
+
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".
   String get label => switch (kind) {
     IndicatorKind.sma || IndicatorKind.ema =>
@@ -156,6 +166,7 @@ class IndicatorConfig extends Equatable {
       'BB $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.ichimoku => 'Ichimoku $conversion $base $spanB $displacement',
     IndicatorKind.volume => 'Vol MA $length',
+    IndicatorKind.impulse => 'Impulse $conversion $base $spanB $displacement',
     IndicatorKind.tpo =>
       'TPO $months ${tpoPeriod.name}${months == 1 ? '' : 's'}',
   };
@@ -172,7 +183,7 @@ class IndicatorConfig extends Equatable {
     if (kind == IndicatorKind.bb && (stdDev <= 0 || stdDev > 10)) {
       return 'Std dev must be above 0 and at most 10.';
     }
-    if (kind == IndicatorKind.ichimoku) {
+    if (kind.hasIchimokuPeriods) {
       for (final p in [conversion, base, spanB, displacement]) {
         if (p < 1 || p > 500) return 'Ichimoku periods must be 1 to 500.';
       }
@@ -213,6 +224,7 @@ class IndicatorConfig extends Equatable {
     int? insideColor,
     int? pocColor,
     int? tpoOpacity,
+    bool? impulseLabels,
   }) => IndicatorConfig(
     id: id,
     kind: kind,
@@ -236,6 +248,7 @@ class IndicatorConfig extends Equatable {
     insideColor: insideColor ?? this.insideColor,
     pocColor: pocColor ?? this.pocColor,
     tpoOpacity: tpoOpacity ?? this.tpoOpacity,
+    impulseLabels: impulseLabels ?? this.impulseLabels,
   );
 
   Map<String, Object> toJson() => {
@@ -261,6 +274,7 @@ class IndicatorConfig extends Equatable {
     'insideColor': insideColor,
     'pocColor': pocColor,
     'tpoOpacity': tpoOpacity,
+    'impulseLabels': impulseLabels,
   };
 
   /// Reads one saved indicator; null when it can't be read (an unknown
@@ -299,6 +313,7 @@ class IndicatorConfig extends Equatable {
       insideColor: i('insideColor', 0xE64A7EC2),
       pocColor: i('pocColor', 0xF2D9534F),
       tpoOpacity: i('tpoOpacity', 30),
+      impulseLabels: json['impulseLabels'] as bool? ?? false,
     );
   }
 
@@ -341,5 +356,6 @@ class IndicatorConfig extends Equatable {
     insideColor,
     pocColor,
     tpoOpacity,
+    impulseLabels,
   ];
 }

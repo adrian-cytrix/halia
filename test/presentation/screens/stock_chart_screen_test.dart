@@ -164,4 +164,22 @@ void main() {
     expect(tester.takeException(), isNull);
     expect(find.byType(TpoPanel), findsOneWidget);
   });
+
+  testWidgets('draws the Ichimoku Impulse under the volume', (tester) async {
+    when(() => settings.getChartIndicators()).thenAnswer(
+      (_) async => const [
+        IndicatorConfig(id: 1, kind: IndicatorKind.volume),
+        IndicatorConfig(id: 2, kind: IndicatorKind.impulse),
+      ],
+    );
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => sampleBars());
+    final h = Harness();
+    await h.pump(
+      tester,
+      location: '/stocks/NIKL/chart',
+      size: const Size(1500, 735),
+    );
+    expect(tester.takeException(), isNull);
+    expect(find.text('Impulse 9 26 52 26'), findsOneWidget);
+  });
 }
