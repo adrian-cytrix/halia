@@ -55,7 +55,10 @@ Other platforms can be built from source (see *Getting started* below).
   a full-screen mode. The monthly TPO profile (POC and 70% value area) sits
   beside the candles and over them, one profile per month for as many
   months as you choose (2.6.1). You can add and configure indicators: MA,
-  EMA, Bollinger Bands, Ichimoku and volume.
+  EMA, Bollinger Bands, Ichimoku and volume. On Windows (2.7.0) the chart is
+  drawn by TradingView Lightweight Charts, with weekly or monthly TPO profiles
+  you can style, and drawing tools (trend lines, horizontal lines,
+  rectangles, Fibonacci) saved for each stock.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
@@ -189,6 +192,14 @@ More detail is in [`CLAUDE.md`](CLAUDE.md) and in `docs/`:
 ## License
 
 Halia is released under the [MIT License](LICENSE).
+
+## Credits
+
+The stock chart on Windows is drawn with
+[TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/)
+(Apache 2.0), Copyright (c) 2025 TradingView, Inc.
+<https://www.tradingview.com/>. Its licence and notice are in
+`assets/stock_chart/`. The TPO profile drawn on it is Halia's own.
 
 ## Support Halia
 

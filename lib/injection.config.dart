@@ -65,6 +65,7 @@ import 'presentation/bloc/mcp/mcp_server_cubit.dart' as _i502;
 import 'presentation/bloc/receipt/receipt_scan_cubit.dart' as _i1041;
 import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
+import 'presentation/bloc/stocks/chart_drawings_cubit.dart' as _i631;
 import 'presentation/bloc/stocks/chart_indicators_cubit.dart' as _i809;
 import 'presentation/bloc/stocks/stock_chart_cubit.dart' as _i675;
 import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
@@ -105,6 +106,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.factory<_i675.StockChartCubit>(
       () => _i675.StockChartCubit(gh<_i729.StockRepository>()),
+    );
+    gh.factory<_i631.ChartDrawingsCubit>(
+      () => _i631.ChartDrawingsCubit(gh<_i175.SettingsRepository>()),
     );
     gh.factory<_i809.ChartIndicatorsCubit>(
       () => _i809.ChartIndicatorsCubit(gh<_i175.SettingsRepository>()),

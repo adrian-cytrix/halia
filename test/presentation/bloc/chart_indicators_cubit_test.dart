@@ -3,6 +3,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/domain/stocks/market_profile.dart';
 import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -138,5 +139,25 @@ void main() {
     expect(IndicatorConfig.fromJson({'id': 1, 'kind': 'tpo'})?.months, 3);
     expect(tpo.copyWith(months: 0).problem, isNotNull);
     expect(tpo.copyWith(months: 37).problem, isNotNull);
+    // The TPO's own settings survive a save, and older saves get defaults.
+    final custom = tpo.copyWith(
+      tpoPeriod: TpoPeriod.week,
+      valueArea: 80,
+      rowTicks: 2,
+      tpoStyle: TpoStyle.letters,
+      showLevels: false,
+      outsideColor: 0xFF16A34A,
+      insideColor: 0xFF2563EB,
+      pocColor: 0xFFDC2626,
+    );
+    expect(custom.label, 'TPO 12 weeks');
+    expect(IndicatorConfig.fromJson(custom.toJson()), custom);
+    final old = IndicatorConfig.fromJson({'id': 1, 'kind': 'tpo'})!;
+    expect(old.tpoPeriod, TpoPeriod.month);
+    expect(old.valueArea, 70);
+    expect(old.tpoStyle, TpoStyle.blocks);
+    expect(old.showLevels, isTrue);
+    expect(tpo.copyWith(valueArea: 40).problem, isNotNull);
+    expect(tpo.copyWith(rowTicks: -1).problem, isNotNull);
   });
 }

@@ -142,9 +142,14 @@ class CandlestickPanel extends StatelessWidget {
     // Each profile over the candles of its own month.
     final segments = <_ProfileSegment>[];
     for (final p in profiles) {
+      // The bars that cover the profile's days (with weekly bars, the
+      // weeks they fall in).
+      DateTime at(DateTime d) => weekly ? TpoPeriod.week.startOf(d) : d;
+      final first = at(p.days.first.day);
+      final last = at(p.days.last.day);
       final inMonth = [
         for (final (i, b) in bars.indexed)
-          if (b.day.year == p.month.year && b.day.month == p.month.month) i,
+          if (!at(b.day).isBefore(first) && !at(b.day).isAfter(last)) i,
       ];
       if (inMonth.isEmpty) continue;
       segments.add(_ProfileSegment(p, inMonth.first, inMonth.last));

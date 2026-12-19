@@ -11,12 +11,15 @@ import '../../domain/money/money.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../../domain/stocks/weekly_bars.dart';
 import '../../domain/stocks/chart_indicator.dart';
+import '../bloc/stocks/chart_drawings_cubit.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../widgets/charts.dart';
 import '../widgets/indicator_sheets.dart';
+import '../stock_chart_web/chart_payload.dart';
+import '../stock_chart_web/tradingview_chart.dart';
 import '../widgets/stock_charts.dart';
 import 'stocks_screen.dart' show openTrade;
 
@@ -91,6 +94,7 @@ class _Charts extends HookWidget {
   Widget build(BuildContext context) {
     final range = useState(1);
     final indicatorState = context.watch<ChartIndicatorsCubit>().state;
+    final drawingState = context.watch<ChartDrawingsCubit>().state;
     final bars = state.bars;
     final (_, days, weekly) = _ranges[range.value];
     final from = bars.last.day.subtract(Duration(days: days));
@@ -102,22 +106,30 @@ class _Charts extends HookWidget {
     ]);
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
-    // One TPO profile per month for the latest months in view, each built
-    // from that month's daily bars.
+    // One TPO profile per month (or week) for the latest periods, each
+    // built from that period's daily bars with the TPO's settings.
     final tpo = indicatorState.visible
         .where((i) => i.kind == IndicatorKind.tpo)
         .firstOrNull;
-    final months = tpo?.months ?? 0;
-    final profiles = useMemoized(() {
-      if (months == 0) return const <MarketProfile>[];
-      final inView = <DateTime>{
-        for (final b in shown) DateTime(b.day.year, b.day.month),
-      }.toList();
-      return [
-        for (final m in inView.skip(math.max(0, inView.length - months)))
-          ?MarketProfile.build(bars, m),
-      ];
-    }, [bars, months, start, weekly]);
+    final profiles = useMemoized(
+      () => tpo == null
+          ? const <MarketProfile>[]
+          : ChartPayload.profilesFor(bars, tpo),
+      [bars, tpo],
+    );
+    // What the TradingView chart draws: the whole history, opened on the
+    // range.
+    final payload = useMemoized(
+      () => ChartPayload.build(
+        history: history,
+        start: start,
+        weekly: weekly,
+        daily: bars,
+        indicators: indicatorState.visible,
+        key: '$symbol-${range.value}',
+      ),
+      [history, start, weekly, bars, indicatorState.visible, range.value],
+    );
     final screen = MediaQuery.sizeOf(context);
     // Full screen draws the candles over the whole window, above the
     // page's readable column and the sidebar, through an overlay portal so
@@ -168,6 +180,15 @@ class _Charts extends HookWidget {
     Widget panel() => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (drawingState.failure case final f?) ...[
+          Text(
+            "Couldn't save the drawings: ${f.userMessage}",
+            style: context.minimalTheme.text.caption.copyWith(
+              color: context.minimalTheme.destructive,
+            ),
+          ),
+          const MinimalGap(MinimalSpacing.s4),
+        ],
         if (indicatorState.failure case final f?) ...[
           Text(
             "Couldn't save the indicators: ${f.userMessage}",
@@ -181,19 +202,28 @@ class _Charts extends HookWidget {
           child: Stack(
             children: [
               Positioned.fill(
-                child: CandlestickPanel(
-                  bars: shown,
-                  history: history,
-                  from: start,
-                  weekly: weekly,
-                  indicators: active,
-                  profiles: profiles,
+                child: TradingViewChart(
+                  payload: payload,
+                  drawings: drawingState.loaded ? drawingState.items : null,
+                  onDrawingsChanged: context.read<ChartDrawingsCubit>().replace,
+                  onEscape: () => setFull(false),
+                  fallback: (_) => CandlestickPanel(
+                    bars: shown,
+                    history: history,
+                    from: start,
+                    weekly: weekly,
+                    indicators: active,
+                    profiles: profiles,
+                  ),
                 ),
               ),
               // What's on the chart, each with hide, settings and remove.
               if (indicatorState.items.isNotEmpty)
                 Positioned(
-                  left: MinimalSpacing.s8,
+                  // Right of the TradingView chart's drawing toolbar.
+                  left: TradingViewChart.supported
+                      ? 38 + MinimalSpacing.s8
+                      : MinimalSpacing.s8,
                   top: MinimalSpacing.s4,
                   child: ChartIndicatorLegend(items: indicatorState.items),
                 ),

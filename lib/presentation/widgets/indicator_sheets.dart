@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/market_profile.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../icons.dart';
 import 'stock_charts.dart';
@@ -203,6 +204,7 @@ class _IndicatorSettings extends HookWidget {
     );
 
     final kind = config.kind;
+    final t = context.minimalTheme;
     return ListView(
       shrinkWrap: true,
       padding: MinimalInsets.screen,
@@ -269,20 +271,97 @@ class _IndicatorSettings extends HookWidget {
           const MinimalGap(MinimalSpacing.s12),
         ],
         if (kind == IndicatorKind.tpo) ...[
+          Text('Each profile covers', style: t.text.label),
+          const MinimalGap(MinimalSpacing.s8),
+          MinimalSegmentedButton<TpoPeriod>(
+            value: config.tpoPeriod,
+            small: true,
+            segments: [
+              for (final p in TpoPeriod.values)
+                MinimalButtonSegment(p, p.label),
+            ],
+            onChanged: (p) => apply(config.copyWith(tpoPeriod: p)),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
           number(
-            'Months shown',
+            'Profiles shown',
             first.months,
             (v) => config.copyWith(months: v.toInt()),
           ),
           const MinimalGap(MinimalSpacing.s4),
           Text(
-            'Each of the latest months gets its own profile over its own '
-            'candles, with its value area, POC and VAH/VAL lines.',
-            style: context.minimalTheme.text.caption.copyWith(
-              color: context.minimalTheme.mutedForeground,
-            ),
+            'The latest months or weeks each get their own profile over '
+            'their own candles.',
+            style: t.text.caption.copyWith(color: t.mutedForeground),
           ),
           const MinimalGap(MinimalSpacing.s12),
+          number(
+            'Value area (%)',
+            first.valueArea,
+            (v) => config.copyWith(valueArea: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          number(
+            'Ticks per row (0 = auto)',
+            first.rowTicks,
+            (v) => config.copyWith(rowTicks: v.toInt()),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          Text('Style', style: t.text.label),
+          const MinimalGap(MinimalSpacing.s8),
+          MinimalSegmentedButton<TpoStyle>(
+            value: config.tpoStyle,
+            small: true,
+            segments: [
+              for (final s in TpoStyle.values) MinimalButtonSegment(s, s.label),
+            ],
+            onChanged: (s) => apply(config.copyWith(tpoStyle: s)),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+          Row(
+            children: [
+              Expanded(
+                child: Text(
+                  'Value area, POC, VAH and VAL lines',
+                  style: t.text.label,
+                ),
+              ),
+              MinimalSwitch(
+                value: config.showLevels,
+                label: 'Value area, POC, VAH and VAL lines',
+                onChanged: (v) => apply(config.copyWith(showLevels: v)),
+              ),
+            ],
+          ),
+          const MinimalGap(MinimalSpacing.s16),
+          for (final (label, value, change)
+              in <(String, int, IndicatorConfig Function(int))>[
+                (
+                  'Outside the value area',
+                  config.outsideColor,
+                  (c) => config.copyWith(outsideColor: c),
+                ),
+                (
+                  'Inside the value area',
+                  config.insideColor,
+                  (c) => config.copyWith(insideColor: c),
+                ),
+                (
+                  'Point of control',
+                  config.pocColor,
+                  (c) => config.copyWith(pocColor: c),
+                ),
+              ]) ...[
+            Text(label, style: t.text.label),
+            const MinimalGap(MinimalSpacing.s8),
+            MinimalColorPicker(
+              value: Color(value),
+              swatches: [for (final c in IndicatorConfig.palette) Color(c)],
+              areaHeight: 80,
+              onChanged: (c) => apply(change(c.toARGB32())),
+            ),
+            const MinimalGap(MinimalSpacing.s12),
+          ],
         ],
         if (error.value case final e?) ...[
           Text(

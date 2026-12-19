@@ -1,0 +1,110 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/domain/stocks/market_profile.dart';
+import 'package:halia/domain/stocks/weekly_bars.dart';
+import 'package:halia/presentation/stock_chart_web/chart_page.dart';
+import 'package:halia/presentation/stock_chart_web/chart_payload.dart';
+
+import '../../support/sample_bars.dart';
+
+void main() {
+  final daily = sampleBars(days: 300);
+
+  test('bars, the opening range and the price decimals', () {
+    final p = ChartPayload.build(
+      history: daily,
+      start: daily.length - 60,
+      weekly: false,
+      daily: daily,
+      indicators: const [],
+      key: 'NIKL-1',
+    );
+    final bars = p['bars']! as List;
+    expect(bars, hasLength(daily.length));
+    expect(bars.last, {
+      't': '2026-12-17',
+      'o': daily.last.open.toDouble(),
+      'h': daily.last.high.toDouble(),
+      'l': daily.last.low.toDouble(),
+      'c': daily.last.close.toDouble(),
+      'v': daily.last.volume,
+    });
+    expect(p['from'], ChartPayload.day(daily[daily.length - 60].day));
+    expect(p['decimals'], 2);
+    expect(p['key'], 'NIKL-1');
+    expect(p['profiles'], isEmpty);
+  });
+
+  test(
+    'moving averages skip unsettled bars; Ichimoku runs ahead on weekdays',
+    () {
+      final p = ChartPayload.build(
+        history: daily,
+        start: 0,
+        weekly: false,
+        daily: daily,
+        indicators: const [
+          IndicatorConfig(id: 1, kind: IndicatorKind.sma, length: 20),
+          IndicatorConfig(id: 2, kind: IndicatorKind.ichimoku),
+        ],
+        key: '',
+      );
+      final lines = (p['lines']! as List).cast<Map<String, Object?>>();
+      final ma = (lines.first['points']! as List).cast<Map<String, Object?>>();
+      expect(ma, hasLength(daily.length - 19));
+      expect(ma.first['t'], ChartPayload.day(daily[19].day));
+
+      // The cloud's leading spans reach 26 business days past the last bar.
+      final band = ((p['bands']! as List).single as Map)['upper']! as List;
+      final lastTime = DateTime.parse((band.last as Map)['t']! as String);
+      expect(lastTime.isAfter(daily.last.day), isTrue);
+      expect(lastTime.weekday, lessThanOrEqualTo(DateTime.friday));
+    },
+  );
+
+  test('TPO profiles follow the settings and line up with weekly bars', () {
+    const tpo = IndicatorConfig(
+      id: 1,
+      kind: IndicatorKind.tpo,
+      months: 2,
+      tpoStyle: TpoStyle.letters,
+      showLevels: false,
+    );
+    final p = ChartPayload.build(
+      history: daily,
+      start: 0,
+      weekly: false,
+      daily: daily,
+      indicators: const [tpo],
+      key: '',
+    );
+    final profiles = (p['profiles']! as List).cast<Map<String, Object?>>();
+    expect(profiles, hasLength(2));
+    expect(profiles.last['from'], '2026-12-01');
+    expect(profiles.last['to'], '2026-12-17');
+    expect(p['tpo'], containsPair('mode', 'letters'));
+    expect(p['tpo'], containsPair('showVa', false));
+
+    // Weekly bars are dated on each week's first trading day.
+    final weeks = weeklyBars(daily);
+    final w = ChartPayload.build(
+      history: weeks,
+      start: 0,
+      weekly: true,
+      daily: daily,
+      indicators: [tpo.copyWith(tpoPeriod: TpoPeriod.week, months: 1)],
+      key: '',
+    );
+    final last = (w['profiles']! as List).single as Map;
+    expect(last['from'], ChartPayload.day(weeks.last.day));
+    expect(last['to'], ChartPayload.day(weeks.last.day));
+  });
+
+  test('colours and the page', () {
+    expect(ChartPayload.css(0xFF2563EB), 'rgba(37,99,235,1.000)');
+    expect(ChartPayload.css(0xFF2563EB, alpha: 0.08), 'rgba(37,99,235,0.080)');
+    final html = ChartPage.html(library: 'var a = "</script>";', app: 'b()');
+    expect(html, contains(r'<\/script>'));
+    expect(html, contains("default-src 'none'"));
+  });
+}
