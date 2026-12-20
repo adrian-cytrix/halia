@@ -92,8 +92,10 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.7:** RAVI divides by the absolute slow moving
-            average, so it is never negative.
+            **New in 2.8.7:** RAVI TK/KL, a faster RAVI on the Ichimoku
+            lines: the gap between Tenkan and Kijun in percent of Kijun
+            (Oscillators). RAVI divides by the absolute slow moving average,
+            so it is never negative.
 
             **2.8.6:** a magnet button in the chart's drawing
             toolbar. Weak snaps a point to the bar's open, high, low or

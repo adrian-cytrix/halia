@@ -65,8 +65,8 @@ Other platforms can be built from source (see *Getting started* below).
     - Overlays: MA, EMA, WMA, Hull MA, Bollinger Bands, Keltner and Donchian
       channels, Ichimoku, Parabolic SAR and SuperTrend.
     - Oscillators, each in its own pane: MACD, RSI (with its MA and the
-      70 to 30 band), Stochastic, Stochastic RSI, RAVI, BB %B, Squeeze
-      Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and the Awesome
+      70 to 30 band), Stochastic, Stochastic RSI, RAVI, RAVI TK/KL
+      (Tenkan vs Kijun, 2.8.7), BB %B, Squeeze Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and the Awesome
       Oscillator.
     - Volume, OBV, MFI and CMF; 13 candlestick patterns marked on the
       candles; and **Ichimoku Impulse**: five rows of blocks under the

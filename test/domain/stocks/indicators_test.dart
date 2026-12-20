@@ -176,6 +176,20 @@ void main() {
       expect(below.last, greaterThan(0));
     });
 
+    test('RAVI TK/KL is the Tenkan-Kijun gap in percent of Kijun', () {
+      final highs = [for (var i = 0; i < 40; i++) 10.0 + i];
+      final lows = [for (var i = 0; i < 40; i++) 8.0 + i];
+      final r = raviTenkanKijun(highs, lows);
+      expect(r[24], isNull);
+      // Bar 39: Tenkan = (49 + 39) / 2 = 44, Kijun
+      // (49 + 22) / 2 = 35.5.
+      expect(r.last, closeTo(100 * (44 - 35.5) / 35.5, 1e-9));
+      expect(
+        raviTenkanKijun([5, 5, 5], [5, 5, 5], tenkan: 1, kijun: 2).last,
+        0,
+      );
+    });
+
     test('BB %B is 0 at the lower band and 1 at the upper', () {
       final values = <double>[2, 4, 4, 4, 5, 5, 7, 9];
       // Bands 1 and 9 (see the Bollinger test): 9 sits on the upper band.

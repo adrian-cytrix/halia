@@ -395,13 +395,21 @@ class _IndicatorSettings extends HookWidget {
       ],
       if (kind.hasFastSlow) ...[
         number(
-          kind == IndicatorKind.macd ? 'Fast length' : 'Fast MA length',
+          switch (kind) {
+            IndicatorKind.macd => 'Fast length',
+            IndicatorKind.raviTk => 'Tenkan (conversion) length',
+            _ => 'Fast MA length',
+          },
           config.fast,
           (v) => config.copyWith(fast: v.toInt()),
         ),
         const MinimalGap(MinimalSpacing.s12),
         number(
-          kind == IndicatorKind.macd ? 'Slow length' : 'Slow MA length',
+          switch (kind) {
+            IndicatorKind.macd => 'Slow length',
+            IndicatorKind.raviTk => 'Kijun (base) length',
+            _ => 'Slow MA length',
+          },
           config.slow,
           (v) => config.copyWith(slow: v.toInt()),
         ),

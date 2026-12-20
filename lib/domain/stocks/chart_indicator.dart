@@ -17,6 +17,7 @@ enum IndicatorKind {
   rsi('Relative Strength Index', 'RSI'),
   stoch('Stochastic', 'Stoch'),
   ravi('RAVI (Range Action Verification Index)', 'RAVI'),
+  raviTk('RAVI Tenkan/Kijun', 'RAVI TK/KL'),
   bbPercent('Bollinger Bands %B', 'BB %B'),
   squeeze('Squeeze Momentum', 'Squeeze'),
   wma('Weighted Moving Average', 'WMA'),
@@ -75,7 +76,8 @@ enum IndicatorKind {
   };
 
   /// Has a fast and a slow period to set.
-  bool get hasFastSlow => this == macd || this == ravi || this == awesome;
+  bool get hasFastSlow =>
+      this == macd || this == ravi || this == raviTk || this == awesome;
 
   /// Has one length to set (besides those with a source).
   bool get hasLength =>
@@ -120,6 +122,7 @@ enum IndicatorKind {
     williamsR ||
     cci ||
     ravi ||
+    raviTk ||
     bbPercent => StudyGroup.oscillators,
     volume || obv || mfi || cmf => StudyGroup.volume,
     patterns => StudyGroup.candlePatterns,
@@ -236,12 +239,14 @@ class IndicatorConfig extends Equatable {
         },
         fast: switch (kind) {
           IndicatorKind.ravi => 7,
+          IndicatorKind.raviTk => 9,
           IndicatorKind.awesome => 5,
           IndicatorKind.stochRsi => 14,
           _ => 12,
         },
         slow: switch (kind) {
           IndicatorKind.ravi => 65,
+          IndicatorKind.raviTk => 26,
           IndicatorKind.awesome => 34,
           _ => 26,
         },
@@ -259,6 +264,7 @@ class IndicatorConfig extends Equatable {
           IndicatorKind.macd || IndicatorKind.stoch => 0xFF2962FF,
           IndicatorKind.rsi => 0xFF7E57C2,
           IndicatorKind.ravi => 0xFF00897B,
+          IndicatorKind.raviTk => 0xFF2962FF,
           IndicatorKind.bbPercent => 0xFF0891B2,
           IndicatorKind.adx => 0xFFFF6D00,
           IndicatorKind.cci || IndicatorKind.mfi => 0xFF7E57C2,
@@ -386,6 +392,7 @@ class IndicatorConfig extends Equatable {
       'RSI $length${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.stoch => 'Stoch $length $smooth $signal',
     IndicatorKind.ravi => 'RAVI $fast $slow',
+    IndicatorKind.raviTk => 'RAVI TK/KL $fast $slow',
     IndicatorKind.bbPercent =>
       'BB %B $length ${_trim(stdDev)}${source == PriceSource.close ? '' : ' ${source.name}'}',
     IndicatorKind.squeeze =>

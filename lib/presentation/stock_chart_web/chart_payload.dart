@@ -320,6 +320,10 @@ abstract final class ChartPayload {
           pane(c, {'main': st.k, 'd': st.d}, min: 0, max: 100);
         case IndicatorKind.ravi:
           pane(c, {'main': ravi(closes, fast: c.fast, slow: c.slow)}, min: 0);
+        case IndicatorKind.raviTk:
+          pane(c, {
+            'main': raviTenkanKijun(highs, lows, tenkan: c.fast, kijun: c.slow),
+          }, min: 0);
         case IndicatorKind.bbPercent:
           pane(c, {
             'main': bollingerPercentB(

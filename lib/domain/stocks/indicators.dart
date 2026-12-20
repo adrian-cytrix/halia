@@ -313,6 +313,38 @@ List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   ];
 }
 
+/// RAVI on the Ichimoku lines: how far apart Tenkan-sen (the midpoint of
+/// the [tenkan]-bar range) and Kijun-sen (of the [kijun]-bar range) are, in
+/// percent of Kijun. Faster than the moving-average RAVI.
+List<double?> raviTenkanKijun(
+  List<double> highs,
+  List<double> lows, {
+  int tenkan = 9,
+  int kijun = 26,
+}) {
+  assert(tenkan > 0 && kijun > 0 && tenkan < kijun);
+  assert(highs.length == lows.length);
+  double? mid(int i, int n) {
+    if (i < n - 1) return null;
+    var hi = highs[i];
+    var lo = lows[i];
+    for (var j = i - n + 1; j <= i; j++) {
+      hi = math.max(hi, highs[j]);
+      lo = math.min(lo, lows[j]);
+    }
+    return (hi + lo) / 2;
+  }
+
+  double? at(int i) {
+    final t = mid(i, tenkan);
+    final k = mid(i, kijun);
+    if (t == null || k == null || k == 0) return null;
+    return 100 * (t - k).abs() / k.abs();
+  }
+
+  return [for (var i = 0; i < highs.length; i++) at(i)];
+}
+
 /// Bollinger %B: where the value sits between the bands, 0 at the lower
 /// band and 1 at the upper one.
 List<double?> bollingerPercentB(
