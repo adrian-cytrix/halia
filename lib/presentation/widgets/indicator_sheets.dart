@@ -537,19 +537,14 @@ class _IndicatorSettings extends HookWidget {
           (v) => config.copyWith(stdDev: v.toDouble()),
           decimal: true,
         ),
-        const MinimalGap(MinimalSpacing.s12),
-        number(
-          'Keltner width (ATR)',
-          config.kcWidth,
-          (v) => config.copyWith(kcWidth: v.toDouble()),
-          decimal: true,
-        ),
         const MinimalGap(MinimalSpacing.s4),
         Text(
           'Columns are green while the fast line is above the slow one and '
           'red below it, bright while the gap widens. The dots on the zero '
-          'line are the Squeeze dots: black in a squeeze, grey once it '
-          'fires, blue otherwise.',
+          'line are Squeeze Pro dots (Keltner channels of 1, 1.5 and 2 '
+          'average ranges): yellow for the tightest squeeze, red for a '
+          'normal one, orange for a loose one, green once it fires, and '
+          'blue otherwise.',
           style: t.text.caption.copyWith(color: t.mutedForeground),
         ),
         const MinimalGap(MinimalSpacing.s12),

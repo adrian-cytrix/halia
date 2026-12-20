@@ -94,8 +94,11 @@ jobs:
 
             **New in 2.8.8:** RAVI and RAVI TK/KL are coloured like
             Squeeze Momentum (green while the fast line is above the slow
-            one, red below, bright while the gap widens) and show the
-            Squeeze dots on their zero line.
+            one, red below, bright while the gap widens) and show Squeeze
+            Pro dots on their zero line: yellow, red or orange for a tight,
+            normal or loose squeeze, green once it fires, blue otherwise. RAVI TK/KL is now signed:
+            100 × (Tenkan − Kijun) ÷ |Kijun|, below zero while Tenkan is
+            under Kijun, with a −3 line.
 
             **2.8.7:** RAVI TK/KL, a faster RAVI on the Ichimoku
             lines: the gap between Tenkan and Kijun in percent of Kijun

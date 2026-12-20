@@ -176,7 +176,7 @@ void main() {
       expect(below.last, greaterThan(0));
     });
 
-    test('RAVI TK/KL is the Tenkan-Kijun gap in percent of Kijun', () {
+    test('RAVI TK/KL is Tenkan minus Kijun in percent of Kijun, signed', () {
       final highs = [for (var i = 0; i < 40; i++) 10.0 + i];
       final lows = [for (var i = 0; i < 40; i++) 8.0 + i];
       final r = raviTenkanKijun(highs, lows);
@@ -188,11 +188,39 @@ void main() {
         raviTenkanKijun([5, 5, 5], [5, 5, 5], tenkan: 1, kijun: 2).last,
         0,
       );
-      expect(raviTenkanKijunUp(highs, lows).last, isTrue);
-      expect(raviTenkanKijunUp(highs, lows)[24], isNull);
+      // Signed: below zero while Tenkan is under Kijun.
+      final down = raviTenkanKijun(
+        highs.reversed.toList(),
+        lows.reversed.toList(),
+      );
+      // Bar 39: Tenkan = (18 + 8) / 2 = 13, Kijun = (35 + 8) / 2 = 21.5.
+      expect(down.last, closeTo(100 * (13 - 21.5) / 21.5, 1e-9));
       final falling = [for (var i = 0; i < 70; i++) 100.0 - i];
       expect(raviUp(falling).last, isFalse);
       expect(raviUp(rising).last, isTrue);
+    });
+
+    test('Squeeze Pro levels: narrow, fired, and the 1/1.5/2 channels', () {
+      // Flat closes: the bands collapse onto the mean, inside every channel.
+      final flat = [for (var i = 0; i < 25; i++) 5.0];
+      final hi = [for (var i = 0; i < 25; i++) 5.5];
+      final lo = [for (var i = 0; i < 25; i++) 4.5];
+      final p = squeezePro(hi, lo, flat);
+      expect(p[18], isNull);
+      expect(p.last, SqueezeLevel.narrow);
+      // A steady climb with no range: the bands spread far outside.
+      final climb = [for (var i = 0; i < 25; i++) 10.0 + i];
+      expect(squeezePro(climb, climb, climb).last, SqueezeLevel.fired);
+      // Closes 46/54 (SD 4, mean 50) inside bars 45-55 (true range 10):
+      // the bands' half width is 4 x bbWidth against 10, 15 and 20.
+      final c = [for (var i = 0; i < 20; i++) i.isEven ? 54.0 : 46.0];
+      final h = [for (var i = 0; i < 20; i++) 55.0];
+      final l = [for (var i = 0; i < 20; i++) 45.0];
+      SqueezeLevel? level(double w) => squeezePro(h, l, c, bbWidth: w).last;
+      expect(level(2.5), SqueezeLevel.narrow); // 10, on the line: inside
+      expect(level(3), SqueezeLevel.normal); // 12
+      expect(level(4.5), SqueezeLevel.wide); // 18
+      expect(level(6), SqueezeLevel.fired); // 24
     });
 
     test('BB %B is 0 at the lower band and 1 at the upper', () {

@@ -193,13 +193,24 @@ void main() {
         'RAVI TK/KL 9 26',
       ],
     );
-    // RAVI TK/KL: columns from the 26th bar, never negative, coloured like
-    // Squeeze Momentum, with the squeeze dots on the zero line.
+    // RAVI TK/KL: signed columns from the 26th bar, coloured like Squeeze
+    // Momentum (green above zero, red below), with the squeeze dots.
     final tk = (panes[6]['series']! as List).cast<Map<String, Object?>>();
     expect([for (final x in tk) x['type']], ['columns', 'circles']);
     final tkPts = (tk[0]['points']! as List).cast<Map<String, Object?>>();
     expect(tkPts, hasLength(daily.length - 25));
-    expect(tkPts.every((q) => (q['v']! as num) >= 0), isTrue);
+    for (final q in tkPts) {
+      expect(
+        q['color'],
+        (q['v']! as num) >= 0
+            ? isIn([OscillatorInk.squeezeUpStrong, OscillatorInk.squeezeUpWeak])
+            : isIn([
+                OscillatorInk.squeezeDownStrong,
+                OscillatorInk.squeezeDownWeak,
+              ]),
+      );
+    }
+    expect(panes[6]['min'], isNull);
     expect(
       {for (final q in tkPts) q['color']}.difference({
         OscillatorInk.squeezeUpStrong,
@@ -211,6 +222,16 @@ void main() {
     );
     final tkDots = (tk[1]['points']! as List).cast<Map<String, Object?>>();
     expect(tkDots.every((q) => q['v'] == 0), isTrue);
+    expect(
+      {for (final q in tkDots) q['color']}.difference({
+        OscillatorInk.squeezeNarrow,
+        OscillatorInk.squeezeNormal,
+        OscillatorInk.squeezeWide,
+        OscillatorInk.squeezeFired,
+        OscillatorInk.squeezeNone,
+      }),
+      isEmpty,
+    );
     List<Map<String, Object?>> series(int i) =>
         (panes[i]['series']! as List).cast<Map<String, Object?>>();
     List<Map<String, Object?>> pts(Map<String, Object?> s) =>

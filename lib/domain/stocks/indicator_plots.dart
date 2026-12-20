@@ -150,6 +150,8 @@ abstract final class IndicatorPlots {
           perBarColors: true,
         ),
         lvl('threshold', 'Trend threshold', 3),
+        if (c.kind == IndicatorKind.raviTk)
+          lvl('thresholdDown', 'Downtrend threshold', -3),
       ],
       IndicatorKind.adx => [
         PlotDef('main', 'ADX', color: main, width: c.width),

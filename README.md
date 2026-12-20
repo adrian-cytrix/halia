@@ -66,7 +66,7 @@ Other platforms can be built from source (see *Getting started* below).
       channels, Ichimoku, Parabolic SAR and SuperTrend.
     - Oscillators, each in its own pane: MACD, RSI (with its MA and the
       70 to 30 band), Stochastic, Stochastic RSI, RAVI, RAVI TK/KL
-      (Tenkan vs Kijun, 2.8.7), BB %B, Squeeze Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and the Awesome
+      (Tenkan minus Kijun in % of Kijun, signed; 2.8.7), BB %B, Squeeze Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and the Awesome
       Oscillator.
     - Volume, OBV, MFI and CMF; 13 candlestick patterns marked on the
       candles; and **Ichimoku Impulse**: five rows of blocks under the
@@ -82,7 +82,7 @@ Other platforms can be built from source (see *Getting started* below).
     set the precision and the labels on the price scale. Visibility picks
     daily bars, weekly bars or both. Defaults, Cancel and Ok work as you'd
     expect. RAVI draws as columns by default (2.8.2), coloured like Squeeze
-    Momentum with its squeeze dots (2.8.8).
+    Momentum with Squeeze Pro dots (2.8.8).
   - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles,
     Fibonacci retracements and trend-based Fibonacci extensions (2.8.5),
     saved for each stock. Drag a drawing to move it, or its handles to

@@ -471,7 +471,6 @@ class IndicatorConfig extends Equatable {
       return 'Std dev must be above 0 and at most 10.';
     }
     if ((kind == IndicatorKind.squeeze ||
-            kind.isRavi ||
             kind == IndicatorKind.keltner ||
             kind == IndicatorKind.supertrend) &&
         (kcWidth <= 0 || kcWidth > 10)) {
