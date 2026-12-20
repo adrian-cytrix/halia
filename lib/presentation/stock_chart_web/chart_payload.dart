@@ -318,12 +318,51 @@ abstract final class ChartPayload {
             signal: c.signal,
           );
           pane(c, {'main': st.k, 'd': st.d}, min: 0, max: 100);
-        case IndicatorKind.ravi:
-          pane(c, {'main': ravi(closes, fast: c.fast, slow: c.slow)}, min: 0);
-        case IndicatorKind.raviTk:
-          pane(c, {
-            'main': raviTenkanKijun(highs, lows, tenkan: c.fast, kijun: c.slow),
-          }, min: 0);
+        case IndicatorKind.ravi || IndicatorKind.raviTk:
+          // Coloured like Squeeze Momentum: bright while the gap widens,
+          // dark while it narrows, green when the fast line is above the
+          // slow one and red below; squeeze dots on the zero line.
+          final tk = c.kind == IndicatorKind.raviTk;
+          final r = tk
+              ? raviTenkanKijun(highs, lows, tenkan: c.fast, kijun: c.slow)
+              : ravi(closes, fast: c.fast, slow: c.slow);
+          final up = tk
+              ? raviTenkanKijunUp(highs, lows, tenkan: c.fast, kijun: c.slow)
+              : raviUp(closes, fast: c.fast, slow: c.slow);
+          final sq = squeeze(
+            highs,
+            lows,
+            closes,
+            n: c.length,
+            bbWidth: c.stdDev,
+            kcWidth: c.kcWidth,
+          );
+          pane(
+            c,
+            {
+              'main': r,
+              'state': [for (final st in sq.state) st == null ? null : 0.0],
+            },
+            colors: {
+              'main': (i) {
+                final v = r[i]!;
+                final prev = i > 0 ? r[i - 1] ?? v : v;
+                return (up[i] ?? true)
+                    ? (v > prev
+                          ? OscillatorInk.squeezeUpStrong
+                          : OscillatorInk.squeezeUpWeak)
+                    : (v > prev
+                          ? OscillatorInk.squeezeDownStrong
+                          : OscillatorInk.squeezeDownWeak);
+              },
+              'state': (i) => switch (sq.state[i]) {
+                SqueezeState.on => OscillatorInk.squeezeOn,
+                SqueezeState.off => OscillatorInk.squeezeOff,
+                _ => OscillatorInk.squeezeNone,
+              },
+            },
+            min: 0,
+          );
         case IndicatorKind.bbPercent:
           pane(c, {
             'main': bollingerPercentB(

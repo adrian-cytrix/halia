@@ -193,12 +193,24 @@ void main() {
         'RAVI TK/KL 9 26',
       ],
     );
-    // RAVI TK/KL: columns from the 26th bar, never negative.
+    // RAVI TK/KL: columns from the 26th bar, never negative, coloured like
+    // Squeeze Momentum, with the squeeze dots on the zero line.
     final tk = (panes[6]['series']! as List).cast<Map<String, Object?>>();
-    expect(tk.single['type'], 'columns');
-    final tkPts = (tk.single['points']! as List).cast<Map<String, Object?>>();
+    expect([for (final x in tk) x['type']], ['columns', 'circles']);
+    final tkPts = (tk[0]['points']! as List).cast<Map<String, Object?>>();
     expect(tkPts, hasLength(daily.length - 25));
     expect(tkPts.every((q) => (q['v']! as num) >= 0), isTrue);
+    expect(
+      {for (final q in tkPts) q['color']}.difference({
+        OscillatorInk.squeezeUpStrong,
+        OscillatorInk.squeezeUpWeak,
+        OscillatorInk.squeezeDownStrong,
+        OscillatorInk.squeezeDownWeak,
+      }),
+      isEmpty,
+    );
+    final tkDots = (tk[1]['points']! as List).cast<Map<String, Object?>>();
+    expect(tkDots.every((q) => q['v'] == 0), isTrue);
     List<Map<String, Object?>> series(int i) =>
         (panes[i]['series']! as List).cast<Map<String, Object?>>();
     List<Map<String, Object?>> pts(Map<String, Object?> s) =>

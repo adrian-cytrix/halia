@@ -188,6 +188,11 @@ void main() {
         raviTenkanKijun([5, 5, 5], [5, 5, 5], tenkan: 1, kijun: 2).last,
         0,
       );
+      expect(raviTenkanKijunUp(highs, lows).last, isTrue);
+      expect(raviTenkanKijunUp(highs, lows)[24], isNull);
+      final falling = [for (var i = 0; i < 70; i++) 100.0 - i];
+      expect(raviUp(falling).last, isFalse);
+      expect(raviUp(rising).last, isTrue);
     });
 
     test('BB %B is 0 at the lower band and 1 at the upper', () {

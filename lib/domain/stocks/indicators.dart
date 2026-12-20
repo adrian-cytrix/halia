@@ -313,6 +313,43 @@ List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   ];
 }
 
+/// Whether RAVI's fast SMA is at or above its slow one (null before both
+/// are known): the side its columns are coloured for.
+List<bool?> raviUp(List<double> values, {int fast = 7, int slow = 65}) {
+  final f = sma(values, fast);
+  final s = sma(values, slow);
+  return [
+    for (var i = 0; i < values.length; i++)
+      f[i] != null && s[i] != null ? f[i]! >= s[i]! : null,
+  ];
+}
+
+/// Whether Tenkan is at or above Kijun (null before both are known).
+List<bool?> raviTenkanKijunUp(
+  List<double> highs,
+  List<double> lows, {
+  int tenkan = 9,
+  int kijun = 26,
+}) {
+  final t = _midpoints(highs, lows, tenkan);
+  final k = _midpoints(highs, lows, kijun);
+  return [
+    for (var i = 0; i < highs.length; i++)
+      t[i] != null && k[i] != null ? t[i]! >= k[i]! : null,
+  ];
+}
+
+/// The midpoint of each [n]-bar high-low range (Ichimoku's lines).
+List<double?> _midpoints(List<double> highs, List<double> lows, int n) => [
+  for (var i = 0; i < highs.length; i++)
+    if (i < n - 1)
+      null
+    else
+      (highs.sublist(i - n + 1, i + 1).reduce(math.max) +
+              lows.sublist(i - n + 1, i + 1).reduce(math.min)) /
+          2,
+];
+
 /// RAVI on the Ichimoku lines: how far apart Tenkan-sen (the midpoint of
 /// the [tenkan]-bar range) and Kijun-sen (of the [kijun]-bar range) are, in
 /// percent of Kijun. Faster than the moving-average RAVI.
