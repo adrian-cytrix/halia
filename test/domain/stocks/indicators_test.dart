@@ -171,6 +171,9 @@ void main() {
       expect(r[63], isNull);
       // At bar 199: SMA 7 = 196, SMA 65 = 167.
       expect(r.last, closeTo(100 * (196 - 167) / 167, 1e-9));
+      // Never negative, even when the slow MA is below zero.
+      final below = ravi([for (var i = 0; i < 70; i++) -100.0 + i]);
+      expect(below.last, greaterThan(0));
     });
 
     test('BB %B is 0 at the lower band and 1 at the upper', () {

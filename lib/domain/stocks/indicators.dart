@@ -302,12 +302,13 @@ List<double?> rsi(List<double> values, int n) {
 /// [slow] SMA are, in percent of the slow one. Above about 3 the stock is
 /// trending; below it, ranging.
 List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
+  assert(fast > 0 && slow > 0 && fast < slow);
   final f = sma(values, fast);
   final s = sma(values, slow);
   return [
     for (var i = 0; i < values.length; i++)
       f[i] != null && s[i] != null && s[i] != 0
-          ? 100 * (f[i]! - s[i]!).abs() / s[i]!
+          ? 100 * (f[i]! - s[i]!).abs() / s[i]!.abs()
           : null,
   ];
 }
