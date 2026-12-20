@@ -171,7 +171,11 @@ void main() {
       expect(r[63], isNull);
       // At bar 199: SMA 7 = 196, SMA 65 = 167.
       expect(r.last, closeTo(100 * (196 - 167) / 167, 1e-9));
-      // Never negative, even when the slow MA is below zero.
+      // Signed: below zero while the fast SMA is under the slow one.
+      final falling = [for (var i = 0; i < 70; i++) 100.0 - i];
+      // At bar 69: SMA 7 = 34, SMA 65 = 63.
+      expect(ravi(falling).last, closeTo(100 * (34 - 63) / 63, 1e-9));
+      // Divided by |slow|, so a negative slow MA keeps the sign.
       final below = ravi([for (var i = 0; i < 70; i++) -100.0 + i]);
       expect(below.last, greaterThan(0));
     });
@@ -195,9 +199,6 @@ void main() {
       );
       // Bar 39: Tenkan = (18 + 8) / 2 = 13, Kijun = (35 + 8) / 2 = 21.5.
       expect(down.last, closeTo(100 * (13 - 21.5) / 21.5, 1e-9));
-      final falling = [for (var i = 0; i < 70; i++) 100.0 - i];
-      expect(raviUp(falling).last, isFalse);
-      expect(raviUp(rising).last, isTrue);
     });
 
     test('Squeeze Pro levels: narrow, fired, and the 1/1.5/2 channels', () {

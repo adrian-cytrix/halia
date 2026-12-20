@@ -320,13 +320,12 @@ abstract final class ChartPayload {
           pane(c, {'main': st.k, 'd': st.d}, min: 0, max: 100);
         case IndicatorKind.ravi || IndicatorKind.raviTk:
           // Coloured like Squeeze Momentum: green above the slow line, red
-          // below, bright while the gap widens; squeeze dots on zero. RAVI
-          // is a size (never negative), RAVI TK/KL is signed.
+          // below, bright while the gap widens; squeeze dots on zero. Both
+          // are signed: below zero while the fast line is under the slow.
           final tk = c.kind == IndicatorKind.raviTk;
           final r = tk
               ? raviTenkanKijun(highs, lows, tenkan: c.fast, kijun: c.slow)
               : ravi(closes, fast: c.fast, slow: c.slow);
-          final up = tk ? null : raviUp(closes, fast: c.fast, slow: c.slow);
           final levels = squeezePro(
             highs,
             lows,
@@ -344,7 +343,7 @@ abstract final class ChartPayload {
               'main': (i) {
                 final v = r[i]!;
                 final prev = i > 0 ? r[i - 1] ?? v : v;
-                final above = up == null ? v >= 0 : up[i] ?? true;
+                final above = v >= 0;
                 // Widening: further from zero than the bar before.
                 final wider = v.abs() > prev.abs();
                 return above
@@ -365,7 +364,6 @@ abstract final class ChartPayload {
                 _ => OscillatorInk.squeezeNone,
               },
             },
-            min: tk ? null : 0,
           );
         case IndicatorKind.bbPercent:
           pane(c, {

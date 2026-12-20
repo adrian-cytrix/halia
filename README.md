@@ -82,7 +82,7 @@ Other platforms can be built from source (see *Getting started* below).
     set the precision and the labels on the price scale. Visibility picks
     daily bars, weekly bars or both. Defaults, Cancel and Ok work as you'd
     expect. RAVI draws as columns by default (2.8.2), coloured like Squeeze
-    Momentum with Squeeze Pro dots (2.8.8).
+    Momentum with Squeeze Pro dots, and signed (2.8.8).
   - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles,
     Fibonacci retracements and trend-based Fibonacci extensions (2.8.5),
     saved for each stock. Drag a drawing to move it, or its handles to

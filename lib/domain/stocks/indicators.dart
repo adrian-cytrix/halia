@@ -298,9 +298,11 @@ List<double?> rsi(List<double> values, int n) {
   return (k: k, d: _overDefined(k, (v) => sma(v, signal)));
 }
 
-/// RAVI (Range Action Verification Index): how far apart a [fast] and a
-/// [slow] SMA are, in percent of the slow one. Above about 3 the stock is
-/// trending; below it, ranging.
+/// RAVI (Range Action Verification Index): how far the [fast] SMA is above
+/// the [slow] one, in percent of the slow one: `100 * (fast - slow) /
+/// |slow|`. Signed (no abs on top), so it is below zero while the fast SMA
+/// is under the slow one. Beyond about ±3 the stock is trending; between,
+/// ranging.
 List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   assert(fast > 0 && slow > 0 && fast < slow);
   final f = sma(values, fast);
@@ -308,19 +310,8 @@ List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   return [
     for (var i = 0; i < values.length; i++)
       f[i] != null && s[i] != null && s[i] != 0
-          ? 100 * (f[i]! - s[i]!).abs() / s[i]!.abs()
+          ? 100 * (f[i]! - s[i]!) / s[i]!.abs()
           : null,
-  ];
-}
-
-/// Whether RAVI's fast SMA is at or above its slow one (null before both
-/// are known): the side its columns are coloured for.
-List<bool?> raviUp(List<double> values, {int fast = 7, int slow = 65}) {
-  final f = sma(values, fast);
-  final s = sma(values, slow);
-  return [
-    for (var i = 0; i < values.length; i++)
-      f[i] != null && s[i] != null ? f[i]! >= s[i]! : null,
   ];
 }
 
