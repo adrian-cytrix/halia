@@ -117,6 +117,27 @@
       if (moved) draw.changed();
     };
     host.addEventListener('pointercancel', endDrag);
+    // Right-click on a drawing: its options (extend, 50% line, one colour),
+    // colours and delete, as on TradingView.
+    host.addEventListener('contextmenu', (e) => {
+      const at = local(e);
+      e.preventDefault();
+      draw.openMenu(at.x, at.y, e.clientX, e.clientY);
+    });
+    // Double-click a drawing for its settings, as on TradingView.
+    host.addEventListener('dblclick', (e) => {
+      if (draw.tool !== 'cursor') return;
+      const at = local(e);
+      const id = draw.hit(at.x, at.y);
+      if (id) draw.openSettings(id);
+    });
+    document.addEventListener(
+      'pointerdown',
+      (e) => {
+        if (draw.menu && !draw.menu.contains(e.target)) draw.closeMenu();
+      },
+      true,
+    );
     host.addEventListener('pointerup', endDrag, true);
     host.addEventListener('pointerup', (e) => {
       if (!down || Math.hypot(e.clientX - down.x, e.clientY - down.y) > 4) return;
@@ -147,6 +168,8 @@
       if (e.key === 'Escape') {
         if (!draw.escape()) post({ type: 'escape' });
       } else if (e.key === 'Delete' || e.key === 'Backspace') {
+        // Not while typing in the settings dialog.
+        if (draw.dialog || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
         draw.removeSelected();
       }
     });
@@ -224,12 +247,99 @@
 
   const fibLevels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1];
   const fibColors = ['#787B86', '#F23645', '#FF9800', '#4CAF50', '#089981', '#00BCD4', '#787B86'];
+  // Trend-based Fibonacci extension: levels from the third point, in steps
+  // of the first move (A to B), as on TradingView.
+  const extLevels = [0, 0.236, 0.382, 0.5, 0.618, 0.786, 1, 1.272, 1.618, 2, 2.618];
+  const extColors = [
+    '#787B86', '#F23645', '#FF9800', '#4CAF50', '#089981', '#00BCD4', '#787B86',
+    '#2962FF', '#9C27B0', '#E91E63', '#F23645',
+  ];
+  // Colours offered in a drawing's right-click menu.
+  const swatches = ['#2962FF', '#F23645', '#089981', '#FF9800', '#9C27B0', '#787B86', '#000000'];
+  // Fibonacci levels as TradingView offers them: [{v, on, c}]. The ones
+  // that start switched off can be turned on in the settings.
+  function defaultFibLevels() {
+    return [
+      ...fibLevels.map((v, i) => ({ v, on: true, c: fibColors[i] })),
+      { v: 1.618, on: false, c: '#2962FF' },
+      { v: 2.618, on: false, c: '#F23645' },
+      { v: 3.618, on: false, c: '#9C27B0' },
+      { v: 4.236, on: false, c: '#E91E63' },
+    ];
+  }
+  function defaultExtLevels() {
+    return [
+      ...extLevels.map((v, i) => ({ v, on: true, c: extColors[i] })),
+      { v: 3.618, on: false, c: '#9C27B0' },
+      { v: 4.236, on: false, c: '#E91E63' },
+    ];
+  }
+  function defaultColor(kind) {
+    return kind === 'rectangle' ? '#9C27B0' : kind === 'fib' || kind === 'fibExt' ? '#787B86' : '#2962FF';
+  }
+  const canvasDashes = { solid: [], dashed: [6, 4], dotted: [1.5, 3] };
+  const names = {
+    trend: 'Trend line',
+    horizontal: 'Horizontal line',
+    rectangle: 'Rectangle',
+    fib: 'Fib retracement',
+    fibExt: 'Trend-based fib extension',
+  };
+
+  // Small DOM helpers for the settings dialog.
+  function el(tag, cls, text) {
+    const e = document.createElement(tag);
+    if (cls) e.className = cls;
+    if (text !== undefined) e.textContent = text;
+    return e;
+  }
+  function row(label, ...controls) {
+    const r = el('div', 'row');
+    r.appendChild(el('span', 'lbl', label));
+    const c = el('div', 'ctl');
+    c.append(...controls);
+    r.appendChild(c);
+    return r;
+  }
+  function select(options, value, onChange, label) {
+    const s = el('select');
+    for (const [v, text] of options) {
+      const o = el('option', '', text);
+      o.value = v;
+      s.appendChild(o);
+    }
+    s.value = value;
+    if (label) s.setAttribute('aria-label', label);
+    s.addEventListener('change', () => onChange(s.value));
+    return s;
+  }
+  function check(label, value, onChange) {
+    const l = el('label', 'check');
+    const i = el('input');
+    i.type = 'checkbox';
+    i.checked = value;
+    i.addEventListener('change', () => onChange(i.checked));
+    l.append(i, el('span', '', label));
+    return l;
+  }
+  function colour(value, onChange, label) {
+    const i = el('input', 'colour');
+    i.type = 'color';
+    i.value = /^#[0-9a-fA-F]{6}$/.test(value) ? value.toLowerCase() : '#2962ff';
+    i.title = label;
+    i.setAttribute('aria-label', label);
+    i.addEventListener('input', () => onChange(i.value));
+    return i;
+  }
+  // Points each tool takes.
+  const clicks = { horizontal: 1, trend: 2, rectangle: 2, fib: 2, fibExt: 3 };
   const icons = {
     cursor: '<path d="M5 3l14 7-6 2-2 6z"/>',
     trend: '<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>',
     horizontal: '<path d="M3 12h18"/><circle cx="12" cy="12" r="1.8"/>',
     rectangle: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
     fib: '<path d="M3 5h18M3 9.5h18M3 13h18M3 19h18"/>',
+    fibExt: '<path d="M3 19l6-12 4 6M13 5h8M13 9h8M13 13h8M13 17h8"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
   const titles = {
@@ -238,14 +348,15 @@
     horizontal: 'Horizontal line',
     rectangle: 'Rectangle',
     fib: 'Fibonacci retracement',
+    fibExt: 'Trend-based Fibonacci extension (3 clicks)',
     remove: 'Delete the selected drawing (Del), or all if none is selected',
   };
 
   class Drawings {
     constructor() {
-      this.items = []; // {id, kind, points: [{t, p}], color}
+      this.items = []; // {id, kind, points: [{t, p}], color, opts}
       this.tool = 'cursor';
-      this.pending = null; // first point of a two-click drawing
+      this.pending = []; // the points clicked so far for a new drawing
       this.hover = null; // where the mouse is, for the preview
       this.selected = null;
       this.buttons = {};
@@ -263,7 +374,7 @@
     }
 
     toolbar(el) {
-      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'remove']) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'remove']) {
         const b = document.createElement('button');
         b.type = 'button';
         b.title = titles[name];
@@ -280,13 +391,22 @@
     }
     use(tool) {
       this.tool = tool;
-      this.pending = null;
+      this.pending = [];
+      this.closeMenu();
       for (const [name, b] of Object.entries(this.buttons)) b.classList.toggle('on', name === tool);
       document.body.style.cursor = tool === 'cursor' ? '' : 'crosshair';
       this.update();
     }
     escape() {
-      if (this.pending || this.tool !== 'cursor' || this.selected) {
+      if (this.dialog) {
+        this.closeSettings(false);
+        return true;
+      }
+      if (this.menu) {
+        this.closeMenu();
+        return true;
+      }
+      if (this.pending.length || this.tool !== 'cursor' || this.selected) {
         this.selected = null;
         this.use('cursor');
         return true;
@@ -294,6 +414,10 @@
       return false;
     }
     set(items) {
+      if (this.dialog) {
+        this.dialog.scrim.remove();
+        this.dialog = null;
+      }
       this.items = Array.isArray(items) ? items : [];
       this.selected = null;
       this.update();
@@ -338,7 +462,7 @@
     }
     move(param) {
       this.hover = this.tool === 'cursor' ? null : this.pointAt(param);
-      if (this.pending) this.update();
+      if (this.pending.length) this.update();
     }
     click(param) {
       if (this.tool === 'cursor') {
@@ -349,16 +473,14 @@
       const at = this.pointAt(param);
       if (!at) return;
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
-      if (this.tool === 'horizontal') {
-        this.items.push({ id, kind: 'horizontal', points: [at], color: '#2962FF' });
-      } else if (!this.pending) {
-        this.pending = at;
+      this.pending.push(at);
+      if (this.pending.length < (clicks[this.tool] || 2)) {
+        this.update();
         return;
-      } else {
-        const color = this.tool === 'rectangle' ? '#9C27B0' : this.tool === 'fib' ? '#787B86' : '#2962FF';
-        this.items.push({ id, kind: this.tool, points: [this.pending, at], color });
-        this.pending = null;
       }
+      const color = defaultColor(this.tool);
+      this.items.push({ id, kind: this.tool, points: this.pending, color });
+      this.pending = [];
       this.selected = id;
       this.use('cursor');
       this.changed();
@@ -369,7 +491,7 @@
       const mid = chart.timeScale().width() / 2;
       for (let i = this.items.length - 1; i >= 0; i--) {
         const d = this.items[i];
-        const g = this.geo(d);
+        const g = this.shown(d) && this.geo(d);
         if (!g) continue;
         for (let k = 0; k < g.length; k++) {
           const hx = d.kind === 'horizontal' ? mid : g[k].x;
@@ -442,89 +564,723 @@
       };
       for (let i = this.items.length - 1; i >= 0; i--) {
         const d = this.items[i];
-        const g = this.geo(d);
+        const g = this.shown(d) && this.geo(d);
         if (!g) continue;
-        if (d.kind === 'horizontal' && Math.abs(y - g[0].y) < 6) return d.id;
-        if (d.kind === 'trend' && near(g[0].x, g[0].y, g[1].x, g[1].y)) return d.id;
-        const l = Math.min(g[0].x, g[1].x);
-        const r = Math.max(g[0].x, g[1].x);
-        const t = Math.min(g[0].y, g[1].y);
-        const b = Math.max(g[0].y, g[1].y);
-        if (d.kind === 'rectangle' && x >= l - 4 && x <= r + 4 && y >= t - 4 && y <= b + 4) return d.id;
-        if (d.kind === 'fib' && x >= l && x <= r + 60) {
-          for (const lv of fibLevels) {
-            if (Math.abs(y - (g[0].y + (g[1].y - g[0].y) * lv)) < 5) return d.id;
+        if (d.kind === 'horizontal') {
+          if (Math.abs(y - g[0].y) < 6) return d.id;
+          continue;
+        }
+        if (d.kind === 'trend') {
+          const [a, b] = this.trendEnds(d, g);
+          if (near(a.x, a.y, b.x, b.y)) return d.id;
+          continue;
+        }
+        if (d.kind === 'fibExt') {
+          if (near(g[0].x, g[0].y, g[1].x, g[1].y) || near(g[1].x, g[1].y, g[2].x, g[2].y)) return d.id;
+        }
+        const [l0, r0] =
+          d.kind === 'fibExt' ? this.extSpan(g) : [Math.min(g[0].x, g[1].x), Math.max(g[0].x, g[1].x)];
+        const [l, r] = this.span(d, l0, r0);
+        if (d.kind === 'rectangle') {
+          const t = Math.min(g[0].y, g[1].y);
+          const b = Math.max(g[0].y, g[1].y);
+          if (x >= l - 4 && x <= r + 4 && y >= t - 4 && y <= b + 4) return d.id;
+          continue;
+        }
+        if (d.kind === 'fib' && near(g[0].x, g[0].y, g[1].x, g[1].y)) return d.id;
+        if (x >= l - 60 && x <= r + 60) {
+          for (const lv of this.levelsOf(d)) {
+            if (!lv.on) continue;
+            const y2 = this.series.priceToCoordinate(this.fibPrice(d, lv.v));
+            if (y2 !== null && Math.abs(y - y2) < 5) return d.id;
           }
         }
       }
       return null;
     }
 
+    // A trend line's ends on screen, run out to the chart's edges when it
+    // is extended left or right.
+    trendEnds(d, g) {
+      let a = g[0];
+      let b = g[1];
+      const o = d.opts || {};
+      const dx = b.x - a.x;
+      if (dx === 0 || (!o.extendLeft && !o.extendRight)) return [a, b];
+      const slope = (b.y - a.y) / dx;
+      const at = (x) => ({ x, y: a.y + slope * (x - a.x) });
+      const w = chart.timeScale().width();
+      // "Left" and "right" are on the screen, whichever end was drawn first.
+      const [lo, hi] = a.x < b.x ? [a, b] : [b, a];
+      return [o.extendLeft ? at(0) : lo, o.extendRight ? at(w) : hi];
+    }
+    // A Fibonacci extension's level: C + (B - A) * level.
+    extPrice(d, lv) {
+      const [a, b, c] = d.points;
+      return c.p + (b.p - a.p) * lv;
+    }
+    // Where an extension's level lines run: from C, as wide as A to B.
+    extSpan(g) {
+      const l = g[2].x;
+      return [l, l + Math.max(40, Math.abs(g[1].x - g[0].x))];
+    }
+
+    // ---- Right-click menu --------------------------------------------
+    closeMenu() {
+      if (this.menu) {
+        this.menu.remove();
+        this.menu = null;
+      }
+    }
+    // Opens the menu of the drawing at (x, y) in the chart; false when
+    // there is none (the page then shows nothing either).
+    openMenu(x, y, clientX, clientY) {
+      this.closeMenu();
+      const id = this.hit(x, y);
+      const d = id && this.items.find((i) => i.id === id);
+      if (!d) return false;
+      this.selected = id;
+      this.update();
+      const m = document.createElement('div');
+      m.className = 'menu';
+      m.setAttribute('role', 'menu');
+      const settings = document.createElement('button');
+      settings.type = 'button';
+      settings.setAttribute('role', 'menuitem');
+      settings.innerHTML = '<span class="tick">⚙</span>Settings…';
+      settings.addEventListener('click', () => this.openSettings(id));
+      m.appendChild(settings);
+      const toggle = (key, label) => {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitemcheckbox');
+        const on = !!(d.opts && d.opts[key]);
+        b.setAttribute('aria-checked', String(on));
+        b.innerHTML = '<span class="tick">' + (on ? '✓' : '') + '</span>' + label;
+        b.addEventListener('click', () => {
+          d.opts = Object.assign({}, d.opts, { [key]: !on });
+          if (!d.opts[key]) delete d.opts[key];
+          this.closeMenu();
+          this.changed();
+        });
+        m.appendChild(b);
+      };
+      if (d.kind === 'trend') {
+        toggle('extendLeft', 'Extend left');
+        toggle('extendRight', 'Extend right');
+      } else if (d.kind === 'rectangle') {
+        toggle('middle', 'Show 50% line');
+        toggle('extendLeft', 'Extend left');
+        toggle('extendRight', 'Extend right');
+      } else if (d.kind === 'fib' || d.kind === 'fibExt') {
+        toggle('oneColor', 'One colour for all levels');
+      }
+      const row = document.createElement('div');
+      row.className = 'swatches';
+      for (const c of swatches) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.title = c;
+        b.setAttribute('aria-label', 'Colour ' + c);
+        b.style.background = c;
+        if (c.toLowerCase() === (d.color || '').toLowerCase()) b.classList.add('on');
+        b.addEventListener('click', () => {
+          d.color = c;
+          this.closeMenu();
+          this.changed();
+        });
+        row.appendChild(b);
+      }
+      m.appendChild(row);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.setAttribute('role', 'menuitem');
+      del.className = 'danger';
+      del.innerHTML = '<span class="tick"></span>Delete';
+      del.addEventListener('click', () => {
+        this.closeMenu();
+        this.removeSelected();
+      });
+      m.appendChild(del);
+      document.body.appendChild(m);
+      // Keep it inside the window.
+      const r = m.getBoundingClientRect();
+      m.style.left = Math.min(clientX, window.innerWidth - r.width - 4) + 'px';
+      m.style.top = Math.min(clientY, window.innerHeight - r.height - 4) + 'px';
+      this.menu = m;
+      return true;
+    }
+
+    // ---- Settings dialog (TradingView's: Style, Text, Coordinates,
+    // Visibility; Defaults, Cancel, Ok). Changes show on the chart as they
+    // are made; Cancel puts the drawing back.
+    openSettings(id) {
+      this.closeMenu();
+      this.closeSettings(false);
+      const d = this.items.find((i) => i.id === id);
+      if (!d) return;
+      this.selected = id;
+      const before = JSON.parse(JSON.stringify(d));
+      const tabs = ['Style'];
+      if (d.kind === 'trend' || d.kind === 'horizontal' || d.kind === 'rectangle') tabs.push('Text');
+      tabs.push('Coordinates', 'Visibility');
+      let tab = 0;
+
+      const scrim = el('div', 'scrim');
+      const box = el('div', 'dlg');
+      box.setAttribute('role', 'dialog');
+      box.setAttribute('aria-modal', 'true');
+      box.setAttribute('aria-label', names[d.kind] + ' settings');
+      scrim.appendChild(box);
+      const head = el('header');
+      head.appendChild(el('h2', '', names[d.kind]));
+      const x = el('button', 'x', '×');
+      x.type = 'button';
+      x.title = 'Close';
+      x.setAttribute('aria-label', 'Close');
+      head.appendChild(x);
+      box.appendChild(head);
+      const nav = el('nav', 'tabs');
+      nav.setAttribute('role', 'tablist');
+      box.appendChild(nav);
+      const body = el('div', 'body');
+      box.appendChild(body);
+      const foot = el('footer');
+      const defaults = el('button', 'ghost', 'Defaults');
+      const note = el('span', 'note');
+      const cancel = el('button', '', 'Cancel');
+      const ok = el('button', 'primary', 'Ok');
+      for (const b of [defaults, cancel, ok]) b.type = 'button';
+      foot.append(defaults, note, cancel, ok);
+      box.appendChild(foot);
+
+      const style = (k, v, dflt) => {
+        const s = Object.assign({}, d.style);
+        if (v === dflt || v === undefined) delete s[k];
+        else s[k] = v;
+        if (Object.keys(s).length) d.style = s;
+        else delete d.style;
+        changedLook();
+      };
+      const opt = (k, v) => {
+        const o = Object.assign({}, d.opts);
+        if (v) o[k] = true;
+        else delete o[k];
+        if (Object.keys(o).length) d.opts = o;
+        else delete d.opts;
+        changedLook();
+      };
+      const changedLook = () => {
+        const hidden = (this.st(d).hideOn || []).length === 4;
+        ok.disabled = hidden;
+        note.textContent = hidden ? 'Show it on at least one timeframe.' : '';
+        this.update();
+      };
+      const extendSelect = () =>
+        select(
+          [
+            ['none', "Don't extend"],
+            ['left', 'Extend left'],
+            ['right', 'Extend right'],
+            ['both', 'Extend both'],
+          ],
+          (() => {
+            const o = d.opts || {};
+            return o.extendLeft && o.extendRight ? 'both' : o.extendLeft ? 'left' : o.extendRight ? 'right' : 'none';
+          })(),
+          (v) => {
+            opt('extendLeft', v === 'left' || v === 'both');
+            opt('extendRight', v === 'right' || v === 'both');
+          },
+          'Extend',
+        );
+      const lineControls = (label) => [
+        colour(d.color, (v) => {
+          d.color = v;
+          changedLook();
+        }, label + ' colour'),
+        select(
+          [1, 2, 3, 4].map((w) => [String(w), w + 'px']),
+          String(this.st(d).width || 1),
+          (v) => style('width', parseInt(v, 10), 1),
+          label + ' width',
+        ),
+        select(
+          [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']],
+          this.st(d).dash || 'solid',
+          (v) => style('dash', v, 'solid'),
+          label + ' style',
+        ),
+      ];
+
+      const pages = {
+        Style: () => {
+          const s = this.st(d);
+          if (d.kind === 'trend') {
+            body.append(row('Line', ...lineControls('Line')), row('Extend', extendSelect()));
+          } else if (d.kind === 'horizontal') {
+            body.append(
+              row('Line', ...lineControls('Line')),
+              row('', check('Price label', s.label !== false, (v) => style('label', v, true))),
+            );
+          } else if (d.kind === 'rectangle') {
+            const alpha = el('input');
+            alpha.type = 'range';
+            alpha.min = '0';
+            alpha.max = '100';
+            alpha.value = String(s.fillAlpha === undefined ? 12 : s.fillAlpha);
+            alpha.setAttribute('aria-label', 'Background opacity');
+            const pct = el('span', 'pct', alpha.value + '%');
+            alpha.addEventListener('input', () => {
+              pct.textContent = alpha.value + '%';
+              style('fillAlpha', parseInt(alpha.value, 10), 12);
+            });
+            body.append(
+              row('Border', ...lineControls('Border')),
+              row(
+                '',
+                check('Background', s.fillOn !== false, (v) => style('fillOn', v, true)),
+                colour(s.fill || d.color, (v) => style('fill', v), 'Background colour'),
+                alpha,
+                pct,
+              ),
+              row('', check('Middle line (50%)', !!(d.opts && d.opts.middle), (v) => opt('middle', v))),
+              row('Extend', extendSelect()),
+            );
+          } else {
+            body.append(
+              row(
+                '',
+                check('Trend line', s.trendline !== false, (v) => style('trendline', v, true)),
+                colour(s.trendColor || d.color, (v) => style('trendColor', v), 'Trend line colour'),
+                select(
+                  [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']],
+                  s.trendDash || 'dashed',
+                  (v) => style('trendDash', v, 'dashed'),
+                  'Trend line style',
+                ),
+              ),
+              row(
+                'Levels line',
+                select(
+                  [1, 2, 3, 4].map((w) => [String(w), w + 'px']),
+                  String(s.width || 1),
+                  (v) => style('width', parseInt(v, 10), 1),
+                  'Levels line width',
+                ),
+                select(
+                  [['solid', 'Solid'], ['dashed', 'Dashed'], ['dotted', 'Dotted']],
+                  s.dash || 'solid',
+                  (v) => style('dash', v, 'solid'),
+                  'Levels line style',
+                ),
+              ),
+              row('Extend', extendSelect()),
+              row('', check('Prices', s.labels !== false, (v) => style('labels', v, true))),
+              row(
+                '',
+                check('One colour for all levels', !!(d.opts && d.opts.oneColor), (v) => opt('oneColor', v)),
+                colour(d.color, (v) => {
+                  d.color = v;
+                  changedLook();
+                }, 'Levels colour'),
+              ),
+            );
+            const grid = el('div', 'levels');
+            const levels = this.levelsOf(d).map((lv) => Object.assign({}, lv));
+            const save = () => style('levels', levels.map((lv) => Object.assign({}, lv)));
+            levels.forEach((lv, i) => {
+              const cell = el('div', 'level');
+              const on = el('input');
+              on.type = 'checkbox';
+              on.checked = lv.on;
+              on.setAttribute('aria-label', 'Show level ' + (i + 1));
+              const v = el('input');
+              v.type = 'number';
+              v.step = '0.001';
+              v.value = String(lv.v);
+              v.disabled = !lv.on;
+              v.setAttribute('aria-label', 'Level ' + (i + 1));
+              const c = colour(lv.c, (val) => {
+                lv.c = val;
+                save();
+              }, 'Level ' + (i + 1) + ' colour');
+              c.disabled = !lv.on;
+              on.addEventListener('change', () => {
+                lv.on = on.checked;
+                v.disabled = c.disabled = !lv.on;
+                save();
+              });
+              v.addEventListener('input', () => {
+                const n = parseFloat(v.value);
+                if (!Number.isFinite(n) || Math.abs(n) > 100) return;
+                lv.v = n;
+                save();
+              });
+              cell.append(on, v, c);
+              grid.appendChild(cell);
+            });
+            body.appendChild(grid);
+          }
+        },
+        Text: () => {
+          const s = this.st(d);
+          const size = select(
+            [10, 11, 12, 14, 16, 20, 24, 28, 32, 40].map((n) => [String(n), String(n)]),
+            String(s.fontSize || 12),
+            (v) => style('fontSize', parseInt(v, 10), 12),
+            'Font size',
+          );
+          const flag = (key, label, cls) => {
+            const b = el('button', 'flag ' + cls, label);
+            b.type = 'button';
+            b.setAttribute('aria-pressed', String(!!s[key]));
+            b.setAttribute('aria-label', key === 'bold' ? 'Bold' : 'Italic');
+            b.addEventListener('click', () => {
+              const v = b.getAttribute('aria-pressed') !== 'true';
+              b.setAttribute('aria-pressed', String(v));
+              style(key, v, false);
+            });
+            return b;
+          };
+          const area = el('textarea');
+          area.rows = 4;
+          area.maxLength = 500;
+          area.placeholder = 'Add text';
+          area.value = s.text || '';
+          area.setAttribute('aria-label', 'Text');
+          area.addEventListener('input', () => style('text', area.value, ''));
+          body.append(
+            row(
+              '',
+              colour(s.textColor || d.color, (v) => style('textColor', v), 'Text colour'),
+              size,
+              flag('bold', 'B', 'b'),
+              flag('italic', 'I', 'i'),
+            ),
+            area,
+            row(
+              'Text alignment',
+              select(
+                [['top', 'Top'], ['middle', 'Middle'], ['bottom', 'Bottom']],
+                s.vAlign || (d.kind === 'rectangle' ? 'top' : 'bottom'),
+                (v) => style('vAlign', v),
+                'Vertical alignment',
+              ),
+              select(
+                [['left', 'Left'], ['center', 'Center'], ['right', 'Right']],
+                s.hAlign || (d.kind === 'rectangle' ? 'left' : 'center'),
+                (v) => style('hAlign', v),
+                'Horizontal alignment',
+              ),
+            ),
+          );
+        },
+        Coordinates: () => {
+          const decimals = (tpo && tpo.style.decimals) || 2;
+          d.points.forEach((q, i) => {
+            const label = d.kind === 'fibExt' ? ['A', 'B', 'C'][i] : '#' + (i + 1);
+            const price = el('input');
+            price.type = 'number';
+            price.step = 'any';
+            price.value = q.p.toFixed(Math.max(decimals, 2));
+            price.setAttribute('aria-label', 'Price ' + label);
+            price.addEventListener('input', () => {
+              const n = parseFloat(price.value);
+              if (!Number.isFinite(n)) return;
+              d.points[i] = { t: d.points[i].t, p: n };
+              changedLook();
+            });
+            const parts = [price];
+            if (d.kind !== 'horizontal') {
+              const day = el('input');
+              day.type = 'date';
+              day.value = q.t;
+              day.setAttribute('aria-label', 'Date ' + label);
+              day.addEventListener('change', () => {
+                if (!/^\d{4}-\d{2}-\d{2}$/.test(day.value)) return;
+                d.points[i] = { t: day.value, p: d.points[i].p };
+                changedLook();
+              });
+              parts.push(day);
+            }
+            body.appendChild(row(d.kind === 'horizontal' ? 'Price' : label, ...parts));
+          });
+        },
+        Visibility: () => {
+          const frames = [['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']];
+          for (const [key, label] of frames) {
+            body.appendChild(
+              row(
+                '',
+                check(label, !(this.st(d).hideOn || []).includes(key), (v) => {
+                  const hide = new Set(this.st(d).hideOn || []);
+                  if (v) hide.delete(key);
+                  else hide.add(key);
+                  style('hideOn', hide.size ? frames.map((f) => f[0]).filter((f) => hide.has(f)) : undefined);
+                }),
+              ),
+            );
+          }
+        },
+      };
+      const show = (i) => {
+        tab = i;
+        nav.textContent = '';
+        tabs.forEach((name, k) => {
+          const b = el('button', k === i ? 'on' : '', name);
+          b.type = 'button';
+          b.setAttribute('role', 'tab');
+          b.setAttribute('aria-selected', String(k === i));
+          b.addEventListener('click', () => show(k));
+          nav.appendChild(b);
+        });
+        body.textContent = '';
+        pages[tabs[i]]();
+      };
+      defaults.addEventListener('click', () => {
+        delete d.style;
+        delete d.opts;
+        d.color = defaultColor(d.kind);
+        changedLook();
+        show(tab);
+      });
+      const close = (keep) => this.closeSettings(keep);
+      x.addEventListener('click', () => close(false));
+      cancel.addEventListener('click', () => close(false));
+      ok.addEventListener('click', () => close(true));
+      scrim.addEventListener('pointerdown', (e) => {
+        if (e.target === scrim) close(false);
+      });
+      this.dialog = { scrim, d, before };
+      document.body.appendChild(scrim);
+      show(0);
+      changedLook();
+      box.querySelector('nav button').focus();
+    }
+    // Closes the dialog: keep saves the changes, otherwise the drawing goes
+    // back to how it was.
+    closeSettings(keep) {
+      const dlg = this.dialog;
+      if (!dlg) return;
+      this.dialog = null;
+      dlg.scrim.remove();
+      if (keep) {
+        this.changed();
+        return;
+      }
+      for (const k of Object.keys(dlg.d)) delete dlg.d[k];
+      Object.assign(dlg.d, dlg.before);
+      this.update();
+    }
+
+    // ---- Look: the settings dialog's values, with TradingView's defaults --
+    st(d) {
+      return d.style || {};
+    }
+    // Hidden on this timeframe (Visibility tab)?
+    shown(d) {
+      const h = this.st(d).hideOn;
+      return !(Array.isArray(h) && h.includes(step));
+    }
+    // A Fibonacci drawing's levels: [{v, on, c}].
+    levelsOf(d) {
+      const s = this.st(d);
+      if (Array.isArray(s.levels) && s.levels.length) return s.levels;
+      return d.kind === 'fibExt' ? defaultExtLevels() : defaultFibLevels();
+    }
+    fibPrice(d, v) {
+      if (d.kind === 'fibExt') return this.extPrice(d, v);
+      // 0 at the second click, 1 at the first, as on TradingView.
+      const p0 = d.points[0].p;
+      const p1 = d.points[1].p;
+      return p1 + (p0 - p1) * v;
+    }
+    // Where a rectangle's or Fibonacci drawing's lines run, after Extend.
+    span(d, l, r) {
+      const o = d.opts || {};
+      return [o.extendLeft ? 0 : l, o.extendRight ? chart.timeScale().width() : r];
+    }
+    lineLook(ctx, d, on) {
+      const s = this.st(d);
+      const w = s.width || 1;
+      ctx.lineWidth = (w === 1 ? 1.4 : w) + (on ? 0.6 : 0);
+      ctx.setLineDash(d.id === '_preview' ? [4, 3] : canvasDashes[s.dash] || []);
+    }
+    font(s) {
+      return (
+        (s.italic ? 'italic ' : '') +
+        (s.bold ? 'bold ' : '') +
+        (s.fontSize || 12) +
+        'px Geist, "Segoe UI", sans-serif'
+      );
+    }
+    // The Text tab's text on a line from a to b (above, on or below it) or
+    // inside a box.
+    text(ctx, d, a, b, box) {
+      const s = this.st(d);
+      if (!s.text) return;
+      const lines = String(s.text).split('\n');
+      const size = s.fontSize || 12;
+      const lh = Math.round(size * 1.25);
+      const h = s.hAlign || (box ? 'left' : 'center');
+      const v = s.vAlign || (box ? 'top' : 'bottom');
+      ctx.save();
+      ctx.setLineDash([]);
+      ctx.font = this.font(s);
+      ctx.fillStyle = s.textColor || d.color;
+      ctx.textAlign = h;
+      if (box) {
+        const x = h === 'left' ? box.l + 6 : h === 'right' ? box.r - 6 : (box.l + box.r) / 2;
+        const total = lh * lines.length;
+        let y = v === 'top' ? box.t + 4 : v === 'bottom' ? box.b - 4 - total : (box.t + box.b - total) / 2;
+        ctx.textBaseline = 'top';
+        for (const line of lines) {
+          ctx.fillText(line, x, y);
+          y += lh;
+        }
+      } else {
+        const ang = Math.atan2(b.y - a.y, b.x - a.x);
+        const k = h === 'left' ? 0 : h === 'right' ? 1 : 0.5;
+        ctx.translate(a.x + (b.x - a.x) * k, a.y + (b.y - a.y) * k);
+        ctx.rotate(ang);
+        const pad = h === 'left' ? 6 : h === 'right' ? -6 : 0;
+        const total = lh * lines.length;
+        // "Top" is above the line, "bottom" below it, as on TradingView.
+        let y = v === 'top' ? -4 - total : v === 'bottom' ? 4 : -total / 2;
+        ctx.textBaseline = 'top';
+        for (const line of lines) {
+          ctx.fillText(line, pad, y);
+          y += lh;
+        }
+      }
+      ctx.restore();
+    }
+
     draw(target) {
       const decimals = (tpo && tpo.style.decimals) || 2;
-      const all = this.items.slice();
-      if (this.pending && this.hover) {
-        all.push({ id: '_preview', kind: this.tool, points: [this.pending, this.hover], color: '#2962FF' });
+      const all = this.items.filter((d) => this.shown(d));
+      if (this.pending.length && this.hover) {
+        const pts = [...this.pending, this.hover];
+        // A two-point preview of an extension draws its first leg.
+        const kind = this.tool === 'fibExt' && pts.length < 3 ? 'trend' : this.tool;
+        all.push({ id: '_preview', kind, points: pts, color: '#2962FF' });
       }
       target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        const small = '11px Geist, "Segoe UI", sans-serif';
         for (const d of all) {
           const g = this.geo(d);
           if (!g) continue;
+          const s = this.st(d);
+          const o = d.opts || {};
           const on = d.id === this.selected || d.id === '_preview';
           ctx.strokeStyle = d.color;
           ctx.fillStyle = d.color;
-          ctx.lineWidth = on ? 2 : 1.4;
-          ctx.setLineDash(d.id === '_preview' ? [4, 3] : []);
+          this.lineLook(ctx, d, on);
           if (d.kind === 'horizontal') {
             ctx.beginPath();
             ctx.moveTo(0, g[0].y);
             ctx.lineTo(mediaSize.width, g[0].y);
             ctx.stroke();
-            ctx.font = '11px Geist, "Segoe UI", sans-serif';
-            ctx.textAlign = 'left';
-            ctx.textBaseline = 'bottom';
-            ctx.fillText(d.points[0].p.toFixed(decimals), 6, g[0].y - 2);
+            let left = 0;
+            if (s.label !== false) {
+              ctx.font = small;
+              ctx.textAlign = 'left';
+              ctx.textBaseline = 'bottom';
+              const label = d.points[0].p.toFixed(decimals);
+              ctx.fillText(label, 6, g[0].y - 2);
+              left = ctx.measureText(label).width + 8;
+            }
+            this.text(ctx, d, { x: left, y: g[0].y }, { x: mediaSize.width, y: g[0].y });
           } else if (d.kind === 'trend') {
+            const [a, b] = this.trendEnds(d, g);
             ctx.beginPath();
-            ctx.moveTo(g[0].x, g[0].y);
-            ctx.lineTo(g[1].x, g[1].y);
+            ctx.moveTo(a.x, a.y);
+            ctx.lineTo(b.x, b.y);
             ctx.stroke();
+            // The text goes along the drawn part, not the extension.
+            const [p, q] = g[0].x <= g[1].x ? [g[0], g[1]] : [g[1], g[0]];
+            this.text(ctx, d, p, q);
           } else if (d.kind === 'rectangle') {
-            const l = Math.min(g[0].x, g[1].x);
+            const [l, r] = this.span(d, Math.min(g[0].x, g[1].x), Math.max(g[0].x, g[1].x));
             const t = Math.min(g[0].y, g[1].y);
-            const w = Math.abs(g[1].x - g[0].x);
+            const w = r - l;
             const h = Math.abs(g[1].y - g[0].y);
-            ctx.globalAlpha = 0.12;
-            ctx.fillRect(l, t, w, h);
-            ctx.globalAlpha = 1;
+            if (s.fillOn !== false) {
+              ctx.fillStyle = s.fill || d.color;
+              ctx.globalAlpha = (s.fillAlpha === undefined ? 12 : s.fillAlpha) / 100;
+              ctx.fillRect(l, t, w, h);
+              ctx.globalAlpha = 1;
+              ctx.fillStyle = d.color;
+            }
             ctx.strokeRect(l, t, w, h);
-          } else if (d.kind === 'fib') {
-            const l = Math.min(g[0].x, g[1].x);
-            const r = Math.max(g[0].x, g[1].x);
-            const p0 = d.points[0].p;
-            const p1 = d.points[1].p;
-            ctx.font = '11px Geist, "Segoe UI", sans-serif';
-            ctx.textAlign = 'left';
+            if (o.middle) {
+              // The 50% line, with its price.
+              const mid = (d.points[0].p + d.points[1].p) / 2;
+              const y = this.series.priceToCoordinate(mid);
+              if (y !== null) {
+                ctx.setLineDash([4, 3]);
+                ctx.beginPath();
+                ctx.moveTo(l, y);
+                ctx.lineTo(l + w, y);
+                ctx.stroke();
+                ctx.setLineDash([]);
+                ctx.font = small;
+                // Inside the box, at its right end, so it never runs off
+                // the chart.
+                ctx.textAlign = 'right';
+                ctx.textBaseline = 'bottom';
+                ctx.fillText('50% (' + mid.toFixed(decimals) + ')', l + w - 4, y - 2);
+              }
+            }
+            this.text(ctx, d, null, null, { l, r, t, b: t + h });
+          } else if (d.kind === 'fib' || (d.kind === 'fibExt' && g.length === 3)) {
+            const ext = d.kind === 'fibExt';
+            const [l0, r0] = ext
+              ? this.extSpan(g)
+              : [Math.min(g[0].x, g[1].x), Math.max(g[0].x, g[1].x)];
+            const [l, r] = this.span(d, l0, r0);
+            // Labels where they stay in view: a retracement's on the right,
+            // an extension's on the left (as on TradingView), and the
+            // other side when that one runs to the chart's edge.
+            let lx;
+            let align;
+            if (ext ? !o.extendLeft : o.extendRight) {
+              [lx, align] = [l - 4, 'right'];
+              if (l - 4 < 30) [lx, align] = [l + 4, 'left'];
+            } else {
+              [lx, align] = [r + 4, 'left'];
+              if (o.extendRight) [lx, align] = [r - 4, 'right'];
+            }
+            ctx.font = small;
             ctx.textBaseline = 'middle';
-            fibLevels.forEach((lv, i) => {
-              // 0 at the second click, 1 at the first, as on TradingView.
-              const price = p1 + (p0 - p1) * lv;
+            for (const lv of this.levelsOf(d)) {
+              if (!lv.on) continue;
+              const price = this.fibPrice(d, lv.v);
               const y = this.series.priceToCoordinate(price);
-              if (y === null) return;
-              ctx.strokeStyle = fibColors[i];
-              ctx.fillStyle = fibColors[i];
+              if (y === null) continue;
+              const c = o.oneColor ? d.color : lv.c;
+              ctx.strokeStyle = c;
+              ctx.fillStyle = c;
               ctx.beginPath();
               ctx.moveTo(l, y);
               ctx.lineTo(r, y);
               ctx.stroke();
-              ctx.fillText(lv + ' (' + price.toFixed(decimals) + ')', r + 4, y);
-            });
-            ctx.strokeStyle = d.color;
-            ctx.setLineDash([3, 3]);
-            ctx.beginPath();
-            ctx.moveTo(g[0].x, g[0].y);
-            ctx.lineTo(g[1].x, g[1].y);
-            ctx.stroke();
+              if (s.labels !== false) {
+                ctx.textAlign = align;
+                ctx.fillText(lv.v + ' (' + price.toFixed(decimals) + ')', lx, y);
+              }
+            }
+            if (s.trendline !== false) {
+              // The trend line: A to B (and B to C on an extension).
+              ctx.strokeStyle = s.trendColor || d.color;
+              ctx.lineWidth = on ? 1.6 : 1;
+              ctx.setLineDash(canvasDashes[s.trendDash || 'dashed'] || []);
+              ctx.beginPath();
+              ctx.moveTo(g[0].x, g[0].y);
+              for (let k = 1; k < g.length; k++) ctx.lineTo(g[k].x, g[k].y);
+              ctx.stroke();
+            }
           }
           if (on && d.id !== '_preview') {
             ctx.setLineDash([]);

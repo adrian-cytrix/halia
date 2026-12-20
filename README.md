@@ -82,9 +82,16 @@ Other platforms can be built from source (see *Getting started* below).
     set the precision and the labels on the price scale. Visibility picks
     daily bars, weekly bars or both. Defaults, Cancel and Ok work as you'd
     expect. RAVI draws as columns by default (2.8.2).
-  - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles and
-    Fibonacci retracements, saved for each stock. Drag a drawing to move it,
-    or its handles to reshape it (2.7.5).
+  - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles,
+    Fibonacci retracements and trend-based Fibonacci extensions (2.8.5),
+    saved for each stock. Drag a drawing to move it, or its handles to
+    reshape it (2.7.5). Right-click a drawing (2.8.5) to extend a trend
+    line, show a rectangle's 50% line, draw Fibonacci levels in one colour,
+    change its colour or delete it. Double-click a drawing, or pick
+    Settings in that menu, for TradingView-style settings (2.8.5): Style
+    (colour, width, line style, extend, background, Fibonacci levels with
+    their own values and colours), Text, Coordinates and Visibility per
+    timeframe.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.

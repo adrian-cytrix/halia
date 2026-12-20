@@ -1,7 +1,21 @@
 import 'package:equatable/equatable.dart';
 
-/// The drawing tools on the stock chart.
-enum DrawingKind { trend, horizontal, rectangle, fib }
+/// The drawing tools on the stock chart. `fibExt` is TradingView's
+/// trend-based Fibonacci extension (three points).
+enum DrawingKind {
+  trend,
+  horizontal,
+  rectangle,
+  fib,
+  fibExt;
+
+  /// The points it is drawn from.
+  int get points => switch (this) {
+    DrawingKind.horizontal => 1,
+    DrawingKind.fibExt => 3,
+    _ => 2,
+  };
+}
 
 /// One point of a drawing: a trading day (`YYYY-MM-DD`) and a price on the
 /// chart. The price is chart geometry (where the user clicked), never
@@ -24,16 +38,37 @@ class ChartDrawing extends Equatable {
     required this.kind,
     required this.points,
     required this.color,
+    this.options = const {},
+    this.style = const {},
   });
 
   final String id;
   final DrawingKind kind;
 
-  /// One point for a horizontal line, two for the others.
+  /// One point for a horizontal line, three for a Fibonacci extension,
+  /// two for the others.
   final List<DrawingPoint> points;
 
   /// A CSS colour, as the chart page uses it.
   final String color;
+
+  /// The options switched on from the drawing's right-click menu: see
+  /// [knownOptions].
+  final Set<String> options;
+
+  /// The settings from the drawing's settings dialog (TradingView's Style,
+  /// Text and Visibility tabs), as the chart page reads them: see
+  /// [readStyle] for the keys. Empty means the page's defaults.
+  final Map<String, Object> style;
+
+  /// Extend a line, rectangle or Fibonacci levels left or right, a
+  /// rectangle's 50% line, and one colour for every Fibonacci level.
+  static const knownOptions = {
+    'extendLeft',
+    'extendRight',
+    'middle',
+    'oneColor',
+  };
 
   /// The page's JSON form: `{id, kind, points: [{t, p}], color}`.
   Map<String, Object?> toJson() => {
@@ -43,6 +78,8 @@ class ChartDrawing extends Equatable {
       for (final p in points) {'t': p.day, 'p': p.price},
     ],
     'color': color,
+    if (options.isNotEmpty) 'opts': {for (final o in options) o: true},
+    if (style.isNotEmpty) 'style': style,
   };
 
   /// Reads one drawing; null when it isn't one (an unknown kind, a missing
@@ -62,20 +99,95 @@ class ChartDrawing extends Equatable {
       if (!_day.hasMatch(day)) return null;
       points.add(DrawingPoint(day, price.toDouble()));
     }
-    final needed = kind == DrawingKind.horizontal ? 1 : 2;
-    if (points.length != needed) return null;
+    if (points.length != kind.points) return null;
     final color = json['color'];
+    final opts = json['opts'];
     return ChartDrawing(
       id: id,
       kind: kind,
       points: points,
       color: color is String && _color.hasMatch(color) ? color : '#2962FF',
+      options: {
+        if (opts is Map)
+          for (final e in opts.entries)
+            if (e.value == true && knownOptions.contains(e.key))
+              e.key as String,
+      },
+      style: readStyle(json['style']),
     );
   }
+
+  /// The known settings in [raw], each checked; anything else is dropped,
+  /// so a bad value falls back to the page's default.
+  ///
+  /// * `width` 1-4, `dash` solid/dashed/dotted: the line (the levels on a
+  ///   Fibonacci drawing).
+  /// * `text` (up to 500 characters), `textColor`, `fontSize` 8-40, `bold`,
+  ///   `italic`, `vAlign` top/middle/bottom, `hAlign` left/center/right.
+  /// * `label`: a horizontal line's price; `labels`: Fibonacci prices.
+  /// * `fill`, `fillOn`, `fillAlpha` 0-100: a rectangle's background.
+  /// * `trendline`, `trendColor`, `trendDash`: a Fibonacci drawing's
+  ///   dashed trend line.
+  /// * `levels`: Fibonacci levels, up to 24 of `{v, on, c}`.
+  /// * `hideOn`: the timeframes (`day`, `week`, `month`, `quarter`) it is
+  ///   hidden on.
+  static Map<String, Object> readStyle(Object? raw) {
+    if (raw is! Map) return const {};
+    final out = <String, Object>{};
+    for (final MapEntry(:key, :value) in raw.entries) {
+      final ok = switch (key) {
+        'width' => value is int && value >= 1 && value <= 4,
+        'fontSize' => value is int && value >= 8 && value <= 40,
+        'fillAlpha' => value is int && value >= 0 && value <= 100,
+        'dash' || 'trendDash' => _dashes.contains(value),
+        'vAlign' => const {'top', 'middle', 'bottom'}.contains(value),
+        'hAlign' => const {'left', 'center', 'right'}.contains(value),
+        'text' => value is String && value.length <= 500,
+        'textColor' || 'fill' || 'trendColor' => _isColor(value),
+        'bold' ||
+        'italic' ||
+        'label' ||
+        'labels' ||
+        'fillOn' ||
+        'trendline' => value is bool,
+        _ => false,
+      };
+      if (ok) out[key as String] = value as Object;
+    }
+    final hideOn = raw['hideOn'];
+    if (hideOn is List) {
+      final names = {
+        for (final n in hideOn)
+          if (n is String && _timeframes.contains(n)) n,
+      };
+      if (names.isNotEmpty) out['hideOn'] = names.toList();
+    }
+    final levels = raw['levels'];
+    if (levels is List && levels.length <= 24) {
+      final read = <Map<String, Object>>[];
+      for (final l in levels) {
+        if (l is! Map) break;
+        final v = l['v'];
+        final on = l['on'];
+        final c = l['c'];
+        if (v is! num || !v.isFinite || v.abs() > 100) break;
+        if (on is! bool || !_isColor(c)) break;
+        read.add({'v': v, 'on': on, 'c': c as Object});
+      }
+      if (read.length == levels.length && read.isNotEmpty) {
+        out['levels'] = read;
+      }
+    }
+    return out;
+  }
+
+  static const _dashes = {'solid', 'dashed', 'dotted'};
+  static const _timeframes = {'day', 'week', 'month', 'quarter'};
+  static bool _isColor(Object? c) => c is String && _color.hasMatch(c);
 
   static final _day = RegExp(r'^\d{4}-\d{2}-\d{2}$');
   static final _color = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
   @override
-  List<Object?> get props => [id, kind, points, color];
+  List<Object?> get props => [id, kind, points, color, options, style];
 }

@@ -132,4 +132,35 @@ void main() {
       );
     },
   );
+
+  test('a Fibonacci extension takes three points; menu options are kept', () {
+    const ext = ChartDrawing(
+      id: 'e',
+      kind: DrawingKind.fibExt,
+      points: [
+        DrawingPoint('2026-10-01', 3.2),
+        DrawingPoint('2026-11-02', 4.1),
+        DrawingPoint('2026-12-01', 3.6),
+      ],
+      color: '#787B86',
+      options: {'oneColor'},
+    );
+    expect(ChartDrawing.fromJson(ext.toJson()), ext);
+    expect(ext.toJson()['opts'], {'oneColor': true});
+    // Two points are not enough for an extension.
+    expect(
+      ChartDrawing.fromJson({
+        ...ext.toJson(),
+        'points': (ext.toJson()['points']! as List).take(2).toList(),
+      }),
+      isNull,
+    );
+    final line = ChartDrawing.fromJson({
+      ..._line.toJson(),
+      'opts': {'extendRight': true, 'extendLeft': false, 'bogus': true},
+    })!;
+    expect(line.options, {'extendRight'});
+    // No options: no 'opts' key, as before.
+    expect(_line.toJson().containsKey('opts'), isFalse);
+  });
 }

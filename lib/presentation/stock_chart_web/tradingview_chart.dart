@@ -27,10 +27,14 @@ class TradingViewChart extends StatefulWidget {
     this.onDrawingsChanged,
     this.onEscape,
     this.onHover,
+    this.square = false,
   });
 
   final Map<String, Object?> payload;
   final WidgetBuilder fallback;
+
+  /// Square corners (full screen) instead of the card's rounded ones.
+  final bool square;
 
   /// The stock's saved drawings; null until they're loaded. The page owns
   /// them once shown, and reports each change to [onDrawingsChanged].
@@ -165,7 +169,7 @@ class _TradingViewChartState extends State<TradingViewChart> {
     if (_failed) return widget.fallback(context);
     final controller = _controller;
     return ClipRRect(
-      borderRadius: BorderRadius.circular(12),
+      borderRadius: BorderRadius.circular(widget.square ? 0 : 12),
       child: ColoredBox(
         color: CandleInk.paper,
         child: controller == null
