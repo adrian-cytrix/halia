@@ -52,9 +52,11 @@ Other platforms can be built from source (see *Getting started* below).
   disposed of.
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
   realized gains, cash dividends and live prices. Each stock has a chart
-  with daily candles from 1M to 1Y, or 3Y as weekly bars, and a full-screen
-  mode. On Windows the chart is drawn by TradingView Lightweight Charts
-  (2.7.0): pan, zoom and scroll back through the whole price history.
+  with a full-screen mode (square corners since 2.8.5). On Windows the
+  chart is drawn by TradingView Lightweight Charts (2.7.0): pan, zoom and
+  scroll back through the whole price history.
+  - **Timeframes** (2.8.3): daily, weekly, monthly or 3-month candles,
+    over the last 1M, 3M, 6M, 1Y, 3Y, 5Y or all years.
   - **TPO profiles** over their own candles, one per week, month, quarter
     or year (2.7.8; a letter is a day, a week in a quarter, a month in a
     year), for as many as you choose. You set the value area %, ticks per
@@ -65,24 +67,33 @@ Other platforms can be built from source (see *Getting started* below).
     - Overlays: MA, EMA, WMA, Hull MA, Bollinger Bands, Keltner and Donchian
       channels, Ichimoku, Parabolic SAR and SuperTrend.
     - Oscillators, each in its own pane: MACD, RSI (with its MA and the
-      70 to 30 band), Stochastic, Stochastic RSI, RAVI, RAVI TK/KL
-      (Tenkan minus Kijun in % of Kijun, signed; 2.8.7), BB %B, Squeeze Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and the Awesome
-      Oscillator.
+      70 to 30 band), Stochastic, Stochastic RSI, RAVI, RAVI TK/KL (2.8.7),
+      BB %B, Squeeze Momentum, ROC, Momentum, ADX/DMI, Williams %R, CCI and
+      the Awesome Oscillator.
+    - **RAVI** (2.8.8) is signed: 100 × (fast SMA − slow SMA) ÷ |slow SMA|,
+      below zero while the fast SMA is under the slow one. **RAVI TK/KL**
+      does the same on the Ichimoku lines: 100 × (Tenkan − Kijun) ÷
+      |Kijun|. Both draw columns in the Squeeze Momentum colours (green
+      above zero, red below, bright while moving away from zero), ±3 trend
+      lines, and Squeeze Pro dots on the zero line: yellow, red or orange
+      for a tight, normal or loose squeeze, green once it fires, blue
+      otherwise.
     - Volume, OBV, MFI and CMF; 13 candlestick patterns marked on the
       candles; and **Ichimoku Impulse**: five rows of blocks under the
       volume (Tenkan, Kijun, Chikou, Kumo, TK Mom), lime for up, red for
       down and blue for neither.
   - **Values on hover** (2.8.0): the legend shows the open, high, low and
     close of the bar under the pointer, with each indicator's values beside
-    its name, as on TradingView.
+    its name, as on TradingView, in the colours their lines are drawn in
+    (2.8.4).
   - **Indicator settings like TradingView's** (2.8.1): Inputs, Style and
     Visibility tabs. On Style, each line, band and fill can be shown or
     hidden, recoloured, made thicker or dashed, drawn as a line, step,
     area, histogram, columns or circles, and given a price line. You also
     set the precision and the labels on the price scale. Visibility picks
-    daily bars, weekly bars or both. Defaults, Cancel and Ok work as you'd
-    expect. RAVI draws as columns by default (2.8.2), coloured like Squeeze
-    Momentum with Squeeze Pro dots, and signed (2.8.8).
+    the timeframes it shows on (daily, weekly, monthly, 3-month; 2.8.3).
+    Defaults, Cancel and Ok work as you'd expect. RAVI draws as columns by
+    default (2.8.2).
   - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles,
     Fibonacci retracements and trend-based Fibonacci extensions (2.8.5),
     saved for each stock. Drag a drawing to move it, or its handles to
@@ -134,6 +145,16 @@ RSI's Style tab.
 | Chart | Style tab |
 | --- | --- |
 | <img src="docs/screenshots/stock-chart-indicators.png" alt="Stock chart with Bollinger Bands, volume, RSI and MACD" width="620"> | <img src="docs/screenshots/indicator-settings-style.png" alt="RSI settings, Style tab" width="240"> |
+
+**Drawing settings** (2.8.5): a Fibonacci retracement's Style tab, with
+each level switched on or off, given its own value and colour.
+
+![Fib retracement settings](docs/screenshots/drawing-settings.png)
+
+**RAVI and RAVI TK/KL** (2.8.8): signed columns in the Squeeze Momentum
+colours, with Squeeze Pro dots on the zero line (sample data).
+
+![RAVI and RAVI TK/KL panes](docs/screenshots/ravi-squeeze-pro.png)
 
 **Side panel forms** (2.5.1): a new expense opens on the right while History
 stays visible behind it.
