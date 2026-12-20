@@ -92,7 +92,16 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.4:** the chart legend's Ichimoku values (and Bollinger,
+            **New in 2.8.5:** a trend-based Fibonacci extension drawing tool
+            (three clicks), and a right-click menu on drawings: extend a
+            trend line left or right, show a rectangle's 50% line, draw
+            Fibonacci levels in one colour, change a drawing's colour, or
+            delete it. Double-click a drawing (or pick Settings in that
+            menu) for TradingView-style settings: Style, Text, Coordinates
+            and Visibility, with editable Fibonacci levels. The full-screen
+            chart has square corners.
+
+            **2.8.4:** the chart legend's Ichimoku values (and Bollinger,
             Keltner, Donchian and volume values) are shown in the colours
             their lines are drawn in, including colours you set in Style.
 

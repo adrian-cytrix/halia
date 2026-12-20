@@ -149,6 +149,7 @@ class CandlestickPanel extends StatelessWidget {
     this.indicators = const [],
     this.history,
     this.from = 0,
+    this.square = false,
   });
 
   final List<PriceBar> bars;
@@ -158,6 +159,9 @@ class CandlestickPanel extends StatelessWidget {
   final List<IndicatorConfig> indicators;
   final List<PriceBar>? history;
   final int from;
+
+  /// Square corners (full screen) instead of the card's rounded ones.
+  final bool square;
 
   /// What each bar covers; a bar longer than a day is dated on its first
   /// trading day.
@@ -278,7 +282,7 @@ class CandlestickPanel extends StatelessWidget {
     return DecoratedBox(
       decoration: BoxDecoration(
         color: CandleInk.paper,
-        borderRadius: BorderRadius.circular(12),
+        borderRadius: BorderRadius.circular(square ? 0 : 12),
         border: Border.all(color: t.border),
       ),
       child: Padding(

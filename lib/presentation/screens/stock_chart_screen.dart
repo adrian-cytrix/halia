@@ -234,7 +234,7 @@ class _Charts extends HookWidget {
     );
 
     final active = onChart;
-    Widget panel() => Column(
+    Widget panel({bool square = false}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         if (drawingState.failure case final f?) ...[
@@ -265,6 +265,7 @@ class _Charts extends HookWidget {
                   onDrawingsChanged: context.read<ChartDrawingsCubit>().replace,
                   onEscape: () => setFull(false),
                   onHover: (t) => hover.value = t,
+                  square: square,
                   fallback: (_) => CandlestickPanel(
                     bars: shown,
                     history: history,
@@ -272,6 +273,7 @@ class _Charts extends HookWidget {
                     size: barSize,
                     indicators: active,
                     profiles: profiles,
+                    square: square,
                   ),
                 ),
               ),
@@ -364,7 +366,7 @@ class _Charts extends HookWidget {
               title: '$symbol · $title',
               controls: controls(inFull: true),
               onClose: () => setFull(false),
-              child: panel(),
+              child: panel(square: true),
             ),
             child: page,
           ),
