@@ -31,4 +31,8 @@ abstract class SettingsRepository {
   /// The lines and shapes drawn on [symbol]'s chart, oldest first.
   Future<List<ChartDrawing>> getChartDrawings(String symbol);
   Future<void> saveChartDrawings(String symbol, List<ChartDrawing> drawings);
+
+  /// The drawing tools' magnet mode, for every stock. Off when never set.
+  Future<DrawingMagnet> getChartMagnet();
+  Future<void> saveChartMagnet(DrawingMagnet magnet);
 }

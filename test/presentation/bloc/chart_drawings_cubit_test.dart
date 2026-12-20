@@ -23,11 +23,17 @@ const _level = ChartDrawing(
 
 void main() {
   late _MockSettings settings;
-  setUpAll(() => registerFallbackValue(<ChartDrawing>[]));
+  setUpAll(() {
+    registerFallbackValue(<ChartDrawing>[]);
+    registerFallbackValue(DrawingMagnet.off);
+  });
   setUp(() {
     settings = _MockSettings();
     when(() => settings.saveChartDrawings(any(), any()))
         .thenAnswer((_) async {});
+    when(() => settings.getChartMagnet())
+        .thenAnswer((_) async => DrawingMagnet.off);
+    when(() => settings.saveChartMagnet(any())).thenAnswer((_) async {});
   });
 
   blocTest<ChartDrawingsCubit, ChartDrawingsState>(
@@ -163,4 +169,64 @@ void main() {
     // No options: no 'opts' key, as before.
     expect(_line.toJson().containsKey('opts'), isFalse);
   });
+
+  blocTest<ChartDrawingsCubit, ChartDrawingsState>(
+    'loads the saved magnet mode with the drawings',
+    build: () {
+      when(() => settings.getChartDrawings('NIKL'))
+          .thenAnswer((_) async => const [_line]);
+      when(() => settings.getChartMagnet())
+          .thenAnswer((_) async => DrawingMagnet.strong);
+      return ChartDrawingsCubit(settings);
+    },
+    act: (c) => c.load('NIKL'),
+    expect: () => const [
+      ChartDrawingsState(symbol: 'NIKL'),
+      ChartDrawingsState(
+        symbol: 'NIKL',
+        items: [_line],
+        loaded: true,
+        magnet: DrawingMagnet.strong,
+      ),
+    ],
+  );
+
+  blocTest<ChartDrawingsCubit, ChartDrawingsState>(
+    'a new magnet mode is shown and saved',
+    build: () => ChartDrawingsCubit(settings),
+    seed: () =>
+        const ChartDrawingsState(symbol: 'NIKL', items: [_line], loaded: true),
+    act: (c) => c.setMagnet(DrawingMagnet.weak),
+    expect: () => const [
+      ChartDrawingsState(
+        symbol: 'NIKL',
+        items: [_line],
+        loaded: true,
+        magnet: DrawingMagnet.weak,
+      ),
+    ],
+    verify: (_) =>
+        verify(() => settings.saveChartMagnet(DrawingMagnet.weak)).called(1),
+  );
+
+  blocTest<ChartDrawingsCubit, ChartDrawingsState>(
+    'a failed magnet save keeps the mode and reports it',
+    build: () {
+      when(() => settings.saveChartMagnet(any()))
+          .thenThrow(const StorageFailure('disk'));
+      return ChartDrawingsCubit(settings);
+    },
+    seed: () => const ChartDrawingsState(symbol: 'NIKL', loaded: true),
+    act: (c) => c.setMagnet(DrawingMagnet.strong),
+    expect: () => [
+      const ChartDrawingsState(
+        symbol: 'NIKL',
+        loaded: true,
+        magnet: DrawingMagnet.strong,
+      ),
+      isA<ChartDrawingsState>()
+          .having((s) => s.magnet, 'magnet', DrawingMagnet.strong)
+          .having((s) => s.failure, 'failure', isA<StorageFailure>()),
+    ],
+  );
 }

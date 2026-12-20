@@ -28,6 +28,8 @@ class TradingViewChart extends StatefulWidget {
     this.onEscape,
     this.onHover,
     this.square = false,
+    this.magnet = DrawingMagnet.off,
+    this.onMagnetChanged,
   });
 
   final Map<String, Object?> payload;
@@ -40,6 +42,11 @@ class TradingViewChart extends StatefulWidget {
   /// them once shown, and reports each change to [onDrawingsChanged].
   final List<ChartDrawing>? drawings;
   final ValueChanged<List<ChartDrawing>>? onDrawingsChanged;
+
+  /// The drawing tools' magnet mode; the page's magnet button reports a
+  /// new one to [onMagnetChanged].
+  final DrawingMagnet magnet;
+  final ValueChanged<DrawingMagnet>? onMagnetChanged;
 
   /// Esc pressed while the chart has the keyboard.
   final VoidCallback? onEscape;
@@ -108,13 +115,20 @@ class _TradingViewChartState extends State<TradingViewChart> {
     switch (message['type']) {
       case 'ready':
         _ready = true;
-        unawaited(_render().then((_) => _sendDrawings()));
+        unawaited(
+          _render().then((_) => _sendDrawings()).then((_) => _sendMagnet()),
+        );
       case 'drawings':
         final raw = message['items'];
         if (raw is! List) return;
         final items = [for (final e in raw) ?ChartDrawing.fromJson(e)];
         _pageDrawings = items;
         widget.onDrawingsChanged?.call(items);
+      case 'magnet':
+        final mode = DrawingMagnet.values.asNameMap()[message['mode']];
+        if (mode == null) return;
+        _pageMagnet = mode;
+        widget.onMagnetChanged?.call(mode);
       case 'escape':
         widget.onEscape?.call();
       case 'hover':
@@ -150,11 +164,23 @@ class _TradingViewChartState extends State<TradingViewChart> {
     await controller.executeScript('window.haliaChart.setDrawings($data)');
   }
 
+  DrawingMagnet? _pageMagnet;
+
+  Future<void> _sendMagnet() async {
+    final controller = _controller;
+    if (controller == null || !_ready || _pageMagnet == widget.magnet) return;
+    _pageMagnet = widget.magnet;
+    await controller.executeScript(
+      "window.haliaChart.setMagnet('${widget.magnet.name}')",
+    );
+  }
+
   @override
   void didUpdateWidget(TradingViewChart old) {
     super.didUpdateWidget(old);
     if (!identical(old.payload, widget.payload)) unawaited(_render());
     if (!identical(old.drawings, widget.drawings)) unawaited(_sendDrawings());
+    if (old.magnet != widget.magnet) unawaited(_sendMagnet());
   }
 
   @override

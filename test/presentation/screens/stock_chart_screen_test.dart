@@ -12,6 +12,7 @@ import 'package:halia/domain/stocks/plot_style.dart';
 import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/injection.dart';
 import 'package:halia/presentation/bloc/stocks/chart_drawings_cubit.dart';
+import 'package:halia/domain/stocks/chart_drawing.dart';
 import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
@@ -61,6 +62,8 @@ void main() {
       ..registerFactory<ChartDrawingsCubit>(() => ChartDrawingsCubit(settings));
     when(() => settings.getChartDrawings(any()))
         .thenAnswer((_) async => const []);
+    when(() => settings.getChartMagnet())
+        .thenAnswer((_) async => DrawingMagnet.off);
   });
   tearDown(() => getIt.reset());
 

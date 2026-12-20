@@ -91,7 +91,8 @@ Other platforms can be built from source (see *Getting started* below).
     Settings in that menu, for TradingView-style settings (2.8.5): Style
     (colour, width, line style, extend, background, Fibonacci levels with
     their own values and colours), Text, Coordinates and Visibility per
-    timeframe.
+    timeframe. The magnet button (2.8.6) snaps points to a bar's open,
+    high, low or close (weak or strong).
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.

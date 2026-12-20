@@ -263,6 +263,8 @@ class _Charts extends HookWidget {
                   payload: payload,
                   drawings: drawingState.loaded ? drawingState.items : null,
                   onDrawingsChanged: context.read<ChartDrawingsCubit>().replace,
+                  magnet: drawingState.magnet,
+                  onMagnetChanged: context.read<ChartDrawingsCubit>().setMagnet,
                   onEscape: () => setFull(false),
                   onHover: (t) => hover.value = t,
                   square: square,

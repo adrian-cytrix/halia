@@ -17,6 +17,11 @@ enum DrawingKind {
   };
 }
 
+/// Magnet mode for the drawing tools, as on TradingView: [weak] snaps a
+/// point to the bar's open, high, low or close when it is near one,
+/// [strong] always snaps to the nearest of them.
+enum DrawingMagnet { off, weak, strong }
+
 /// One point of a drawing: a trading day (`YYYY-MM-DD`) and a price on the
 /// chart. The price is chart geometry (where the user clicked), never
 /// money.
