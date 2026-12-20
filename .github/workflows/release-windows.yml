@@ -92,7 +92,17 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.7:** RAVI TK/KL, a faster RAVI on the Ichimoku
+            **New in 2.8.8:** RAVI and RAVI TK/KL are coloured like
+            Squeeze Momentum (green while the fast line is above the slow
+            one, red below, bright while the gap widens) and show Squeeze
+            Pro dots on their zero line: yellow, red or orange for a tight,
+            normal or loose squeeze, green once it fires, blue otherwise.
+            Both are now signed: RAVI is 100 × (fast SMA − slow SMA) ÷
+            |slow SMA| and RAVI TK/KL 100 × (Tenkan − Kijun) ÷ |Kijun|,
+            below zero while the fast line is under the slow one, with a
+            −3 line.
+
+            **2.8.7:** RAVI TK/KL, a faster RAVI on the Ichimoku
             lines: the gap between Tenkan and Kijun in percent of Kijun
             (Oscillators). RAVI divides by the absolute slow moving average,
             so it is never negative.

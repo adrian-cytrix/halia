@@ -524,6 +524,31 @@ class _IndicatorSettings extends HookWidget {
         ),
         const MinimalGap(MinimalSpacing.s12),
       ],
+      if (kind.isRavi) ...[
+        number(
+          'Squeeze dots length',
+          config.length,
+          (v) => config.copyWith(length: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'BB std dev',
+          config.stdDev,
+          (v) => config.copyWith(stdDev: v.toDouble()),
+          decimal: true,
+        ),
+        const MinimalGap(MinimalSpacing.s4),
+        Text(
+          'Columns are green while the fast line is above the slow one and '
+          'red below it, bright while the gap widens. The dots on the zero '
+          'line are Squeeze Pro dots (Keltner channels of 1, 1.5 and 2 '
+          'average ranges): yellow for the tightest squeeze, red for a '
+          'normal one, orange for a loose one, green once it fires, and '
+          'blue otherwise.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
       if (kind.oscillator) ...[
         Text(
           'Drawn in its own pane under the chart (TradingView chart only).',

@@ -75,6 +75,9 @@ enum IndicatorKind {
     _ => false,
   };
 
+  /// RAVI on moving averages or on Tenkan and Kijun.
+  bool get isRavi => this == ravi || this == raviTk;
+
   /// Has a fast and a slow period to set.
   bool get hasFastSlow =>
       this == macd || this == ravi || this == raviTk || this == awesome;
@@ -460,6 +463,12 @@ class IndicatorConfig extends Equatable {
     }
     if (kind == IndicatorKind.stoch && (smooth < 1 || smooth > 500)) {
       return '%K smoothing must be 1 to 500.';
+    }
+    if (kind.isRavi && (length < 1 || length > 500)) {
+      return 'Squeeze length must be 1 to 500.';
+    }
+    if (kind.isRavi && (stdDev <= 0 || stdDev > 10)) {
+      return 'Std dev must be above 0 and at most 10.';
     }
     if ((kind == IndicatorKind.squeeze ||
             kind == IndicatorKind.keltner ||

@@ -318,12 +318,53 @@ abstract final class ChartPayload {
             signal: c.signal,
           );
           pane(c, {'main': st.k, 'd': st.d}, min: 0, max: 100);
-        case IndicatorKind.ravi:
-          pane(c, {'main': ravi(closes, fast: c.fast, slow: c.slow)}, min: 0);
-        case IndicatorKind.raviTk:
-          pane(c, {
-            'main': raviTenkanKijun(highs, lows, tenkan: c.fast, kijun: c.slow),
-          }, min: 0);
+        case IndicatorKind.ravi || IndicatorKind.raviTk:
+          // Coloured like Squeeze Momentum: green above the slow line, red
+          // below, bright while the gap widens; squeeze dots on zero. Both
+          // are signed: below zero while the fast line is under the slow.
+          final tk = c.kind == IndicatorKind.raviTk;
+          final r = tk
+              ? raviTenkanKijun(highs, lows, tenkan: c.fast, kijun: c.slow)
+              : ravi(closes, fast: c.fast, slow: c.slow);
+          final levels = squeezePro(
+            highs,
+            lows,
+            closes,
+            n: c.length,
+            bbWidth: c.stdDev,
+          );
+          pane(
+            c,
+            {
+              'main': r,
+              'state': [for (final l in levels) l == null ? null : 0.0],
+            },
+            colors: {
+              'main': (i) {
+                final v = r[i]!;
+                final prev = i > 0 ? r[i - 1] ?? v : v;
+                final above = v >= 0;
+                // Widening: further from zero than the bar before.
+                final wider = v.abs() > prev.abs();
+                return above
+                    ? (wider
+                          ? OscillatorInk.squeezeUpStrong
+                          : OscillatorInk.squeezeUpWeak)
+                    : (wider
+                          ? OscillatorInk.squeezeDownStrong
+                          : OscillatorInk.squeezeDownWeak);
+              },
+              // Squeeze Pro dots: yellow, red, orange by how tight the
+              // squeeze is, green once it fires, blue otherwise.
+              'state': (i) => switch (levels[i]) {
+                SqueezeLevel.narrow => OscillatorInk.squeezeNarrow,
+                SqueezeLevel.normal => OscillatorInk.squeezeNormal,
+                SqueezeLevel.wide => OscillatorInk.squeezeWide,
+                SqueezeLevel.fired => OscillatorInk.squeezeFired,
+                _ => OscillatorInk.squeezeNone,
+              },
+            },
+          );
         case IndicatorKind.bbPercent:
           pane(c, {
             'main': bollingerPercentB(
@@ -647,6 +688,13 @@ abstract final class OscillatorInk {
   static const squeezeOn = '#000000';
   static const squeezeOff = '#9E9E9E';
   static const squeezeNone = '#2962FF';
+
+  /// Squeeze Pro dots (on RAVI): most, normal and least compressed, and
+  /// fired.
+  static const squeezeNarrow = '#FFEB3B';
+  static const squeezeNormal = '#FF5252';
+  static const squeezeWide = '#FF9800';
+  static const squeezeFired = '#00E676';
   static const plusDi = '#26A69A';
   static const minusDi = '#FF5252';
 }

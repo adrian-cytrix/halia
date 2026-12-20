@@ -139,8 +139,18 @@ abstract final class IndicatorPlots {
           color: main,
           type: PlotType.columns,
           width: c.width,
+          perBarColors: true,
+        ),
+        const PlotDef(
+          'state',
+          'Squeeze dots',
+          color: 0xFF000000,
+          type: PlotType.circles,
+          width: 2,
+          perBarColors: true,
         ),
         lvl('threshold', 'Trend threshold', 3),
+        lvl('thresholdDown', 'Downtrend threshold', -3),
       ],
       IndicatorKind.adx => [
         PlotDef('main', 'ADX', color: main, width: c.width),

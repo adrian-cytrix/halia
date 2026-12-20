@@ -298,9 +298,11 @@ List<double?> rsi(List<double> values, int n) {
   return (k: k, d: _overDefined(k, (v) => sma(v, signal)));
 }
 
-/// RAVI (Range Action Verification Index): how far apart a [fast] and a
-/// [slow] SMA are, in percent of the slow one. Above about 3 the stock is
-/// trending; below it, ranging.
+/// RAVI (Range Action Verification Index): how far the [fast] SMA is above
+/// the [slow] one, in percent of the slow one: `100 * (fast - slow) /
+/// |slow|`. Signed (no abs on top), so it is below zero while the fast SMA
+/// is under the slow one. Beyond about ±3 the stock is trending; between,
+/// ranging.
 List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   assert(fast > 0 && slow > 0 && fast < slow);
   final f = sma(values, fast);
@@ -308,14 +310,16 @@ List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   return [
     for (var i = 0; i < values.length; i++)
       f[i] != null && s[i] != null && s[i] != 0
-          ? 100 * (f[i]! - s[i]!).abs() / s[i]!.abs()
+          ? 100 * (f[i]! - s[i]!) / s[i]!.abs()
           : null,
   ];
 }
 
-/// RAVI on the Ichimoku lines: how far apart Tenkan-sen (the midpoint of
-/// the [tenkan]-bar range) and Kijun-sen (of the [kijun]-bar range) are, in
-/// percent of Kijun. Faster than the moving-average RAVI.
+/// RAVI on the Ichimoku lines: how far Tenkan-sen (the midpoint of the
+/// [tenkan]-bar range) is above Kijun-sen (of the [kijun]-bar range), in
+/// percent of Kijun: `100 * (Tenkan - Kijun) / |Kijun|`. Signed (no abs on
+/// top), so it is below zero while Tenkan is under Kijun. Faster than the
+/// moving-average RAVI.
 List<double?> raviTenkanKijun(
   List<double> highs,
   List<double> lows, {
@@ -339,7 +343,7 @@ List<double?> raviTenkanKijun(
     final t = mid(i, tenkan);
     final k = mid(i, kijun);
     if (t == null || k == null || k == 0) return null;
-    return 100 * (t - k).abs() / k.abs();
+    return 100 * (t - k) / k.abs();
   }
 
   return [for (var i = 0; i < highs.length; i++) at(i)];
@@ -443,6 +447,70 @@ enum SqueezeState {
     momentum[i] = (sy - slope * sx) / n + slope * (n - 1);
   }
   return (momentum: momentum, state: state);
+}
+
+/// Squeeze Pro's dot levels (John Carter's Squeeze Pro, after Makit0's
+/// script): how tightly the Bollinger bands sit inside Keltner channels of
+/// 1, 1.5 and 2 average ranges.
+enum SqueezeLevel {
+  /// Inside the 1× channel: the most compressed.
+  narrow,
+
+  /// Inside the 1.5× channel: the original squeeze.
+  normal,
+
+  /// Inside the 2× channel only: the least compressed.
+  wide,
+
+  /// Outside the 2× channel: the squeeze has fired.
+  fired,
+
+  /// Partly inside and partly outside the 2× channel.
+  none,
+}
+
+/// Squeeze Pro levels for each bar (null until [n] bars are known): the
+/// [bbWidth] Bollinger bands of the close against Keltner channels around
+/// the same [n]-bar SMA, `SMA(true range, n)` times 1, 1.5 and 2. A band
+/// on a channel line counts as inside, as in the script.
+List<SqueezeLevel?> squeezePro(
+  List<double> highs,
+  List<double> lows,
+  List<double> closes, {
+  int n = 20,
+  double bbWidth = 2,
+}) {
+  final len = closes.length;
+  final bb = bollinger(closes, n: n, width: bbWidth);
+  final mean = sma(closes, n);
+  final tr = [
+    for (var i = 0; i < len; i++)
+      i == 0
+          ? highs[i] - lows[i]
+          : math.max(
+              highs[i] - lows[i],
+              math.max(
+                (highs[i] - closes[i - 1]).abs(),
+                (lows[i] - closes[i - 1]).abs(),
+              ),
+            ),
+  ];
+  final range = sma(tr, n);
+  SqueezeLevel? at(int i) {
+    final up = bb.upper[i];
+    final lo = bb.lower[i];
+    final m = mean[i];
+    final r = range[i];
+    if (up == null || lo == null || m == null || r == null) return null;
+    bool inside(double k) => lo >= m - r * k && up <= m + r * k;
+    if (inside(1)) return SqueezeLevel.narrow;
+    if (inside(1.5)) return SqueezeLevel.normal;
+    if (inside(2)) return SqueezeLevel.wide;
+    if (lo < m - r * 2 && up > m + r * 2) return SqueezeLevel.fired;
+    return SqueezeLevel.none;
+  }
+
+  return [for (var i = 0; i < len; i++) at(i)];
 }
 
 // ---- More studies ------------------------------------------------------
