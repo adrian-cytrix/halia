@@ -475,6 +475,9 @@ void main() {
     final again = CocoonSettingsRepository(t.db);
     expect(await again.getChartDrawings('NIKL'), lines);
     expect(await again.getChartDrawings('COL'), isEmpty);
+    expect(await again.getChartMagnet(), DrawingMagnet.off);
+    await again.saveChartMagnet(DrawingMagnet.strong);
+    expect(await again.getChartMagnet(), DrawingMagnet.strong);
   });
 
   test('a cash dividend keeps its stock and credits the account', () async {

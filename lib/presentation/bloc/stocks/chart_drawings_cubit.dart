@@ -15,14 +15,37 @@ class ChartDrawingsCubit extends Cubit<ChartDrawingsState> {
   final SettingsRepository _settings;
 
   Future<void> load(String symbol) async {
-    emit(ChartDrawingsState(symbol: symbol));
+    emit(ChartDrawingsState(symbol: symbol, magnet: state.magnet));
     try {
       final items = await _settings.getChartDrawings(symbol);
-      emit(ChartDrawingsState(symbol: symbol, items: items, loaded: true));
+      final magnet = await _settings.getChartMagnet();
+      emit(
+        ChartDrawingsState(
+          symbol: symbol,
+          items: items,
+          loaded: true,
+          magnet: magnet,
+        ),
+      );
     } catch (e) {
       emit(
-        ChartDrawingsState(symbol: symbol, loaded: true, failure: toFailure(e)),
+        ChartDrawingsState(
+          symbol: symbol,
+          loaded: true,
+          magnet: state.magnet,
+          failure: toFailure(e),
+        ),
       );
+    }
+  }
+
+  /// Sets the drawing tools' magnet mode (for every stock) and saves it.
+  Future<void> setMagnet(DrawingMagnet magnet) async {
+    emit(state.copyWith(magnet: magnet, failure: null));
+    try {
+      await _settings.saveChartMagnet(magnet);
+    } catch (e) {
+      emit(state.copyWith(failure: toFailure(e)));
     }
   }
 
@@ -31,18 +54,18 @@ class ChartDrawingsCubit extends Cubit<ChartDrawingsState> {
   Future<void> replace(List<ChartDrawing> items) async {
     final symbol = state.symbol;
     if (symbol == null) return;
-    emit(ChartDrawingsState(symbol: symbol, items: items, loaded: true));
+    emit(
+      ChartDrawingsState(
+        symbol: symbol,
+        items: items,
+        loaded: true,
+        magnet: state.magnet,
+      ),
+    );
     try {
       await _settings.saveChartDrawings(symbol, items);
     } catch (e) {
-      emit(
-        ChartDrawingsState(
-          symbol: symbol,
-          items: items,
-          loaded: true,
-          failure: toFailure(e),
-        ),
-      );
+      emit(state.copyWith(failure: toFailure(e)));
     }
   }
 }
@@ -52,14 +75,27 @@ class ChartDrawingsState extends Equatable {
     this.symbol,
     this.items = const [],
     this.loaded = false,
+    this.magnet = DrawingMagnet.off,
     this.failure,
   });
 
   final String? symbol;
   final List<ChartDrawing> items;
   final bool loaded;
+  final DrawingMagnet magnet;
   final Failure? failure;
 
+  ChartDrawingsState copyWith({
+    DrawingMagnet? magnet,
+    required Failure? failure,
+  }) => ChartDrawingsState(
+    symbol: symbol,
+    items: items,
+    loaded: loaded,
+    magnet: magnet ?? this.magnet,
+    failure: failure,
+  );
+
   @override
-  List<Object?> get props => [symbol, items, loaded, failure];
+  List<Object?> get props => [symbol, items, loaded, magnet, failure];
 }

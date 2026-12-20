@@ -30,6 +30,7 @@ abstract final class ChartPage {
     cursor: pointer; padding: 0; }
   #tools button:hover { background: #f3f4f6; }
   #tools button.on { background: #e8eefe; color: #2962ff; }
+  #tools button.strong { background: #2962ff; color: #ffffff; }
   #tools button.armed { background: #fde8e8; color: #dc2626; }
   #tools hr { width: 20px; border: 0; border-top: 1px solid #e5e7eb; margin: 4px 0; }
   #credit { position: absolute; right: 8px; bottom: 2px; line-height: 12px;

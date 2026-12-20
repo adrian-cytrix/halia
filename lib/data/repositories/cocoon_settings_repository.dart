@@ -28,6 +28,7 @@ class CocoonSettingsRepository implements SettingsRepository {
 
   /// Drawings are kept per stock, under this prefix and the symbol.
   static const chartDrawingsPrefix = 'chart_drawings:';
+  static const chartMagnetKey = 'chart_magnet';
 
   static const presets = {
     'standard',
@@ -179,4 +180,17 @@ class CocoonSettingsRepository implements SettingsRepository {
           json.encode([for (final d in drawings) d.toJson()]),
         ),
       );
+
+  @override
+  Future<DrawingMagnet> getChartMagnet() =>
+      guardStorage('getChartMagnet', () async {
+        final stored = await _db.prefs.getString(chartMagnetKey);
+        return DrawingMagnet.values.asNameMap()[stored] ?? DrawingMagnet.off;
+      });
+
+  @override
+  Future<void> saveChartMagnet(DrawingMagnet magnet) => guardStorage(
+    'saveChartMagnet',
+    () => _db.prefs.setString(chartMagnetKey, magnet.name),
+  );
 }

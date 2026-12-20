@@ -23,6 +23,8 @@
   let lastKey = null;
   let draw = null;
   let barTimes = [];
+  // The bars as the app sent them ({t, o, h, l, c}), for the magnet.
+  let barData = [];
   let step = 'day';
 
   function post(message) {
@@ -340,6 +342,7 @@
     rectangle: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
     fib: '<path d="M3 5h18M3 9.5h18M3 13h18M3 19h18"/>',
     fibExt: '<path d="M3 19l6-12 4 6M13 5h8M13 9h8M13 13h8M13 17h8"/>',
+    magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
   const titles = {
@@ -349,6 +352,7 @@
     rectangle: 'Rectangle',
     fib: 'Fibonacci retracement',
     fibExt: 'Trend-based Fibonacci extension (3 clicks)',
+    magnet: 'Magnet: off',
     remove: 'Delete the selected drawing (Del), or all if none is selected',
   };
 
@@ -356,6 +360,7 @@
     constructor() {
       this.items = []; // {id, kind, points: [{t, p}], color, opts}
       this.tool = 'cursor';
+      this.magnet = 'off';
       this.pending = []; // the points clicked so far for a new drawing
       this.hover = null; // where the mouse is, for the preview
       this.selected = null;
@@ -374,7 +379,7 @@
     }
 
     toolbar(el) {
-      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'remove']) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'magnet', 'remove']) {
         const b = document.createElement('button');
         b.type = 'button';
         b.title = titles[name];
@@ -382,12 +387,47 @@
         b.innerHTML =
           '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
           'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
-        b.addEventListener('click', () => (name === 'remove' ? this.removeSelected(true) : this.use(name)));
-        if (name === 'remove') el.appendChild(document.createElement('hr'));
+        b.addEventListener('click', () =>
+          name === 'remove' ? this.removeSelected(true) : name === 'magnet' ? this.nextMagnet() : this.use(name),
+        );
+        if (name === 'magnet') el.appendChild(document.createElement('hr'));
         el.appendChild(b);
         this.buttons[name] = b;
       }
       this.use('cursor');
+      this.setMagnet(this.magnet);
+    }
+    // Magnet, as on TradingView: weak snaps a point to the bar's open, high,
+    // low or close when it is within a few pixels, strong always does.
+    setMagnet(mode) {
+      this.magnet = mode === 'weak' || mode === 'strong' ? mode : 'off';
+      const b = this.buttons.magnet;
+      if (!b) return;
+      const label = { off: 'Magnet: off', weak: 'Magnet: weak', strong: 'Magnet: strong' }[this.magnet];
+      b.title = label + ' (click to change)';
+      b.setAttribute('aria-label', label);
+      b.classList.toggle('on', this.magnet !== 'off');
+      b.classList.toggle('strong', this.magnet === 'strong');
+    }
+    nextMagnet() {
+      this.setMagnet({ off: 'weak', weak: 'strong', strong: 'off' }[this.magnet]);
+      post({ type: 'magnet', mode: this.magnet });
+    }
+    // (l, y) moved onto the nearest open, high, low or close of the bar at
+    // logical l, by the magnet; the price, or p when it doesn't snap.
+    snap(l, y, p) {
+      if (this.magnet === 'off' || l === null) return p;
+      const bar = barData[Math.round(l)];
+      if (!bar) return p;
+      let best = p;
+      let dist = Infinity;
+      for (const v of [bar.o, bar.h, bar.l, bar.c]) {
+        const vy = this.series.priceToCoordinate(v);
+        if (vy === null) continue;
+        const dy = Math.abs(vy - y);
+        if (dy < dist) [best, dist] = [v, dy];
+      }
+      return this.magnet === 'strong' || dist <= 20 ? best : p;
     }
     use(tool) {
       this.tool = tool;
@@ -455,10 +495,11 @@
 
     pointAt(param) {
       if (!param || !param.point) return null;
-      const t = timeOf(chart.timeScale().coordinateToLogical(param.point.x));
+      const l = chart.timeScale().coordinateToLogical(param.point.x);
+      const t = timeOf(l);
       const p = this.series.coordinateToPrice(param.point.y);
       if (t === null || p === null) return null;
-      return { t, p };
+      return { t, p: this.snap(l, param.point.y, p) };
     }
     move(param) {
       this.hover = this.tool === 'cursor' ? null : this.pointAt(param);
@@ -534,7 +575,7 @@
         // One end point follows the pointer (a horizontal line keeps its day).
         const t = g.d.kind === 'horizontal' ? g.orig[g.index].t : timeOf(l);
         if (t === null) return;
-        g.d.points[g.index] = { t, p };
+        g.d.points[g.index] = { t, p: this.snap(l, y, p) };
       } else {
         // The whole drawing moves by whole bars and the price change.
         const dl = Math.round(l - g.l);
@@ -1772,6 +1813,7 @@
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
     barTimes = payload.bars.map((b) => b.t);
+    barData = payload.bars;
     step = payload.step || (payload.weekly ? 'week' : 'day');
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
@@ -1907,6 +1949,13 @@
     draw.set(items);
   }
 
-  window.haliaChart = { render, setDrawings };
+  // The drawing tools' magnet mode ('off', 'weak' or 'strong'), saved by
+  // the app; the page's button reports changes as {type: 'magnet', mode}.
+  function setMagnet(mode) {
+    if (!chart) create();
+    draw.setMagnet(mode);
+  }
+
+  window.haliaChart = { render, setDrawings, setMagnet };
   post({ type: 'ready' });
 })();
