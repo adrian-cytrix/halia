@@ -176,6 +176,7 @@ void main() {
         d(IndicatorKind.ravi, 4),
         d(IndicatorKind.bbPercent, 5),
         d(IndicatorKind.squeeze, 6),
+        d(IndicatorKind.raviTk, 7),
       ],
       key: '',
     );
@@ -189,8 +190,15 @@ void main() {
         'RAVI 7 65',
         'BB %B 20 2',
         'Squeeze 20 2 1.5',
+        'RAVI TK/KL 9 26',
       ],
     );
+    // RAVI TK/KL: columns from the 26th bar, never negative.
+    final tk = (panes[6]['series']! as List).cast<Map<String, Object?>>();
+    expect(tk.single['type'], 'columns');
+    final tkPts = (tk.single['points']! as List).cast<Map<String, Object?>>();
+    expect(tkPts, hasLength(daily.length - 25));
+    expect(tkPts.every((q) => (q['v']! as num) >= 0), isTrue);
     List<Map<String, Object?>> series(int i) =>
         (panes[i]['series']! as List).cast<Map<String, Object?>>();
     List<Map<String, Object?>> pts(Map<String, Object?> s) =>

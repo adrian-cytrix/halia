@@ -132,7 +132,7 @@ abstract final class IndicatorPlots {
       IndicatorKind.mfi => bounded('MF', 80, 50, 20),
       IndicatorKind.bbPercent => bounded('%B', 1, 0.5, 0),
       IndicatorKind.cci => bounded('CCI', 100, 0, -100),
-      IndicatorKind.ravi => [
+      IndicatorKind.ravi || IndicatorKind.raviTk => [
         PlotDef(
           'main',
           'RAVI',

@@ -752,6 +752,7 @@ class _IndicatorLines {
             IndicatorKind.rsi ||
             IndicatorKind.stoch ||
             IndicatorKind.ravi ||
+            IndicatorKind.raviTk ||
             IndicatorKind.bbPercent ||
             IndicatorKind.squeeze:
           // Oscillators are drawn by the TradingView chart only.
