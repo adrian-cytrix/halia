@@ -1018,6 +1018,10 @@ class _NumberField extends HookWidget {
 /// With a [readout], a first line shows the open, high, low and close of
 /// bar [index] (the bar under the crosshair, or the latest), and each
 /// overlay indicator's values follow its name.
+///
+/// As on TradingView, an arrow under the indicators folds them away
+/// ([collapsed]), leaving a small button with their count that opens them
+/// again; [onCollapsedChanged] reports the arrow's taps.
 class ChartIndicatorLegend extends StatelessWidget {
   const ChartIndicatorLegend({
     super.key,
@@ -1025,11 +1029,17 @@ class ChartIndicatorLegend extends StatelessWidget {
     this.readout,
     this.index,
     this.decimals = 2,
+    this.collapsed = false,
+    this.onCollapsedChanged,
   });
 
   final List<IndicatorConfig> items;
   final ChartReadout? readout;
   final int? index;
+
+  /// Whether the indicator lines are folded away.
+  final bool collapsed;
+  final ValueChanged<bool>? onCollapsedChanged;
 
   /// Decimals a price on this chart shows.
   final int decimals;
@@ -1070,76 +1080,120 @@ class ChartIndicatorLegend extends StatelessWidget {
       fontFeatures: const [FontFeature.tabularFigures()],
     );
     String price(double v) => v.toStringAsFixed(decimals);
+    final fold = onCollapsedChanged;
+    final folded = fold != null && collapsed && items.isNotEmpty;
+    Widget foldButton() => DecoratedBox(
+      decoration: BoxDecoration(
+        color: CandleInk.paper.withValues(alpha: 0.85),
+        borderRadius: BorderRadius.circular(4),
+      ),
+      child: Semantics(
+        button: true,
+        label: folded ? 'Show indicator legend' : 'Hide indicator legend',
+        excludeSemantics: true,
+        child: MouseRegion(
+          cursor: SystemMouseCursors.click,
+          child: GestureDetector(
+            behavior: HitTestBehavior.opaque,
+            onTap: () => fold!(!folded),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 2),
+              child: Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    folded ? LucideIcons.chevronDown : LucideIcons.chevronUp,
+                    size: 13,
+                    color: CandleInk.muted,
+                  ),
+                  if (folded) ...[
+                    const SizedBox(width: 2),
+                    Text(
+                      '${items.length}',
+                      style: values.copyWith(color: CandleInk.muted),
+                    ),
+                  ],
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         if (readout != null && at != null) _ohlc(readout, at, text, values),
-        for (final c in items)
-          DecoratedBox(
-            decoration: BoxDecoration(
-              color: CandleInk.paper.withValues(alpha: 0.85),
-              borderRadius: BorderRadius.circular(4),
-            ),
-            child: Padding(
-              padding: const EdgeInsets.only(left: 4),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  for (final (_, color) in indicatorLegend(c).take(3))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 2),
-                      child: SizedBox(
-                        width: 7,
-                        height: 7,
-                        child: DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: color,
-                            borderRadius: BorderRadius.circular(2),
+        if (!folded)
+          for (final c in items)
+            DecoratedBox(
+              decoration: BoxDecoration(
+                color: CandleInk.paper.withValues(alpha: 0.85),
+                borderRadius: BorderRadius.circular(4),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.only(left: 4),
+                child: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    for (final (_, color) in indicatorLegend(c).take(3))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 2),
+                        child: SizedBox(
+                          width: 7,
+                          height: 7,
+                          child: DecoratedBox(
+                            decoration: BoxDecoration(
+                              color: color,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
                           ),
                         ),
                       ),
+                    const SizedBox(width: 4),
+                    Text(
+                      c.label,
+                      style: text.copyWith(
+                        color: c.visible ? CandleInk.ink : CandleInk.muted,
+                        decoration: c.visible
+                            ? null
+                            : TextDecoration.lineThrough,
+                      ),
                     ),
-                  const SizedBox(width: 4),
-                  Text(
-                    c.label,
-                    style: text.copyWith(
-                      color: c.visible ? CandleInk.ink : CandleInk.muted,
-                      decoration: c.visible ? null : TextDecoration.lineThrough,
-                    ),
-                  ),
-                  if (readout != null && at != null && c.visible)
-                    for (final (j, v) in readout.valuesOf(c.id, at).indexed)
-                      if (v != null)
-                        Padding(
-                          padding: const EdgeInsets.only(left: 6),
-                          child: Text(
-                            c.kind == IndicatorKind.volume
-                                ? compact(v)
-                                : price(v),
-                            style: values.copyWith(color: _valueColor(c, j)),
+                    if (readout != null && at != null && c.visible)
+                      for (final (j, v) in readout.valuesOf(c.id, at).indexed)
+                        if (v != null)
+                          Padding(
+                            padding: const EdgeInsets.only(left: 6),
+                            child: Text(
+                              c.kind == IndicatorKind.volume
+                                  ? compact(v)
+                                  : price(v),
+                              style: values.copyWith(color: _valueColor(c, j)),
+                            ),
                           ),
-                        ),
-                  const SizedBox(width: 2),
-                  tap(
-                    c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
-                    c.visible ? 'Hide ${c.label}' : 'Show ${c.label}',
-                    () => cubit.toggle(c.id),
-                  ),
-                  tap(
-                    LucideIcons.settings,
-                    '${c.label} settings',
-                    () => openIndicatorSettings(context, c.id),
-                  ),
-                  tap(
-                    LucideIcons.x,
-                    'Remove ${c.label}',
-                    () => cubit.remove(c.id),
-                  ),
-                ],
+                    const SizedBox(width: 2),
+                    tap(
+                      c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
+                      c.visible ? 'Hide ${c.label}' : 'Show ${c.label}',
+                      () => cubit.toggle(c.id),
+                    ),
+                    tap(
+                      LucideIcons.settings,
+                      '${c.label} settings',
+                      () => openIndicatorSettings(context, c.id),
+                    ),
+                    tap(
+                      LucideIcons.x,
+                      'Remove ${c.label}',
+                      () => cubit.remove(c.id),
+                    ),
+                  ],
+                ),
               ),
             ),
-          ),
+        if (fold != null && items.isNotEmpty) foldButton(),
       ],
     );
   }

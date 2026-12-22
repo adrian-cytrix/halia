@@ -157,6 +157,22 @@ void main() {
       ),
       findsOneWidget,
     );
+    // The arrow under the indicators folds them away, as on TradingView,
+    // leaving their count; the prices stay.
+    await tester.tap(find.bySemanticsLabel('Hide indicator legend'));
+    await tester.pumpAndSettle();
+    expect(find.text('MA 50'), findsNothing);
+    expect(
+      find.descendant(
+        of: find.byType(ChartIndicatorLegend),
+        matching: find.text('2'),
+      ),
+      findsOneWidget,
+    );
+    expect(find.textContaining('C ', findRichText: true), findsWidgets);
+    await tester.tap(find.byIcon(LucideIcons.chevronDown));
+    await tester.pumpAndSettle();
+    expect(find.text('MA 50'), findsOneWidget);
     expect(tester.takeException(), isNull);
 
     // A range opens on its usual timeframe: 3Y on weekly bars.

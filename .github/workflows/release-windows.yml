@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.9:** a camera button in the chart's toolbar
+            **New in 2.8.10:** an arrow under the chart's indicator
+            legend folds the indicators away, as on TradingView, leaving a
+            small button with their count that opens them again.
+
+            **2.8.9:** a camera button in the chart's toolbar
             copies the chart as an image or saves it as a PNG, with every
             pane, the TPO, your drawings, the stock, timeframe, prices and
             overlays in the picture.

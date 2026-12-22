@@ -86,6 +86,7 @@ Other platforms can be built from source (see *Getting started* below).
     close of the bar under the pointer, with each indicator's values beside
     its name, as on TradingView, in the colours their lines are drawn in
     (2.8.4).
+    An arrow under the indicators folds them away and back (2.8.10).
   - **Indicator settings like TradingView's** (2.8.1): Inputs, Style and
     Visibility tabs. On Style, each line, band and fill can be shown or
     hidden, recoloured, made thicker or dashed, drawn as a line, step,

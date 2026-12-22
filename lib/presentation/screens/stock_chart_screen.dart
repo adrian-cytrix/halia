@@ -172,6 +172,8 @@ class _Charts extends HookWidget {
     // it shares this page's state.
     final full = useMemoized(OverlayPortalController.new);
     final isFull = useState(false);
+    // The legend's indicator lines folded away, as with TradingView's arrow.
+    final legendFolded = useState(false);
     void setFull(bool on) {
       on ? full.show() : full.hide();
       isFull.value = on;
@@ -296,6 +298,8 @@ class _Charts extends HookWidget {
                     readout: readout,
                     index: readout.indexAt(t),
                     decimals: decimals,
+                    collapsed: legendFolded.value,
+                    onCollapsedChanged: (v) => legendFolded.value = v,
                   ),
                 ),
               ),
