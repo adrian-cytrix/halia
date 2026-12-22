@@ -33,6 +33,7 @@ abstract final class ChartPayload {
     required List<PriceBar> daily,
     required List<IndicatorConfig> indicators,
     required String key,
+    String title = '',
   }) {
     if (history.isEmpty) return {'bars': const <Object>[]};
     final times = [for (final b in history) day(b.day)];
@@ -549,6 +550,14 @@ abstract final class ChartPayload {
 
     return {
       'key': key,
+      // For the snapshot's header: the stock and timeframe, and what is
+      // drawn over the candles, each in its own colour.
+      'title': title,
+      'legend': [
+        for (final c in indicators)
+          if (!c.kind.oscillator && c.kind != IndicatorKind.impulse)
+            {'text': c.label, 'color': css(IndicatorPlots.mainColor(c))},
+      ],
       'weekly': size == BarSize.week,
       'step': size.name,
       'decimals': decimals,
