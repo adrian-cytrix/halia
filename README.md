@@ -85,8 +85,9 @@ Other platforms can be built from source (see *Getting started* below).
   - **Values on hover** (2.8.0): the legend shows the open, high, low and
     close of the bar under the pointer, with each indicator's values beside
     its name, as on TradingView, in the colours their lines are drawn in
-    (2.8.4).
-    An arrow under the indicators folds them away and back (2.8.10).
+    (2.8.4). The up arrow under the list folds the indicators away so they
+    don't cover the candles (2.8.10). A small button with their count
+    brings them back, and the prices stay in view.
   - **Indicator settings like TradingView's** (2.8.1): Inputs, Style and
     Visibility tabs. On Style, each line, band and fill can be shown or
     hidden, recoloured, made thicker or dashed, drawn as a line, step,
@@ -106,10 +107,10 @@ Other platforms can be built from source (see *Getting started* below).
     their own values and colours), Text, Coordinates and Visibility per
     timeframe. The magnet button (2.8.6) snaps points to a bar's open,
     high, low or close (weak or strong).
-  - **Snapshot** (2.8.9): the camera button copies the chart as an image
-    or saves it as a PNG, with every pane, the TPO and your drawings, under
-    a header with the stock, timeframe, the latest prices and the
-    overlays.
+  - **Snapshot** (2.8.9): the camera button in the drawing toolbar has
+    **Copy image** and **Download image** (a PNG). The picture has
+    every pane, the TPO and your drawings, under a header with the stock,
+    timeframe, the latest prices and the overlays.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
@@ -160,6 +161,11 @@ each level switched on or off, given its own value and colour.
 colours, with Squeeze Pro dots on the zero line (sample data).
 
 ![RAVI and RAVI TK/KL panes](docs/screenshots/ravi-squeeze-pro.png)
+
+**Chart snapshot** (2.8.9): the picture that Copy image and Download image
+make (sample data).
+
+![Chart snapshot with Bollinger Bands, EMA, a trend line, volume and RAVI](docs/screenshots/chart-snapshot.png)
 
 **Side panel forms** (2.5.1): a new expense opens on the right while History
 stays visible behind it.
@@ -220,11 +226,12 @@ assistant's AI provider, like anything else you share in a chat.
 - BLoC and flutter_hooks for state, go_router for navigation, get_it and
   injectable for dependency injection
 - [minimal_ui](https://pub.dev/packages/minimal_ui) components, Lucide icons
-  and fl_chart charts
+  and fl_chart charts; the stock chart on Windows is TradingView Lightweight
+  Charts in a WebView2
 - On-device OCR through [flutter_ocr_native](https://pub.dev/packages/flutter_ocr_native)
   (Windows.Media.Ocr, ML Kit, Apple Vision, Tesseract on Linux)
 - Money is stored as integer minor units and handled with `Decimal`. Stock
-  prices use 4 decimal places.
+  prices keep up to 12 decimal places.
 
 ## Getting started
 
