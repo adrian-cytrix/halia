@@ -92,7 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.8:** RAVI and RAVI TK/KL are coloured like
+            **New in 2.8.9:** a camera button in the chart's toolbar
+            copies the chart as an image or saves it as a PNG, with every
+            pane, the TPO, your drawings, the stock, timeframe, prices and
+            overlays in the picture.
+
+            **2.8.8:** RAVI and RAVI TK/KL are coloured like
             Squeeze Momentum (green while the fast line is above the slow
             one, red below, bright while the gap widens) and show Squeeze
             Pro dots on their zero line: yellow, red or orange for a tight,

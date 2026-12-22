@@ -5,12 +5,14 @@ import 'dart:io';
 import 'package:flutter/foundation.dart';
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:minimal_ui/minimal_ui.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter_windows/webview_flutter_windows.dart';
 
 import '../../domain/stocks/chart_drawing.dart';
 import '../widgets/stock_charts.dart';
 import 'chart_page.dart';
+import 'chart_snapshot.dart';
 
 /// The stock chart drawn by TradingView's Lightweight Charts in a WebView2
 /// view (Windows), with Halia's TPO plugin: pan, zoom, crosshair and price
@@ -30,6 +32,7 @@ class TradingViewChart extends StatefulWidget {
     this.square = false,
     this.magnet = DrawingMagnet.off,
     this.onMagnetChanged,
+    this.symbol = '',
   });
 
   final Map<String, Object?> payload;
@@ -47,6 +50,9 @@ class TradingViewChart extends StatefulWidget {
   /// new one to [onMagnetChanged].
   final DrawingMagnet magnet;
   final ValueChanged<DrawingMagnet>? onMagnetChanged;
+
+  /// The stock shown, for the snapshot's file name.
+  final String symbol;
 
   /// Esc pressed while the chart has the keyboard.
   final VoidCallback? onEscape;
@@ -129,6 +135,10 @@ class _TradingViewChartState extends State<TradingViewChart> {
         if (mode == null) return;
         _pageMagnet = mode;
         widget.onMagnetChanged?.call(mode);
+      case 'snapshot':
+        final png = ChartSnapshot.decode(message['png']);
+        final action = SnapshotAction.values.asNameMap()[message['action']];
+        if (png != null && action != null) unawaited(_snapshot(action, png));
       case 'escape':
         widget.onEscape?.call();
       case 'hover':
@@ -165,6 +175,27 @@ class _TradingViewChartState extends State<TradingViewChart> {
   }
 
   DrawingMagnet? _pageMagnet;
+
+  /// Copies or saves the chart picture the page made, and says how it went.
+  Future<void> _snapshot(SnapshotAction action, Uint8List png) async {
+    String message;
+    try {
+      switch (action) {
+        case SnapshotAction.copy:
+          await ChartSnapshot.copy(png);
+          message = 'Chart image copied';
+        case SnapshotAction.download:
+          final name = ChartSnapshot.fileName(widget.symbol, DateTime.now());
+          if (!await ChartSnapshot.download(png, name)) return;
+          message = 'Chart image saved';
+      }
+    } catch (e) {
+      message = action == SnapshotAction.copy
+          ? "Couldn't copy the chart image"
+          : "Couldn't save the chart image";
+    }
+    if (mounted) showMinimalSnackBar(context, message);
+  }
 
   Future<void> _sendMagnet() async {
     final controller = _controller;

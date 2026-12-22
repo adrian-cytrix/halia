@@ -20,6 +20,8 @@
   let lines = [];
   let bands = [];
   let tpo = null;
+  // The latest payload's title and overlay legend, for snapshots.
+  let shotInfo = { title: '', legend: [], decimals: 2 };
   let lastKey = null;
   let draw = null;
   let barTimes = [];
@@ -342,6 +344,8 @@
     rectangle: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
     fib: '<path d="M3 5h18M3 9.5h18M3 13h18M3 19h18"/>',
     fibExt: '<path d="M3 19l6-12 4 6M13 5h8M13 9h8M13 13h8M13 17h8"/>',
+    camera:
+      '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
@@ -353,6 +357,7 @@
     fib: 'Fibonacci retracement',
     fibExt: 'Trend-based Fibonacci extension (3 clicks)',
     magnet: 'Magnet: off',
+    camera: 'Take a snapshot',
     remove: 'Delete the selected drawing (Del), or all if none is selected',
   };
 
@@ -379,7 +384,7 @@
     }
 
     toolbar(el) {
-      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'magnet', 'remove']) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'magnet', 'camera', 'remove']) {
         const b = document.createElement('button');
         b.type = 'button';
         b.title = titles[name];
@@ -388,7 +393,13 @@
           '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
           'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
         b.addEventListener('click', () =>
-          name === 'remove' ? this.removeSelected(true) : name === 'magnet' ? this.nextMagnet() : this.use(name),
+          name === 'remove'
+            ? this.removeSelected(true)
+            : name === 'magnet'
+              ? this.nextMagnet()
+              : name === 'camera'
+                ? this.snapshotMenu(b)
+                : this.use(name),
         );
         if (name === 'magnet') el.appendChild(document.createElement('hr'));
         el.appendChild(b);
@@ -428,6 +439,35 @@
         if (dy < dist) [best, dist] = [v, dy];
       }
       return this.magnet === 'strong' || dist <= 20 ? best : p;
+    }
+    // The camera's menu: copy the chart as an image, or save it.
+    snapshotMenu(button) {
+      const wasOpen = this.menu && this.menu.dataset.kind === 'snapshot';
+      this.closeMenu();
+      if (wasOpen) return;
+      const m = document.createElement('div');
+      m.className = 'menu';
+      m.dataset.kind = 'snapshot';
+      m.setAttribute('role', 'menu');
+      for (const [action, label] of [
+        ['copy', 'Copy image'],
+        ['download', 'Download image'],
+      ]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.setAttribute('role', 'menuitem');
+        b.innerHTML = '<span class="tick"></span>' + label;
+        b.addEventListener('click', () => {
+          this.closeMenu();
+          snapshot(action);
+        });
+        m.appendChild(b);
+      }
+      document.body.appendChild(m);
+      const r = button.getBoundingClientRect();
+      m.style.left = r.right + 4 + 'px';
+      m.style.top = Math.min(r.top, window.innerHeight - m.getBoundingClientRect().height - 4) + 'px';
+      this.menu = m;
     }
     use(tool) {
       this.tool = tool;
@@ -1814,6 +1854,11 @@
     const decimals = payload.decimals ?? 2;
     barTimes = payload.bars.map((b) => b.t);
     barData = payload.bars;
+    shotInfo = {
+      title: payload.title || '',
+      legend: Array.isArray(payload.legend) ? payload.legend : [],
+      decimals: payload.decimals ?? 2,
+    };
     step = payload.step || (payload.weekly ? 'week' : 'day');
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
@@ -1956,6 +2001,61 @@
     draw.setMagnet(mode);
   }
 
-  window.haliaChart = { render, setDrawings, setMagnet };
+  // A PNG of the chart as it is on screen (every pane, the TPO and the
+  // drawings), under a header with the stock, timeframe, the bar's prices
+  // and the overlays, as TradingView's snapshot. The app copies or saves
+  // it: {type: 'snapshot', action, png: base64}.
+  function snapshot(action) {
+    if (!chart) return;
+    // No selection handles in the picture.
+    const selected = draw ? draw.selected : null;
+    if (draw) draw.selected = null;
+    // The top layer holds the drawings, the TPO and the pane titles; the
+    // crosshair stays out.
+    const shot = chart.takeScreenshot(true, false);
+    if (draw) draw.selected = selected;
+    const host = document.getElementById('chart');
+    const scale = shot.width / Math.max(1, host.clientWidth);
+    const head = Math.round(46 * scale);
+    const foot = Math.round(18 * scale);
+    const out = document.createElement('canvas');
+    out.width = shot.width;
+    out.height = shot.height + head + foot;
+    const ctx = out.getContext('2d');
+    ctx.fillStyle = paper;
+    ctx.fillRect(0, 0, out.width, out.height);
+    ctx.scale(scale, scale);
+    const font = (size, weight) => (weight || '') + ' ' + size + 'px Geist, "Segoe UI", system-ui, sans-serif';
+    let x = 10;
+    const word = (text, color, size, weight, y) => {
+      ctx.font = font(size, weight);
+      ctx.fillStyle = color;
+      ctx.fillText(text, x, y);
+      x += ctx.measureText(text).width + 10;
+    };
+    ctx.textBaseline = 'alphabetic';
+    word(shotInfo.title || 'Chart', '#111827', 14, '600', 19);
+    const bar = barData[barData.length - 1];
+    if (bar) {
+      const d = shotInfo.decimals;
+      word(bar.t, '#6b7280', 12, '', 19);
+      for (const [k, v] of [['O', bar.o], ['H', bar.h], ['L', bar.l], ['C', bar.c]]) {
+        word(k + ' ' + v.toFixed(d), '#374151', 12, '', 19);
+      }
+    }
+    x = 10;
+    for (const item of shotInfo.legend) word(item.text, item.color || '#374151', 11, '', 37);
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(shot, 0, head);
+    ctx.scale(scale, scale);
+    ctx.font = font(10, '');
+    ctx.fillStyle = '#9ca3af';
+    ctx.textAlign = 'right';
+    ctx.fillText('Halia · Charts by TradingView', out.width / scale - 8, out.height / scale - 5);
+    const png = out.toDataURL('image/png').split(',')[1];
+    post({ type: 'snapshot', action, png });
+  }
+
+  window.haliaChart = { render, setDrawings, setMagnet, snapshot };
   post({ type: 'ready' });
 })();

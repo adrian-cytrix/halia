@@ -155,6 +155,7 @@ class _Charts extends HookWidget {
         daily: bars,
         indicators: onChart,
         key: '$symbol-${range.value}-${barSize.name}',
+        title: '$symbol · ${barSize.adjective}',
       ),
       [history, start, barSize, bars, onChart, range.value],
     );
@@ -264,6 +265,7 @@ class _Charts extends HookWidget {
                   drawings: drawingState.loaded ? drawingState.items : null,
                   onDrawingsChanged: context.read<ChartDrawingsCubit>().replace,
                   magnet: drawingState.magnet,
+                  symbol: symbol,
                   onMagnetChanged: context.read<ChartDrawingsCubit>().setMagnet,
                   onEscape: () => setFull(false),
                   onHover: (t) => hover.value = t,
