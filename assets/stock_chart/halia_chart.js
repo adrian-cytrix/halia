@@ -35,7 +35,8 @@
   // The first bar of the range the app asked for (null: all of them).
   let openFrom = null;
   let barTimes = [];
-  // The bars as the app sent them ({t, o, h, l, c}), for the magnet.
+  // The bars as the app sent them ({t, o, h, l, c, v}), for the magnet
+  // and the measure tools.
   let barData = [];
   let step = 'day';
   // Whether the market trades on weekends too (crypto).
@@ -122,7 +123,8 @@
       'pointerdown',
       (e) => {
         down = e.button === 0 ? { x: e.clientX, y: e.clientY } : null;
-        if (!down || draw.tool !== 'cursor') return;
+        // With Shift, or a finished ruler to put away, it is only a click.
+        if (!down || draw.tool !== 'cursor' || e.shiftKey || draw.ruler) return;
         const at = local(e);
         drag = draw.grab(at.x, at.y);
         if (!drag) return;
@@ -159,7 +161,7 @@
     });
     // Double-click a drawing for its settings, as on TradingView.
     host.addEventListener('dblclick', (e) => {
-      if (draw.tool !== 'cursor') return;
+      if (draw.tool !== 'cursor' || e.shiftKey) return;
       const at = local(e);
       const id = draw.hit(at.x, at.y);
       if (id) draw.openSettings(id);
@@ -178,7 +180,7 @@
       const box = host.getBoundingClientRect();
       const point = { x: e.clientX - box.left, y: e.clientY - box.top };
       if (point.x > chart.timeScale().width() || point.y > box.height - chart.timeScale().height()) return;
-      draw.click({ point });
+      draw.click({ point }, e.shiftKey);
     });
     chart.subscribeCrosshairMove((p) => {
       draw.move(p);
@@ -258,6 +260,14 @@
       if (wd !== 0 && wd !== 6) return n;
       n = addDays(n, 1);
     }
+  }
+  // The groups in a drawing's Visibility tab: [name, label].
+  function frameNames() {
+    const frames = intraday
+      ? [['minutes', 'Under 1 hour'], ['hour', '1 and 2 hours'], ['fourHours', '4 to 12 hours']]
+      : [];
+    frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
+    return frames;
   }
   // The Visibility group of the chart's bar size.
   function frameOf() {
@@ -353,6 +363,15 @@
   function defaultColor(kind) {
     return kind === 'rectangle' ? '#9C27B0' : kind === 'fib' || kind === 'fibExt' ? '#787B86' : '#2962FF';
   }
+  // TradingView's measure tools. The ruler is only a look at the chart and is
+  // never saved; the ranges are drawings like the others.
+  const measures = {
+    ruler: 'Measure (Shift + click)',
+    priceRange: 'Price range',
+    dateRange: 'Date range',
+    datePriceRange: 'Date and price range',
+  };
+  const isRange = (kind) => kind in measures;
   const canvasDashes = { solid: [], dashed: [6, 4], dotted: [1.5, 3] };
   const names = {
     trend: 'Trend line',
@@ -360,6 +379,9 @@
     rectangle: 'Rectangle',
     fib: 'Fib retracement',
     fibExt: 'Trend-based fib extension',
+    priceRange: 'Price range',
+    dateRange: 'Date range',
+    datePriceRange: 'Date and price range',
   };
 
   // Small DOM helpers for the settings dialog.
@@ -408,7 +430,7 @@
     return i;
   }
   // Points each tool takes.
-  const clicks = { horizontal: 1, trend: 2, rectangle: 2, fib: 2, fibExt: 3 };
+  const clicks = { horizontal: 1, trend: 2, rectangle: 2, fib: 2, fibExt: 3, ruler: 2, priceRange: 2, dateRange: 2, datePriceRange: 2 };
   const icons = {
     cursor: '<path d="M5 3l14 7-6 2-2 6z"/>',
     trend: '<path d="M4 19L20 5"/><circle cx="4" cy="19" r="1.8"/><circle cx="20" cy="5" r="1.8"/>',
@@ -416,9 +438,12 @@
     rectangle: '<rect x="4" y="6" width="16" height="12" rx="1"/>',
     fib: '<path d="M3 5h18M3 9.5h18M3 13h18M3 19h18"/>',
     fibExt: '<path d="M3 19l6-12 4 6M13 5h8M13 9h8M13 13h8M13 17h8"/>',
+    measure: '<path d="M3 16L16 3l5 5L8 21z"/><path d="M7 12l2 2M10 9l3 3M13 6l2 2"/>',
     camera:
       '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    unlock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
   const titles = {
@@ -428,19 +453,25 @@
     rectangle: 'Rectangle',
     fib: 'Fibonacci retracement',
     fibExt: 'Trend-based Fibonacci extension (3 clicks)',
+    measure: 'Measure',
     magnet: 'Magnet: off',
     camera: 'Take a snapshot',
     remove: 'Delete the selected drawing (Del), or all if none is selected',
+    lock: 'Lock all drawings',
   };
+  const svg = (name) =>
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
 
   class Drawings {
     constructor() {
-      this.items = []; // {id, kind, points: [{t, p}], color, opts}
+      this.items = []; // {id, kind, points: [{t, p}], color, opts, locked}
       this.tool = 'cursor';
       this.magnet = 'off';
       this.pending = []; // the points clicked so far for a new drawing
       this.hover = null; // where the mouse is, for the preview
       this.selected = null;
+      this.ruler = null; // the finished ruler, until the next click
       this.buttons = {};
       this._views = [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => this.draw(t) }) }];
     }
@@ -456,22 +487,24 @@
     }
 
     toolbar(el) {
-      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'magnet', 'camera', 'remove']) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'measure', 'magnet', 'lock', 'camera', 'remove']) {
         const b = document.createElement('button');
         b.type = 'button';
         b.title = titles[name];
         b.setAttribute('aria-label', titles[name]);
-        b.innerHTML =
-          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
-          'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
+        b.innerHTML = svg(name);
         b.addEventListener('click', () =>
           name === 'remove'
             ? this.removeSelected(true)
             : name === 'magnet'
               ? this.nextMagnet()
-              : name === 'camera'
-                ? this.snapshotMenu(b)
-                : this.use(name),
+              : name === 'lock'
+                ? this.lockAll()
+                : name === 'camera'
+                  ? this.snapshotMenu(b)
+                  : name === 'measure'
+                    ? this.measureMenu(b)
+                    : this.use(name),
         );
         if (name === 'magnet') el.appendChild(document.createElement('hr'));
         el.appendChild(b);
@@ -479,6 +512,47 @@
       }
       this.use('cursor');
       this.setMagnet(this.magnet);
+      this.showLocks();
+    }
+    // Locked drawings stay where they are: they can't be moved, reshaped or
+    // deleted until they are unlocked. Their look can still be changed.
+    get allLocked() {
+      return this.items.length > 0 && this.items.every((d) => d.locked);
+    }
+    // Locks every drawing on this chart, or unlocks them when all are.
+    lockAll() {
+      if (!this.items.length) return;
+      const on = !this.allLocked;
+      for (const d of this.items) this.setLocked(d, on);
+      this.changed();
+    }
+    setLocked(d, on) {
+      if (on) d.locked = true;
+      else delete d.locked;
+    }
+    // The toolbar's padlock: closed and lit when every drawing is locked.
+    showLocks() {
+      const b = this.buttons.lock;
+      if (!b) return;
+      const on = this.allLocked;
+      const label = on ? 'Unlock all drawings' : titles.lock;
+      b.innerHTML = svg(on ? 'lock' : 'unlock');
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('on', on);
+      b.disabled = !this.items.length;
+    }
+    // Lights up the padlock when a lock is why nothing was deleted.
+    flashLock() {
+      const b = this.buttons.lock;
+      b.classList.add('armed');
+      b.title = 'Locked. Right-click the drawing to unlock it.';
+      clearTimeout(this.flashing);
+      this.flashing = setTimeout(() => {
+        b.classList.remove('armed');
+        this.showLocks();
+      }, 1500);
     }
     // Magnet, as on TradingView: weak snaps a point to the bar's open, high,
     // low or close when it is within a few pixels, strong always does.
@@ -514,24 +588,28 @@
     }
     // The camera's menu: copy the chart as an image, or save it.
     snapshotMenu(button) {
-      const wasOpen = this.menu && this.menu.dataset.kind === 'snapshot';
+      this.toolMenu(button, 'snapshot', { copy: 'Copy image', download: 'Download image' }, snapshot);
+    }
+    measureMenu(button) {
+      this.toolMenu(button, 'measure', measures, (tool) => this.use(tool));
+    }
+    // A menu beside a toolbar button: {action: label}.
+    toolMenu(button, kind, actions, onPick) {
+      const wasOpen = this.menu && this.menu.dataset.kind === kind;
       this.closeMenu();
       if (wasOpen) return;
       const m = document.createElement('div');
       m.className = 'menu';
-      m.dataset.kind = 'snapshot';
+      m.dataset.kind = kind;
       m.setAttribute('role', 'menu');
-      for (const [action, label] of [
-        ['copy', 'Copy image'],
-        ['download', 'Download image'],
-      ]) {
+      for (const [action, label] of Object.entries(actions)) {
         const b = document.createElement('button');
         b.type = 'button';
         b.setAttribute('role', 'menuitem');
         b.innerHTML = '<span class="tick"></span>' + label;
         b.addEventListener('click', () => {
           this.closeMenu();
-          snapshot(action);
+          onPick(action);
         });
         m.appendChild(b);
       }
@@ -544,8 +622,13 @@
     use(tool) {
       this.tool = tool;
       this.pending = [];
+      this.ruler = null;
       this.closeMenu();
-      for (const [name, b] of Object.entries(this.buttons)) b.classList.toggle('on', name === tool);
+      for (const [name, b] of Object.entries(this.buttons)) {
+        // The magnet and the padlock are lit by their own state.
+        if (name === 'cursor' || clicks[name]) b.classList.toggle('on', name === tool);
+      }
+      this.buttons.measure.classList.toggle('on', isRange(tool));
       document.body.style.cursor = tool === 'cursor' ? '' : 'crosshair';
       this.update();
     }
@@ -558,7 +641,7 @@
         this.closeMenu();
         return true;
       }
-      if (this.pending.length || this.tool !== 'cursor' || this.selected) {
+      if (this.pending.length || this.tool !== 'cursor' || this.selected || this.ruler) {
         this.selected = null;
         this.use('cursor');
         return true;
@@ -572,30 +655,39 @@
       }
       this.items = Array.isArray(items) ? items : [];
       this.selected = null;
+      this.ruler = null;
+      this.showLocks();
       this.update();
     }
     changed() {
       post({ type: 'drawings', items: this.items });
+      this.showLocks();
       this.update();
     }
     removeSelected(allIfNone) {
-      if (this.selected) {
+      const locked = (d) => d.locked;
+      if (this.selected ? this.items.some((d) => d.id === this.selected && d.locked) : allIfNone && this.allLocked) {
+        this.flashLock();
+      } else if (this.selected) {
         this.items = this.items.filter((d) => d.id !== this.selected);
         this.selected = null;
         this.changed();
       } else if (allIfNone && this.items.length) {
-        // Nothing selected: a second press within 3 s deletes them all.
+        // Nothing selected: a second press within 3 s deletes them all
+        // (but the locked ones).
         const b = this.buttons.remove;
         if (this.armed) {
           clearTimeout(this.armed);
           this.armed = null;
           b.classList.remove('armed');
           b.title = titles.remove;
-          this.items = [];
+          this.items = this.items.filter(locked);
           this.changed();
         } else {
           b.classList.add('armed');
-          b.title = 'Press again to delete every drawing on this chart';
+          b.title = this.items.some(locked)
+            ? 'Press again to delete every unlocked drawing on this chart'
+            : 'Press again to delete every drawing on this chart';
           this.armed = setTimeout(() => {
             this.armed = null;
             b.classList.remove('armed');
@@ -617,7 +709,15 @@
       this.hover = this.tool === 'cursor' ? null : this.pointAt(param);
       if (this.pending.length) this.update();
     }
-    click(param) {
+    click(param, shift) {
+      // Shift and a click start the ruler, as on TradingView.
+      if (shift && this.tool === 'cursor') this.use('ruler');
+      // The next click puts a finished ruler away.
+      if (this.ruler) {
+        this.ruler = null;
+        this.update();
+        return;
+      }
       if (this.tool === 'cursor') {
         this.selected = param && param.point ? this.hit(param.point.x, param.point.y) : null;
         this.update();
@@ -628,6 +728,13 @@
       const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       this.pending.push(at);
       if (this.pending.length < (clicks[this.tool] || 2)) {
+        this.update();
+        return;
+      }
+      if (this.tool === 'ruler') {
+        const points = this.pending;
+        this.use('cursor');
+        this.ruler = { id: '_ruler', kind: 'ruler', points };
         this.update();
         return;
       }
@@ -644,6 +751,7 @@
       const mid = chart.timeScale().width() / 2;
       for (let i = this.items.length - 1; i >= 0; i--) {
         const d = this.items[i];
+        if (d.locked) continue;
         const g = this.shown(d) && this.geo(d);
         if (!g) continue;
         for (let k = 0; k < g.length; k++) {
@@ -654,12 +762,15 @@
       return null;
     }
     // The CSS cursor for (x, y) with the cursor tool: a drawing can be
-    // moved, an end point resized.
+    // moved, an end point resized. A locked one can only be selected.
     grabbable(x, y) {
       if (this.handleAt(x, y)) return 'grab';
-      return this.hit(x, y) ? 'move' : null;
+      const id = this.hit(x, y);
+      if (!id) return null;
+      return this.items.find((d) => d.id === id).locked ? 'pointer' : 'move';
     }
-    // Starts a drag at (x, y), or returns null when nothing is there.
+    // Starts a drag at (x, y), or returns null when nothing is there or it
+    // is locked (the chart then pans).
     grab(x, y) {
       const handle = this.handleAt(x, y);
       const id = handle ? handle.id : this.hit(x, y);
@@ -667,7 +778,7 @@
       const d = this.items.find((i) => i.id === id);
       const l = chart.timeScale().coordinateToLogical(x);
       const p = this.series.coordinateToPrice(y);
-      if (!d || l === null || p === null) return null;
+      if (!d || d.locked || l === null || p === null) return null;
       this.selected = id;
       this.update();
       return {
@@ -734,7 +845,7 @@
         const [l0, r0] =
           d.kind === 'fibExt' ? this.extSpan(g) : [Math.min(g[0].x, g[1].x), Math.max(g[0].x, g[1].x)];
         const [l, r] = this.span(d, l0, r0);
-        if (d.kind === 'rectangle') {
+        if (d.kind === 'rectangle' || isRange(d.kind)) {
           const t = Math.min(g[0].y, g[1].y);
           const b = Math.max(g[0].y, g[1].y);
           if (x >= l - 4 && x <= r + 4 && y >= t - 4 && y <= b + 4) return d.id;
@@ -845,8 +956,21 @@
         row.appendChild(b);
       }
       m.appendChild(row);
+      const lock = document.createElement('button');
+      lock.type = 'button';
+      lock.setAttribute('role', 'menuitemcheckbox');
+      lock.setAttribute('aria-checked', String(!!d.locked));
+      lock.innerHTML = '<span class="tick">' + (d.locked ? '✓' : '') + '</span>Locked';
+      lock.addEventListener('click', () => {
+        this.setLocked(d, !d.locked);
+        this.closeMenu();
+        this.changed();
+      });
+      m.appendChild(lock);
       const del = document.createElement('button');
       del.type = 'button';
+      del.disabled = !!d.locked;
+      if (d.locked) del.title = 'Unlock it first';
       del.setAttribute('role', 'menuitem');
       del.className = 'danger';
       del.innerHTML = '<span class="tick"></span>Delete';
@@ -924,7 +1048,7 @@
         changedLook();
       };
       const changedLook = () => {
-        const hidden = (this.st(d).hideOn || []).length === 4;
+        const hidden = (this.st(d).hideOn || []).length === frameNames().length;
         ok.disabled = hidden;
         note.textContent = hidden ? 'Show it on at least one timeframe.' : '';
         this.update();
@@ -999,6 +1123,16 @@
               ),
               row('', check('Middle line (50%)', !!(d.opts && d.opts.middle), (v) => opt('middle', v))),
               row('Extend', extendSelect()),
+            );
+          } else if (isRange(d.kind)) {
+            body.append(
+              row('Line', ...lineControls('Line')),
+              row(
+                '',
+                check('Background', s.fillOn !== false, (v) => style('fillOn', v, true)),
+                colour(s.fill || d.color, (v) => style('fill', v), 'Background colour'),
+              ),
+              row('', check('Label', s.label !== false, (v) => style('label', v, true))),
             );
           } else {
             body.append(
@@ -1130,6 +1264,7 @@
           );
         },
         Coordinates: () => {
+          if (d.locked) body.appendChild(el('p', 'note', 'Locked. Unlock it from its right-click menu to move it.'));
           const decimals = (tpo && tpo.style.decimals) || 2;
           d.points.forEach((q, i) => {
             const label = d.kind === 'fibExt' ? ['A', 'B', 'C'][i] : '#' + (i + 1);
@@ -1144,6 +1279,7 @@
               d.points[i] = { t: d.points[i].t, p: n };
               changedLook();
             });
+            price.disabled = !!d.locked;
             const parts = [price];
             if (d.kind !== 'horizontal') {
               const day = el('input');
@@ -1151,6 +1287,7 @@
               day.type = q.t.length > 10 ? 'datetime-local' : 'date';
               if (q.t.length > 16) day.step = '1';
               day.value = q.t;
+              day.disabled = !!d.locked;
               day.setAttribute('aria-label', 'Date ' + label);
               day.addEventListener('change', () => {
                 if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(day.value)) return;
@@ -1163,10 +1300,7 @@
           });
         },
         Visibility: () => {
-          const frames = intraday
-            ? [['minutes', 'Under 1 hour'], ['hour', '1 and 2 hours'], ['fourHours', '4 to 12 hours']]
-            : [];
-          frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
+          const frames = frameNames();
           for (const [key, label] of frames) {
             body.appendChild(
               row(
@@ -1315,9 +1449,117 @@
       ctx.restore();
     }
 
+    // What a range from point a to b covers, as lines of its label.
+    measured(d, decimals) {
+      const [a, b] = d.points;
+      const out = [];
+      const sign = (n) => (n > 0 ? '+' : n < 0 ? '−' : '');
+      if (d.kind !== 'dateRange') {
+        const by = b.p - a.p;
+        const pct = a.p ? ` (${sign(by)}${Math.abs((by / a.p) * 100).toFixed(2)}%)` : '';
+        out.push(sign(by) + Math.abs(by).toFixed(decimals) + pct);
+      }
+      if (d.kind !== 'priceRange') {
+        const [i, j] = [a, b].map((q) => Math.round(logicalOf(q.t)));
+        const n = j - i;
+        const [s, e] = [a, b].map((q) => {
+          const t = chartForm(q.t);
+          return secondsOf(t.length > 10 ? t : t + 'T00:00');
+        });
+        const bars = Math.abs(n) === 1 ? ' bar' : ' bars';
+        out.push(sign(n) + Math.abs(n) + bars + ', ' + sign(e - s) + this.duration(Math.abs(e - s)));
+        // Every bar it touches, both ends included.
+        let volume = 0;
+        for (let k = Math.max(0, Math.min(i, j)); k <= Math.min(barData.length - 1, Math.max(i, j)); k++) {
+          volume += barData[k].v || 0;
+        }
+        if (volume > 0) out.push('Vol ' + this.compact(volume));
+      }
+      return out;
+    }
+    // 100800 as "1d 4h".
+    duration(s) {
+      const parts = [];
+      for (const [size, unit] of [[86400, 'd'], [3600, 'h'], [60, 'm'], [1, 's']]) {
+        const n = Math.floor(s / size);
+        s -= n * size;
+        if (n) parts.push(n + unit);
+      }
+      return parts.join(' ') || '0' + (seconds ? 'm' : 'd');
+    }
+    // 1250000 as "1.25M".
+    compact(v) {
+      for (const [size, unit] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) {
+        if (v >= size) return (v / size).toFixed(2) + unit;
+      }
+      return Number.isInteger(v) || v >= 100 ? v.toFixed(0) : v.toPrecision(3);
+    }
+    // A range or the ruler: the box, its arrows and the label.
+    drawRange(ctx, d, g, decimals, width, height) {
+      const s = this.st(d);
+      const [a, b] = g;
+      const l = Math.min(a.x, b.x);
+      const r = Math.max(a.x, b.x);
+      const t = Math.min(a.y, b.y);
+      const m = Math.max(a.y, b.y);
+      // The ruler is blue going up and red going down, as on TradingView.
+      const color = d.kind === 'ruler' ? (b.y > a.y ? '#F23645' : '#2962FF') : d.color;
+      ctx.strokeStyle = color;
+      if (s.fillOn !== false) {
+        ctx.fillStyle = s.fill || color;
+        ctx.globalAlpha = 0.14;
+        ctx.fillRect(l, t, r - l, m - t);
+        ctx.globalAlpha = 1;
+      }
+      const line = (x1, y1, x2, y2) => {
+        ctx.beginPath();
+        ctx.moveTo(x1, y1);
+        ctx.lineTo(x2, y2);
+        ctx.stroke();
+      };
+      const arrow = (x1, y1, x2, y2) => {
+        line(x1, y1, x2, y2);
+        const len = Math.hypot(x2 - x1, y2 - y1);
+        if (len < 8) return;
+        const [ux, uy] = [(x2 - x1) / len, (y2 - y1) / len];
+        const dash = ctx.getLineDash();
+        ctx.setLineDash([]);
+        line(x2 - 6 * ux - 4 * uy, y2 - 6 * uy + 4 * ux, x2, y2);
+        line(x2 - 6 * ux + 4 * uy, y2 - 6 * uy - 4 * ux, x2, y2);
+        ctx.setLineDash(dash);
+      };
+      if (d.kind === 'priceRange') {
+        line(l, t, r, t);
+        line(l, m, r, m);
+      } else if (d.kind === 'dateRange') {
+        line(l, t, l, m);
+        line(r, t, r, m);
+      }
+      if (d.kind !== 'dateRange') arrow((l + r) / 2, a.y, (l + r) / 2, b.y);
+      if (d.kind !== 'priceRange') arrow(a.x, (t + m) / 2, b.x, (t + m) / 2);
+      if (s.label === false) return;
+      // Past the end point: above when it goes up, below when down, and
+      // always inside the pane.
+      const text = this.measured(d, decimals);
+      ctx.font = '12px Geist, "Segoe UI", sans-serif';
+      const w = Math.max(...text.map((q) => ctx.measureText(q).width)) + 16;
+      const h = text.length * 16 + 8;
+      const x = Math.max(4, Math.min(width - w - 4, (l + r) / 2 - w / 2));
+      const y = Math.max(4, Math.min(height - h - 4, b.y <= a.y ? t - h - 6 : m + 6));
+      ctx.fillStyle = color;
+      ctx.beginPath();
+      ctx.roundRect(x, y, w, h, 4);
+      ctx.fill();
+      ctx.fillStyle = '#ffffff';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      text.forEach((q, i) => ctx.fillText(q, x + w / 2, y + 12 + i * 16));
+    }
+
     draw(target) {
       const decimals = (tpo && tpo.style.decimals) || 2;
       const all = this.items.filter((d) => this.shown(d));
+      if (this.ruler) all.push(this.ruler);
       if (this.pending.length && this.hover) {
         const pts = [...this.pending, this.hover];
         // A two-point preview of an extension draws its first leg.
@@ -1335,7 +1577,10 @@
           ctx.strokeStyle = d.color;
           ctx.fillStyle = d.color;
           this.lineLook(ctx, d, on);
-          if (d.kind === 'horizontal') {
+          if (isRange(d.kind)) {
+            ctx.setLineDash(canvasDashes[s.dash] || []);
+            this.drawRange(ctx, d, g, decimals, mediaSize.width, mediaSize.height);
+          } else if (d.kind === 'horizontal') {
             ctx.beginPath();
             ctx.moveTo(0, g[0].y);
             ctx.lineTo(mediaSize.width, g[0].y);
@@ -1443,7 +1688,8 @@
           if (on && d.id !== '_preview') {
             ctx.setLineDash([]);
             for (const q of g) {
-              ctx.fillStyle = paper;
+              // Filled in when it is locked, as nothing there can be dragged.
+              ctx.fillStyle = d.locked ? d.color : paper;
               ctx.strokeStyle = d.color;
               ctx.lineWidth = 1.4;
               ctx.beginPath();
@@ -2213,7 +2459,7 @@
 
   // The bar the chart draws, and drawings snap to: all close on a line.
   function priceBar(b) {
-    return asLine ? { t: b.t, o: b.c, h: b.c, l: b.c, c: b.c } : b;
+    return asLine ? { t: b.t, o: b.c, h: b.c, l: b.c, c: b.c, v: b.v } : b;
   }
   function candleData(b) {
     return { time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c };

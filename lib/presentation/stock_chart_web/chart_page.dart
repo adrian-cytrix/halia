@@ -24,12 +24,14 @@ abstract final class ChartPage {
   #chart { position: absolute; top: 0; right: 0; bottom: 16px; left: 38px; }
   #tools { position: absolute; top: 0; bottom: 0; left: 0; width: 37px;
     border-right: 1px solid #eef0f3; display: flex; flex-direction: column;
-    align-items: center; gap: 2px; padding-top: 6px; box-sizing: border-box; }
-  #tools button { width: 30px; height: 30px; border: 0; border-radius: 6px;
+    align-items: center; gap: 2px; padding-top: 6px; box-sizing: border-box;
+    overflow-y: auto; scrollbar-width: none; }
+  #tools button { flex: none; width: 30px; height: 30px; border: 0; border-radius: 6px;
     background: transparent; color: #374151; display: grid; place-items: center;
     cursor: pointer; padding: 0; }
   #tools button:hover { background: #f3f4f6; }
   #tools button.on { background: #e8eefe; color: #2962ff; }
+  #tools button:disabled { color: #d1d5db; cursor: default; background: transparent; }
   #tools button.strong { background: #2962ff; color: #ffffff; }
   #tools button.armed { background: #fde8e8; color: #dc2626; }
   #tools hr { width: 20px; border: 0; border-top: 1px solid #e5e7eb; margin: 4px 0; }
@@ -56,6 +58,7 @@ abstract final class ChartPage {
     color: inherit; text-align: left; cursor: pointer; }
   .menu > button:hover { background: #f3f4f6; }
   .menu > button.danger { color: #dc2626; }
+  .menu > button:disabled { color: #9ca3af; cursor: default; background: transparent; }
   .menu .tick { display: inline-block; width: 18px; color: #2962ff; }
   .menu .swatches { display: flex; gap: 6px; padding: 6px 8px;
     border-top: 1px solid #f0f1f3; border-bottom: 1px solid #f0f1f3; margin: 4px 0; }

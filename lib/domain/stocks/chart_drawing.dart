@@ -1,13 +1,18 @@
 import 'package:equatable/equatable.dart';
 
 /// The drawing tools on the stock chart. `fibExt` is TradingView's
-/// trend-based Fibonacci extension (three points).
+/// trend-based Fibonacci extension (three points). The ranges measure the
+/// price, the time, or both between two points; the page's ruler does too,
+/// but is never saved.
 enum DrawingKind {
   trend,
   horizontal,
   rectangle,
   fib,
-  fibExt;
+  fibExt,
+  priceRange,
+  dateRange,
+  datePriceRange;
 
   /// The points it is drawn from.
   int get points => switch (this) {
@@ -46,6 +51,7 @@ class ChartDrawing extends Equatable {
     required this.color,
     this.options = const {},
     this.style = const {},
+    this.locked = false,
   });
 
   final String id;
@@ -67,6 +73,9 @@ class ChartDrawing extends Equatable {
   /// [readStyle] for the keys. Empty means the page's defaults.
   final Map<String, Object> style;
 
+  /// It can't be moved, reshaped or deleted until it is unlocked.
+  final bool locked;
+
   /// Extend a line, rectangle or Fibonacci levels left or right, a
   /// rectangle's 50% line, and one colour for every Fibonacci level.
   static const knownOptions = {
@@ -76,7 +85,8 @@ class ChartDrawing extends Equatable {
     'oneColor',
   };
 
-  /// The page's JSON form: `{id, kind, points: [{t, p}], color}`.
+  /// The page's JSON form: `{id, kind, points: [{t, p}], color}`, with `opts`,
+  /// `style` and `locked` when set.
   Map<String, Object?> toJson() => {
     'id': id,
     'kind': kind.name,
@@ -86,6 +96,7 @@ class ChartDrawing extends Equatable {
     'color': color,
     if (options.isNotEmpty) 'opts': {for (final o in options) o: true},
     if (style.isNotEmpty) 'style': style,
+    if (locked) 'locked': true,
   };
 
   /// Reads one drawing; null when it isn't one (an unknown kind, a missing
@@ -120,6 +131,7 @@ class ChartDrawing extends Equatable {
               e.key as String,
       },
       style: readStyle(json['style']),
+      locked: json['locked'] == true,
     );
   }
 
@@ -130,8 +142,8 @@ class ChartDrawing extends Equatable {
   ///   Fibonacci drawing).
   /// * `text` (up to 500 characters), `textColor`, `fontSize` 8-40, `bold`,
   ///   `italic`, `vAlign` top/middle/bottom, `hAlign` left/center/right.
-  /// * `label`: a horizontal line's price; `labels`: Fibonacci prices.
-  /// * `fill`, `fillOn`, `fillAlpha` 0-100: a rectangle's background.
+  /// * `label`: a horizontal line's price, a range's measurements; `labels`: Fibonacci prices.
+  /// * `fill`, `fillOn`, `fillAlpha` 0-100: a rectangle's or range's background.
   /// * `trendline`, `trendColor`, `trendDash`: a Fibonacci drawing's
   ///   dashed trend line.
   /// * `levels`: Fibonacci levels, up to 24 of `{v, on, c}`.
@@ -204,5 +216,5 @@ class ChartDrawing extends Equatable {
   static final _color = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
   @override
-  List<Object?> get props => [id, kind, points, color, options, style];
+  List<Object?> get props => [id, kind, points, color, options, style, locked];
 }
