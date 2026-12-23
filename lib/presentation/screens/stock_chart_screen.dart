@@ -113,12 +113,17 @@ class StockChartScreen extends HookWidget {
     final size = useState(_ranges[1].$3);
     final crypto = market == ChartMarket.crypto;
     final name = crypto ? CryptoQuote.coinOf(symbol) : symbol;
+    final live = switch (state) {
+      StockChartLoaded(live: LivePrices.on) => ' · Live',
+      StockChartLoaded(live: LivePrices.reconnecting) => ' · Reconnecting…',
+      _ => '',
+    };
     void load() => context.read<StockChartCubit>().load(symbol, market: market);
     return MinimalScaffold(
       topBar: MinimalAppBar(
         title: name,
         subtitle: crypto
-            ? 'Prices in ${CryptoQuote.quoteCoin} · ${market.source}'
+            ? 'Prices in ${CryptoQuote.quoteCoin} · ${market.source}$live'
             : 'Daily prices · ${market.source}',
         actions: [
           MinimalIconButton(
@@ -262,6 +267,12 @@ class _Charts extends HookWidget {
       ),
       [history, onChart, barSize, utcOffset],
     );
+    // The candle still trading, between the bars' own updates.
+    final tick = history.isEmpty ? null : state.tickOf(barSize);
+    final pageTick = useMemoized(
+      () => tick == null ? null : ChartPayload.tick(tick, barSize, utcOffset),
+      [tick, barSize, utcOffset],
+    );
     final hover = useValueNotifier<String?>(null);
     final decimals = payload['decimals'] as int? ?? 2;
     final screen = MediaQuery.sizeOf(context);
@@ -379,6 +390,7 @@ class _Charts extends HookWidget {
                 Positioned.fill(
                   child: TradingViewChart(
                     payload: payload,
+                    tick: pageTick,
                     drawings: drawingState.loaded ? drawingState.items : null,
                     onDrawingsChanged: context
                         .read<ChartDrawingsCubit>()
@@ -414,7 +426,7 @@ class _Charts extends HookWidget {
                     valueListenable: hover,
                     builder: (context, t, _) => ChartIndicatorLegend(
                       items: indicatorState.items,
-                      readout: readout,
+                      readout: tick == null ? readout : readout.withLast(tick),
                       index: readout.indexAt(t),
                       decimals: decimals,
                       collapsed: legendFolded.value,
@@ -559,8 +571,7 @@ class _Summary extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final StockChartLoaded(:bars, :profile, :market) = state;
-    final last = bars.last;
+    final StockChartLoaded(:bars, :profile, :market, lastDay: last) = state;
     final prev = bars.length > 1 ? bars[bars.length - 2] : null;
     final change = prev == null ? null : last.close - prev.close;
     String? pct;

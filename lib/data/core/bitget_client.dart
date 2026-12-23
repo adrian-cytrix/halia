@@ -19,6 +19,9 @@ class BitgetClient {
 
   static const _host = 'api.bitget.com';
 
+  /// Daily bars cut at midnight UTC.
+  static const _dailyUtc = '1Dutc';
+
   /// The latest days the candles endpoint goes back to. Its last one is
   /// the day in progress.
   static const _recentDays = 300;
@@ -54,42 +57,38 @@ class BitgetClient {
 
   /// Every day Bitget has for the pair [symbol], oldest first. The last
   /// bar is the day in progress.
-  Future<List<PriceBar>> dailyBars(String symbol) => _bars(
-    symbol,
-    // Daily bars cut at midnight UTC.
-    granularity: '1Dutc',
-    length: const Duration(days: 1),
-    recent: _recentDays,
-    maxPages: _maxPages,
-  );
+  Future<List<PriceBar>> dailyBars(String symbol) =>
+      _bars(symbol, hours: null, maxPages: _maxPages);
 
   /// The latest bars of [hours] (1 or 4) for the pair [symbol], oldest
   /// first. The last one is still trading.
   Future<List<PriceBar>> intradayBars(String symbol, {required int hours}) =>
-      _bars(
-        symbol,
-        granularity: '${hours}h',
-        length: Duration(hours: hours),
-        recent: _recentIntraday,
-        maxPages: _intradayPages,
+      _bars(symbol, hours: hours, maxPages: _intradayPages);
+
+  /// The bars one request gives, up to the one still trading: 300 days, or
+  /// 1,000 bars of [hours].
+  Future<List<PriceBar>> latestBars(String symbol, {int? hours}) async =>
+      parseBars(
+        await _data('/api/v2/spot/market/candles', {
+          'symbol': symbol,
+          'granularity': hours == null ? _dailyUtc : '${hours}h',
+          'limit': '${hours == null ? _recentDays : _recentIntraday}',
+        }),
+        intraday: hours != null,
       );
 
   Future<List<PriceBar>> _bars(
     String symbol, {
-    required String granularity,
-    required Duration length,
-    required int recent,
+    required int? hours,
     required int maxPages,
   }) async {
-    final query = {'symbol': symbol, 'granularity': granularity};
-    final intraday = length < const Duration(days: 1);
-    final latest = parseBars(
-      await _data('/api/v2/spot/market/candles', {
-        ...query,
-        'limit': '$recent',
-      }),
-      intraday: intraday,
-    );
+    final intraday = hours != null;
+    final length = Duration(hours: hours ?? 24);
+    final query = {
+      'symbol': symbol,
+      'granularity': intraday ? '${hours}h' : _dailyUtc,
+    };
+    final latest = await latestBars(symbol, hours: hours);
     final byStart = {for (final b in latest) b.day: b};
     if (latest.isNotEmpty) {
       final oldest = byStart.keys.reduce((a, b) => a.isBefore(b) ? a : b);

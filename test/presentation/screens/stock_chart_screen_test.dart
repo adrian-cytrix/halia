@@ -1,7 +1,11 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size, SizedBox, Text;
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/clock.dart';
 import 'package:halia/domain/failures.dart';
+import 'package:halia/domain/models/crypto_live.dart';
 import 'package:halia/domain/models/price_bar.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
@@ -50,6 +54,8 @@ void main() {
   setUp(() {
     repo = _MockStockRepository();
     crypto = _MockCryptoRepository();
+    when(() => crypto.watch(any(), intraday: any(named: 'intraday')))
+        .thenAnswer((_) => const Stream.empty());
     settings = _MockSettings();
     saved.clear();
     when(() => settings.getChartIndicators())
@@ -61,7 +67,9 @@ void main() {
       saved.add(i.positionalArguments.first as List<IndicatorConfig>);
     });
     getIt
-      ..registerFactory<StockChartCubit>(() => StockChartCubit(repo, crypto))
+      ..registerFactory<StockChartCubit>(
+        () => StockChartCubit(repo, crypto, const Clock()),
+      )
       ..registerFactory<ChartIndicatorsCubit>(
         () => ChartIndicatorsCubit(settings),
       )
@@ -98,6 +106,48 @@ void main() {
     expect(find.byType(CandlestickPanel), findsOneWidget);
     expect(find.byType(TpoPanel), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets("a coin's price moves by itself, and says it's live", (
+    tester,
+  ) async {
+    final daily = sampleBars();
+    final feed = StreamController<CryptoLive>.broadcast();
+    addTearDown(feed.close);
+    when(() => crypto.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => crypto.watch(any(), intraday: any(named: 'intraday')))
+        .thenAnswer((_) => feed.stream);
+    await Harness().pump(tester, location: '/crypto/BTCUSDT/chart');
+    for (final close in ['4.41', '4.42']) {
+      feed
+        ..add(const CryptoLiveStatus(connected: true))
+        ..add(
+          CryptoLiveBars(BarSize.day, [
+            PriceBar(
+              day: daily.last.day,
+              open: Decimal.parse('4.40'),
+              high: Decimal.parse('4.50'),
+              low: Decimal.parse('4.30'),
+              close: Decimal.parse(close),
+              volume: 9,
+            ),
+          ]),
+        );
+      await tester.pumpAndSettle();
+      // The summary and the chart's legend.
+      expect(find.text(close), findsWidgets);
+      expect(
+        find.textContaining('C $close', findRichText: true),
+        findsOneWidget,
+      );
+    }
+    expect(find.text('Prices in USDT · Bitget · Live'), findsOneWidget);
+    feed.add(const CryptoLiveStatus(connected: false));
+    await tester.pumpAndSettle();
+    expect(
+      find.text('Prices in USDT · Bitget · Reconnecting…'),
+      findsOneWidget,
+    );
   });
 
   testWidgets('a coin has 1 and 4-hour candles; a stock has none', (

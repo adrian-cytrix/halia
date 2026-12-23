@@ -87,6 +87,15 @@ class ChartReadout {
     return ChartReadout._(history, indexOf, values);
   }
 
+  /// The same values with the last bar's prices as they are now.
+  ChartReadout withLast(PriceBar bar) => history.isEmpty
+      ? this
+      : ChartReadout._(
+          [...history.take(history.length - 1), bar],
+          _indexOf,
+          _values,
+        );
+
   final List<PriceBar> history;
   final Map<String, int> _indexOf;
   final Map<int, List<List<double?>>> _values;

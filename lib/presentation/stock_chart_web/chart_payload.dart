@@ -603,17 +603,7 @@ abstract final class ChartPayload {
       'tradesDaily': market.tradesDaily,
       'decimals': decimals,
       'from': times[start.clamp(0, times.length - 1)],
-      'bars': [
-        for (final (i, b) in history.indexed)
-          {
-            't': times[i],
-            'o': b.open.toDouble(),
-            'h': b.high.toDouble(),
-            'l': b.low.toDouble(),
-            'c': b.close.toDouble(),
-            'v': b.volume,
-          },
-      ],
+      'bars': [for (final (i, b) in history.indexed) _bar(b, times[i])],
       'lines': lines,
       'bands': bands,
       'volume': volume,
@@ -624,6 +614,22 @@ abstract final class ChartPayload {
       'markers': markers,
     };
   }
+
+  static Map<String, Object?> _bar(PriceBar b, String time) => {
+    't': time,
+    'o': b.open.toDouble(),
+    'h': b.high.toDouble(),
+    'l': b.low.toDouble(),
+    'c': b.close.toDouble(),
+    'v': b.volume,
+  };
+
+  /// The last candle's live value, for `window.haliaChart.tick`.
+  static Map<String, Object?> tick(
+    PriceBar bar,
+    BarSize size,
+    Duration utcOffset,
+  ) => _bar(bar, time(bar.day, size, utcOffset));
 
   /// The latest [IndicatorConfig.months] TPO profiles of [daily], oldest
   /// first, with the config's period, rows and value area.

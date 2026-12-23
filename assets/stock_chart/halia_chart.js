@@ -13,6 +13,7 @@
   let candles = null;
   let volume = null;
   let impulse = null;
+  let impulseBlocks = null;
   let oscillators = [];
   let markers = null;
   // The bar under the crosshair ('YYYY-MM-DD'), or null off the chart.
@@ -23,6 +24,10 @@
   // The latest payload's title and overlay legend, for snapshots.
   let shotInfo = { title: '', legend: [], decimals: 2 };
   let lastKey = null;
+  // What the latest payload draws, without its values: while it stays the
+  // same, new values go into the series already on the chart.
+  let lastShape = null;
+  let paneTitles = [];
   let draw = null;
   let nav = null;
   // The first bar of the range the app asked for (null: all of them).
@@ -1496,6 +1501,15 @@
     return m ? `rgba(${m[1]},${m[2]},${m[3]},${alpha})` : color;
   }
 
+  function plotData(s) {
+    return s.points.map((p) =>
+      // Areas have no colour of their own per point.
+      p.color && s.type !== 'area'
+        ? { time: libTime(p.t), value: p.v, color: p.color }
+        : { time: libTime(p.t), value: p.v },
+    );
+  }
+
   // One plot, styled as the user set it in the indicator's Style tab:
   // {type, color, width, dash, priceLine, labels, points}.
   function addPlot(s, paneIndex, extra) {
@@ -1509,9 +1523,6 @@
     );
     const lineStyle = dashes[s.dash] ?? 0;
     let series;
-    let data = s.points.map((p) =>
-      p.color ? { time: libTime(p.t), value: p.v, color: p.color } : { time: libTime(p.t), value: p.v },
-    );
     if (s.type === 'histogram' || s.type === 'columns') {
       series = chart.addSeries(LWC.HistogramSeries, Object.assign(common, { color: s.color }), paneIndex);
     } else if (s.type === 'area') {
@@ -1529,7 +1540,6 @@
         ),
         paneIndex,
       );
-      data = s.points.map((p) => ({ time: libTime(p.t), value: p.v }));
     } else {
       const circles = s.type === 'circles';
       series = chart.addSeries(
@@ -1550,7 +1560,7 @@
         paneIndex,
       );
     }
-    series.setData(data);
+    series.setData(plotData(s));
     return series;
   }
 
@@ -1787,8 +1797,12 @@
   // TradingView.
   class PaneTitle {
     constructor(pane, precision) {
-      this.text = pane.title || '';
       this.precision = precision;
+      this._views = [{ zOrder: () => 'top', renderer: () => this }];
+      this.set(pane);
+    }
+    set(pane) {
+      this.text = pane.title || '';
       // Each series' values by time, with its colour; dots are left out.
       this.series = pane.series
         .filter((s) => s.type !== 'circles' && s.points.length)
@@ -1797,7 +1811,6 @@
           byTime: new Map(s.points.map((p) => [p.t, p])),
           last: s.points[s.points.length - 1],
         }));
-      this._views = [{ zOrder: () => 'top', renderer: () => this }];
     }
     paneViews() {
       return this._views;
@@ -1856,7 +1869,9 @@
       });
     }
     if (pane.fill) first.attachPrimitive(new LevelFill(pane.fill.upper, pane.fill.lower, pane.fill.color));
-    first.attachPrimitive(new PaneTitle(pane, precision));
+    const title = new PaneTitle(pane, precision);
+    first.attachPrimitive(title);
+    paneTitles.push(title);
   }
 
   // ---- Render ----------------------------------------------------------
@@ -1872,6 +1887,7 @@
     }
     for (const o of oscillators) chart.removeSeries(o);
     oscillators = [];
+    paneTitles = [];
     while (chart.panes().length > 1) chart.removePane(1);
     if (volume) {
       if (volume.bars) chart.removeSeries(volume.bars);
@@ -2037,6 +2053,69 @@
     }
   }
 
+  function volumeData(bars, color) {
+    return bars.map((b) => ({
+      time: libTime(b.t),
+      value: b.v,
+      color: color || (b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)'),
+    }));
+  }
+
+  function bandData(points) {
+    return points.map((p) => ({ time: libTime(p.t), value: p.v }));
+  }
+
+  // The panes with something to draw.
+  function filledPanes(payload) {
+    return (payload.panes || []).filter((p) => p.series && p.series.some((s) => s.points.length));
+  }
+
+  function shapeOf(payload) {
+    const plot = (s) => s && Object.assign({}, s, { points: s.points.length > 0 });
+    return JSON.stringify([
+      payload.key,
+      payload.step,
+      payload.decimals,
+      (payload.lines || []).map(plot),
+      (payload.bands || []).map((b) => [b.color, b.colorDown]),
+      payload.volume && Object.assign({}, payload.volume, { ma: plot(payload.volume.ma) }),
+      payload.impulse && Object.assign({}, payload.impulse, { rows: 0 }),
+      filledPanes(payload).map((p) => Object.assign({}, p, { series: p.series.map(plot) })),
+    ]);
+  }
+
+  // New values for what is already on the chart, so live prices keep the
+  // panes' heights and never flicker.
+  function refresh(payload) {
+    (payload.lines || []).forEach((l, i) => lines[i].setData(plotData(l)));
+    (payload.bands || []).forEach((b, i) => {
+      bands[i].upper = bandData(b.upper);
+      bands[i].lower = bandData(b.lower);
+    });
+    if (volume) {
+      if (volume.bars) volume.bars.setData(volumeData(payload.bars, payload.volume.color));
+      if (volume.ma) volume.ma.setData(plotData(payload.volume.ma));
+    }
+    if (impulse) {
+      impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
+      impulseBlocks.data = payload.impulse;
+    }
+    let n = 0;
+    filledPanes(payload).forEach((p, i) => {
+      for (const s of p.series) oscillators[n++].setData(plotData(s));
+      paneTitles[i].set(p);
+    });
+  }
+
+  // The last candle as it is now, between two renders.
+  function tick(b) {
+    const last = barTimes.length - 1;
+    if (!chart || last < 0 || barTimes[last] !== b.t) return;
+    barData[last] = b;
+    candles.update({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c });
+    if (volume && volume.bars) volume.bars.update(volumeData([b], volume.color)[0]);
+  }
+
   function render(payload) {
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
@@ -2060,99 +2139,10 @@
       payload.bars.map((b) => ({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c })),
     );
 
-    clearIndicators();
-    for (const l of payload.lines || []) {
-      const d = l.decimals ?? decimals;
-      lines.push(
-        addPlot(l, 0, {
-          priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) },
-          crosshairMarkerVisible: false,
-        }),
-      );
-    }
-    for (const b of payload.bands || []) {
-      const band = new BandPrimitive(
-        b.upper.map((p) => ({ time: libTime(p.t), value: p.v })),
-        b.lower.map((p) => ({ time: libTime(p.t), value: p.v })),
-        b.color,
-        b.colorDown,
-      );
-      candles.attachPrimitive(band);
-      bands.push(band);
-    }
-    if (payload.volume) {
-      const v = payload.volume;
-      let bars = null;
-      if (v.bars !== false) {
-        bars = chart.addSeries(LWC.HistogramSeries, {
-          priceScaleId: 'volume',
-          priceFormat: { type: 'volume' },
-          priceLineVisible: false,
-          lastValueVisible: false,
-        });
-        bars.setData(
-          payload.bars.map((b) => ({
-            time: libTime(b.t),
-            value: b.v,
-            color: v.color || (b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)'),
-          })),
-        );
-      }
-      const ma = v.ma
-        ? addPlot(v.ma, 0, {
-            priceScaleId: 'volume',
-            priceFormat: { type: 'volume' },
-            lastValueVisible: false,
-            crosshairMarkerVisible: false,
-          })
-        : null;
-      if (bars || ma) chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-      volume = { bars, ma };
-    }
-    candles.priceScale().applyOptions({
-      scaleMargins: { top: 0.08, bottom: payload.volume ? 0.24 : 0.08 },
-    });
-    if (payload.impulse) {
-      // Its own pane below, like a TradingView indicator that isn't an
-      // overlay. The series is only an anchor for the blocks: no line, no
-      // price labels.
-      impulse = chart.addSeries(
-        LWC.LineSeries,
-        {
-          color: 'rgba(0,0,0,0)',
-          lineVisible: false,
-          priceLineVisible: false,
-          lastValueVisible: false,
-          crosshairMarkerVisible: false,
-          priceFormat: { type: 'custom', formatter: () => '', minMove: 1 },
-        },
-        1,
-      );
-      impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
-      impulse.attachPrimitive(new ImpulsePrimitive(payload.impulse));
-      chart.panes()[1].setHeight(impulsePane);
-    }
-    let paneIndex = payload.impulse ? 2 : 1;
-    for (const p of payload.panes || []) {
-      if (!p.series || !p.series.some((s) => s.points.length)) continue;
-      addOscillator(p, paneIndex, p.decimals);
-      paneIndex++;
-    }
-    // Heights once every pane exists: setting one while adding the next
-    // gets redistributed.
-    // Sizes by stretch factor (pixels here), so each pane keeps its own
-    // height and the candles get the rest.
-    const panes = chart.panes();
-    if (panes.length > 1) {
-      let used = 0;
-      for (let i = 1; i < panes.length; i++) {
-        const h = payload.impulse && i === 1 ? impulsePane : oscillatorPane;
-        panes[i].setStretchFactor(h);
-        used += h;
-      }
-      const total = document.getElementById('chart').clientHeight || 600;
-      panes[0].setStretchFactor(Math.max(total * 0.4, total - used));
-    }
+    const shape = shapeOf(payload);
+    if (shape === lastShape) refresh(payload);
+    else build(payload, decimals);
+    lastShape = shape;
 
     // Candlestick patterns, as markers on the candles.
     const marks = (payload.markers || []).map((m) => ({
@@ -2176,6 +2166,97 @@
       showOpeningRange();
     }
     post({ type: 'rendered', bars: payload.bars.length });
+  }
+
+  // Draws the payload's indicators from nothing.
+  function build(payload, decimals) {
+    clearIndicators();
+    for (const l of payload.lines || []) {
+      const d = l.decimals ?? decimals;
+      lines.push(
+        addPlot(l, 0, {
+          priceFormat: { type: 'price', precision: d, minMove: Math.pow(10, -d) },
+          crosshairMarkerVisible: false,
+        }),
+      );
+    }
+    for (const b of payload.bands || []) {
+      const band = new BandPrimitive(
+        bandData(b.upper),
+        bandData(b.lower),
+        b.color,
+        b.colorDown,
+      );
+      candles.attachPrimitive(band);
+      bands.push(band);
+    }
+    if (payload.volume) {
+      const v = payload.volume;
+      let bars = null;
+      if (v.bars !== false) {
+        bars = chart.addSeries(LWC.HistogramSeries, {
+          priceScaleId: 'volume',
+          priceFormat: { type: 'volume' },
+          priceLineVisible: false,
+          lastValueVisible: false,
+        });
+        bars.setData(volumeData(payload.bars, v.color));
+      }
+      const ma = v.ma
+        ? addPlot(v.ma, 0, {
+            priceScaleId: 'volume',
+            priceFormat: { type: 'volume' },
+            lastValueVisible: false,
+            crosshairMarkerVisible: false,
+          })
+        : null;
+      if (bars || ma) chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
+      volume = { bars, ma, color: v.color };
+    }
+    candles.priceScale().applyOptions({
+      scaleMargins: { top: 0.08, bottom: payload.volume ? 0.24 : 0.08 },
+    });
+    if (payload.impulse) {
+      // Its own pane below, like a TradingView indicator that isn't an
+      // overlay. The series is only an anchor for the blocks: no line, no
+      // price labels.
+      impulse = chart.addSeries(
+        LWC.LineSeries,
+        {
+          color: 'rgba(0,0,0,0)',
+          lineVisible: false,
+          priceLineVisible: false,
+          lastValueVisible: false,
+          crosshairMarkerVisible: false,
+          priceFormat: { type: 'custom', formatter: () => '', minMove: 1 },
+        },
+        1,
+      );
+      impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
+      impulseBlocks = new ImpulsePrimitive(payload.impulse);
+      impulse.attachPrimitive(impulseBlocks);
+      chart.panes()[1].setHeight(impulsePane);
+    }
+    let paneIndex = payload.impulse ? 2 : 1;
+    for (const p of filledPanes(payload)) {
+      addOscillator(p, paneIndex, p.decimals);
+      paneIndex++;
+    }
+    // Heights once every pane exists: setting one while adding the next
+    // gets redistributed.
+    // Sizes by stretch factor (pixels here), so each pane keeps its own
+    // height and the candles get the rest.
+    const panes = chart.panes();
+    if (panes.length > 1) {
+      let used = 0;
+      for (let i = 1; i < panes.length; i++) {
+        const h = payload.impulse && i === 1 ? impulsePane : oscillatorPane;
+        panes[i].setStretchFactor(h);
+        used += h;
+      }
+      const total = document.getElementById('chart').clientHeight || 600;
+      panes[0].setStretchFactor(Math.max(total * 0.4, total - used));
+    }
   }
 
   // Drawings for this stock, from the app (saved on the device). Changes go
@@ -2252,6 +2333,6 @@
     if (nav) nav.leave();
   }
 
-  window.haliaChart = { render, setDrawings, setMagnet, snapshot, pointerLeft };
+  window.haliaChart = { render, tick, setDrawings, setMagnet, snapshot, pointerLeft };
   post({ type: 'ready' });
 })();
