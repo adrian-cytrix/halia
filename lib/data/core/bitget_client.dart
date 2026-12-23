@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:math' as math;
 
 import 'package:http/http.dart' as http;
 import 'package:injectable/injectable.dart';
@@ -8,6 +9,7 @@ import '../../domain/models/crypto_board.dart';
 import '../../domain/models/market_mover.dart' show parseApiPrice;
 import '../../domain/models/price_bar.dart';
 import '../../domain/money/money.dart';
+import '../../domain/stocks/weekly_bars.dart';
 
 /// Spot market data from Bitget's public API, which needs no account or
 /// key. Nothing here is stored.
@@ -19,14 +21,11 @@ class BitgetClient {
 
   static const _host = 'api.bitget.com';
 
-  /// Daily bars cut at midnight UTC.
-  static const _dailyUtc = '1Dutc';
-
   /// The latest days the candles endpoint goes back to. Its last one is
   /// the day in progress.
   static const _recentDays = 300;
 
-  /// The most 1 or 4-hour bars the candles endpoint returns.
+  /// The most bars shorter than a day the candles endpoint returns.
   static const _recentIntraday = 1000;
 
   /// The most bars the history endpoint returns in one answer. It holds
@@ -42,8 +41,30 @@ class BitgetClient {
   /// Stops after about 14 years, longer than Bitget has traded.
   static const _maxPages = 25;
 
-  /// Pages of older 1 or 4-hour bars: with the latest ones, about 3,000.
+  /// Pages of older bars shorter than a day: with the latest ones, about
+  /// 3,000.
   static const _intradayPages = 10;
+
+  /// Bitget keeps no 1-second bars, so they are made from its latest
+  /// trades: up to this many pages of [_pageTrades], or [_secondsSpan].
+  static const _tradePages = 5;
+  static const _pageTrades = 1000;
+  static const _secondsSpan = Duration(minutes: 15);
+
+  /// The sizes Bitget has candles for, as its API names them. Days and
+  /// half days are cut at midnight UTC.
+  static const _granularities = {
+    BarSize.minute: '1min',
+    BarSize.threeMinutes: '3min',
+    BarSize.fiveMinutes: '5min',
+    BarSize.fifteenMinutes: '15min',
+    BarSize.thirtyMinutes: '30min',
+    BarSize.hour: '1h',
+    BarSize.fourHours: '4h',
+    BarSize.sixHours: '6Hutc',
+    BarSize.twelveHours: '12Hutc',
+    BarSize.day: '1Dutc',
+  };
 
   /// Time between two requests. The service allows 20 a second for each
   /// address, but counts them in shorter slices: a quick burst of a few is
@@ -77,37 +98,63 @@ class BitgetClient {
   /// Every day Bitget has for the pair [symbol], oldest first. The last
   /// bar is the day in progress.
   Future<List<PriceBar>> dailyBars(String symbol) =>
-      _bars(symbol, hours: null, maxPages: _maxPages);
+      _bars(symbol, BarSize.day, maxPages: _maxPages);
 
-  /// The latest bars of [hours] (1 or 4) for the pair [symbol], oldest
-  /// first. The last one is still trading.
-  Future<List<PriceBar>> intradayBars(String symbol, {required int hours}) =>
-      _bars(symbol, hours: hours, maxPages: _intradayPages);
+  /// The latest bars of [size], shorter than a day, for the pair [symbol],
+  /// oldest first. The last one is still trading.
+  Future<List<PriceBar>> intradayBars(String symbol, BarSize size) =>
+      size == BarSize.second
+      ? _secondBars(symbol)
+      : _bars(symbol, size, maxPages: _intradayPages);
 
   /// The bars one request gives, up to the one still trading: 300 days, or
-  /// 1,000 bars of [hours].
-  Future<List<PriceBar>> latestBars(String symbol, {int? hours}) async =>
-      parseBars(
-        await _data('/api/v2/spot/market/candles', {
-          'symbol': symbol,
-          'granularity': hours == null ? _dailyUtc : '${hours}h',
-          'limit': '${hours == null ? _recentDays : _recentIntraday}',
-        }),
-        intraday: hours != null,
-      );
+  /// 1,000 shorter bars of [size].
+  Future<List<PriceBar>> latestBars(String symbol, BarSize size) async =>
+      size == BarSize.second
+      ? _secondBars(symbol)
+      : parseBars(
+          await _data('/api/v2/spot/market/candles', {
+            'symbol': symbol,
+            'granularity': _granularities[size]!,
+            'limit': '${size.intraday ? _recentIntraday : _recentDays}',
+          }),
+          intraday: size.intraday,
+        );
+
+  /// The last minutes of [symbol] a second at a time, from its trades.
+  Future<List<PriceBar>> _secondBars(String symbol) async {
+    final trades = <String, Map<dynamic, dynamic>>{};
+    String? before;
+    for (var page = 0; page < _tradePages; page++) {
+      final rows = await _data('/api/v2/spot/market/fills-history', {
+        'symbol': symbol,
+        'limit': '$_pageTrades',
+        'idLessThan': ?before,
+      });
+      final known = trades.length;
+      for (final row in rows) {
+        if (row is Map) trades['${row['tradeId']}'] = row;
+      }
+      if (trades.length == known) break;
+      before = trades.keys.last;
+      final [newest, oldest] = [
+        for (final t in [trades.values.first, trades.values.last])
+          int.tryParse('${t['ts']}') ?? 0,
+      ];
+      if (newest - oldest >= _secondsSpan.inMilliseconds) break;
+    }
+    return parseTrades(trades.values, span: _secondsSpan);
+  }
 
   Future<List<PriceBar>> _bars(
-    String symbol, {
-    required int? hours,
+    String symbol,
+    BarSize size, {
     required int maxPages,
   }) async {
-    final intraday = hours != null;
-    final length = Duration(hours: hours ?? 24);
-    final query = {
-      'symbol': symbol,
-      'granularity': intraday ? '${hours}h' : _dailyUtc,
-    };
-    final latest = await latestBars(symbol, hours: hours);
+    final intraday = size.intraday;
+    final length = Duration(seconds: size.seconds ?? 24 * 60 * 60);
+    final query = {'symbol': symbol, 'granularity': _granularities[size]!};
+    final latest = await latestBars(symbol, size);
     final byStart = {for (final b in latest) b.day: b};
     if (latest.isNotEmpty) {
       final oldest = byStart.keys.reduce((a, b) => a.isBefore(b) ? a : b);
@@ -253,9 +300,6 @@ class BitgetClient {
       ];
       if (ms == null || low <= Decimal.zero) continue;
       final at = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
-      // Coins trade in fractions; a bar keeps whole ones, and at least one
-      // so a bar with trades never looks like one without.
-      final coins = double.tryParse('${row[5]}') ?? 0;
       bars.add(
         PriceBar(
           day: intraday ? at : DateTime(at.year, at.month, at.day),
@@ -263,7 +307,65 @@ class BitgetClient {
           high: high,
           low: low,
           close: close,
-          volume: coins > 0 && coins < 1 ? 1 : coins.round(),
+          volume: double.tryParse('${row[5]}') ?? 0,
+        ),
+      );
+    }
+    return bars;
+  }
+
+  /// Trades, `{price, size, ts, ...}` in any order, → 1-second bars over
+  /// the [span] up to the latest one. A second without trades stays at the
+  /// price before it, as on Bitget's own; the oldest second is left out, as
+  /// some of its trades may be missing.
+  static List<PriceBar> parseTrades(
+    Iterable<dynamic> rows, {
+    required Duration span,
+  }) {
+    final trades = <({int ms, int order, Decimal price, double coins})>[];
+    // Bitget lists the newest first, so trades of the same moment are
+    // reversed too.
+    for (final row in rows.toList().reversed) {
+      if (row is! Map) continue;
+      final ms = int.tryParse('${row['ts']}');
+      final price = parseApiPrice(row['price']);
+      if (ms == null || price <= Decimal.zero) continue;
+      final coins = double.tryParse('${row['size']}') ?? 0;
+      trades.add((ms: ms, order: trades.length, price: price, coins: coins));
+    }
+    if (trades.isEmpty) return const [];
+    trades.sort(
+      (a, b) =>
+          a.ms == b.ms ? a.order.compareTo(b.order) : a.ms.compareTo(b.ms),
+    );
+    final last = trades.last.ms ~/ 1000;
+    final first = math.max(
+      trades.first.ms ~/ 1000 + 1,
+      last - span.inSeconds + 1,
+    );
+    final bars = <PriceBar>[];
+    var i = 0;
+    var price = trades.first.price;
+    while (i < trades.length && trades[i].ms ~/ 1000 < first) {
+      price = trades[i++].price;
+    }
+    for (var s = first; s <= last; s++) {
+      final open = price;
+      var (high, low, coins) = (open, open, 0.0);
+      for (; i < trades.length && trades[i].ms ~/ 1000 == s; i++) {
+        price = trades[i].price;
+        if (price > high) high = price;
+        if (price < low) low = price;
+        coins += trades[i].coins;
+      }
+      bars.add(
+        PriceBar(
+          day: DateTime.fromMillisecondsSinceEpoch(s * 1000, isUtc: true),
+          open: open,
+          high: high,
+          low: low,
+          close: price,
+          volume: coins,
         ),
       );
     }

@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import '../models/price_bar.dart';
 import '../money/money.dart';
 import 'chart_market.dart';
+import 'weekly_bars.dart';
 
 /// The PSE minimum price step (tick) for a share priced at [price].
 ///
@@ -160,7 +161,8 @@ class MarketProfile {
   /// [candles] are the chart's own when they are shorter than a day. A week
   /// or month they cover from its start is built from them, a letter per
   /// candle: a day's range alone says nothing of where in it the time was
-  /// spent. An older one, and a quarter or year, is built from [daily].
+  /// spent. Candles under half an hour are put together to half hours, the
+  /// usual TPO letter, or a week would have thousands. An older one, and a quarter or year, is built from [daily].
   static List<MarketProfile> latest(
     List<PriceBar> daily,
     TpoPeriod period, {
@@ -171,6 +173,12 @@ class MarketProfile {
     ChartMarket market = ChartMarket.pse,
   }) {
     final first = candles.firstOrNull?.day;
+    final minutes = candles.length > 1
+        ? candles[1].day.difference(candles[0].day).inMinutes
+        : 60;
+    final letters = minutes < 30
+        ? intradayBarsOf(candles, BarSize.thirtyMinutes)
+        : candles;
     bool covered(DateTime start) {
       if (first == null || period.letterUnit != null) return false;
       // Candles are dated in UTC, and so are the days and weeks they make.
@@ -188,7 +196,7 @@ class MarketProfile {
     return [
       for (final s in starts.skip(math.max(0, starts.length - count)))
         ?forPeriod(
-          covered(s) ? candles : daily,
+          covered(s) ? letters : daily,
           s,
           period,
           ticksPerRow: ticksPerRow,

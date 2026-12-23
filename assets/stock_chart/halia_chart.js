@@ -11,6 +11,8 @@
 
   let chart = null;
   let candles = null;
+  // The closes as a line, drawn in the candles' place on the Time chart.
+  let closes = null;
   let volume = null;
   let impulse = null;
   let impulseBlocks = null;
@@ -38,12 +40,14 @@
   let step = 'day';
   // Whether the market trades on weekends too (crypto).
   let tradesDaily = false;
-  // Hours a bar covers when shorter than a day (0 otherwise), how many
+  // Seconds a bar covers when shorter than a day (0 otherwise), how many
   // minutes the app's clock is ahead of UTC, and whether this market has
   // such bars at all.
-  let hours = 0;
+  let seconds = 0;
   let utcOffset = 0;
-  let hourly = false;
+  let intraday = false;
+  // Whether the closes are drawn as a line instead of candles.
+  let asLine = false;
 
   function post(message) {
     try {
@@ -87,6 +91,14 @@
       wickUpColor: ink,
       wickDownColor: ink,
       priceLineVisible: false,
+    });
+    closes = chart.addSeries(LWC.AreaSeries, {
+      lineColor: '#2962FF',
+      topColor: 'rgba(41,98,255,0.18)',
+      bottomColor: 'rgba(41,98,255,0)',
+      lineWidth: 2,
+      priceLineVisible: false,
+      visible: false,
     });
     tpo = new TpoPrimitive();
     candles.attachPrimitive(tpo);
@@ -199,18 +211,25 @@
   // ---- Time <-> x for drawings -------------------------------------------
 
   // Bars shorter than a day have times like 'YYYY-MM-DDTHH:MM' on the user's
-  // clock. The chart library takes those as seconds, and shows them as is.
-  function libTime(t) {
-    return t.length > 10 ? Date.parse(t + ':00Z') / 1000 : t;
+  // clock, with ':SS' when they are a second long. The chart library takes
+  // those as seconds, and shows them as is.
+  function secondsOf(t) {
+    return Date.parse(t.length > 16 ? t + 'Z' : t + ':00Z') / 1000;
   }
-  function addMinutes(t, n) {
-    return new Date(Date.parse(t + ':00Z') + n * 60000).toISOString().slice(0, 16);
+  function libTime(t) {
+    return t.length > 10 ? secondsOf(t) : t;
+  }
+  function timeText(s) {
+    return new Date(s * 1000).toISOString().slice(0, seconds && seconds < 60 ? 19 : 16);
+  }
+  function addSeconds(t, n) {
+    return timeText(secondsOf(t) + n);
   }
   // A drawing's time in the chart's own form: a day starts at midnight UTC
   // on hourly bars, and an hour belongs to its UTC day on daily ones.
   function chartForm(t) {
-    if (hours) return t.length > 10 ? t : addMinutes(t + 'T00:00', utcOffset);
-    return t.length > 10 ? addMinutes(t, -utcOffset).slice(0, 10) : t;
+    if (seconds) return t.length > 10 ? t : addSeconds(t + 'T00:00', utcOffset * 60);
+    return t.length > 10 ? addSeconds(t, -utcOffset * 60).slice(0, 10) : t;
   }
 
   // Dates are 'YYYY-MM-DD'. A drawing point maps to the bar on or before its
@@ -222,15 +241,16 @@
     return d.toISOString().slice(0, 10);
   }
   // The next bar's date after [d]: a weekday, a week, a month or a quarter
-  // later, by the chart's bar size (some hours on hourly bars).
+  // later, by the chart's bar size (shorter ones are
+  // counted in seconds, in logicalOf and timeOf).
   function nextBar(d) {
-    if (hours) return addMinutes(d, hours * 60);
     if (step === 'month' || step === 'quarter') {
       const x = new Date(d + 'T00:00:00Z');
       const months = step === 'month' ? 1 : 3;
       return new Date(Date.UTC(x.getUTCFullYear(), x.getUTCMonth() + months, 1)).toISOString().slice(0, 10);
     }
     if (step === 'week') return addDays(d, 7);
+    if (step === 'threeDays') return addDays(d, 3);
     let n = addDays(d, 1);
     if (tradesDaily) return n;
     for (;;) {
@@ -238,6 +258,12 @@
       if (wd !== 0 && wd !== 6) return n;
       n = addDays(n, 1);
     }
+  }
+  // The Visibility group of the chart's bar size.
+  function frameOf() {
+    if (!seconds) return step === 'threeDays' ? 'day' : step;
+    if (seconds < 3600) return 'minutes';
+    return seconds < 4 * 3600 ? 'hour' : 'fourHours';
   }
   function stepsAfterLast(t) {
     const last = barTimes[barTimes.length - 1];
@@ -253,6 +279,15 @@
     if (!barTimes.length) return null;
     t = chartForm(t);
     const last = barTimes.length - 1;
+    if (seconds) {
+      // Outside the bars by the clock: these charts start a few days (or
+      // minutes) back, so most drawings begin before their first bar.
+      const at = secondsOf(t);
+      const after = at - secondsOf(barTimes[last]);
+      if (after > 0) return last + Math.ceil(after / seconds);
+      const before = secondsOf(barTimes[0]) - at;
+      if (before > 0) return -before / seconds;
+    }
     if (t > barTimes[last]) return last + stepsAfterLast(t);
     let lo = 0;
     let hi = last;
@@ -267,8 +302,10 @@
     if (!barTimes.length || logical === null) return null;
     const i = Math.round(logical);
     const last = barTimes.length - 1;
+    if (seconds && i < 0) return addSeconds(barTimes[0], i * seconds);
     if (i <= 0) return barTimes[0];
     if (i <= last) return barTimes[i];
+    if (seconds) return addSeconds(barTimes[last], (i - last) * seconds);
     let d = barTimes[last];
     let n = i - last;
     while (n > 0) {
@@ -1110,12 +1147,13 @@
             const parts = [price];
             if (d.kind !== 'horizontal') {
               const day = el('input');
-              // To the minute when drawn on hourly bars.
+              // To the minute (or second) when drawn on shorter bars.
               day.type = q.t.length > 10 ? 'datetime-local' : 'date';
+              if (q.t.length > 16) day.step = '1';
               day.value = q.t;
               day.setAttribute('aria-label', 'Date ' + label);
               day.addEventListener('change', () => {
-                if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(day.value)) return;
+                if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(day.value)) return;
                 d.points[i] = { t: day.value, p: d.points[i].p };
                 changedLook();
               });
@@ -1125,7 +1163,9 @@
           });
         },
         Visibility: () => {
-          const frames = hourly ? [['hour', '1 hour'], ['fourHours', '4 hours']] : [];
+          const frames = intraday
+            ? [['minutes', 'Under 1 hour'], ['hour', '1 and 2 hours'], ['fourHours', '4 to 12 hours']]
+            : [];
           frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
           for (const [key, label] of frames) {
             body.appendChild(
@@ -1199,7 +1239,7 @@
     // Hidden on this timeframe (Visibility tab)?
     shown(d) {
       const h = this.st(d).hideOn;
-      return !(Array.isArray(h) && h.includes(step));
+      return !(Array.isArray(h) && h.includes(frameOf()));
     }
     // A Fibonacci drawing's levels: [{v, on, c}].
     levelsOf(d) {
@@ -1833,7 +1873,7 @@
       const pad = (n) => String(n).padStart(2, '0');
       return `${t.year}-${pad(t.month)}-${pad(t.day)}`;
     }
-    return new Date(t * 1000).toISOString().slice(0, 16);
+    return timeText(t);
   }
 
   // ---- Oscillators (MACD, RSI, ...) -------------------------------------
@@ -2156,19 +2196,33 @@
   }
 
   // The last candle as it is now, between two renders.
-  function tick(b) {
-    const last = barTimes.length - 1;
-    if (!chart || last < 0 || barTimes[last] !== b.t) return;
-    barData[last] = b;
-    candles.update({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c });
-    if (volume && volume.bars) volume.bars.update(volumeData([b], volume.color)[0]);
+  // It can come with newer ones (1-second candles), which are added.
+  function tick(news) {
+    if (!chart || !barTimes.length) return;
+    for (const b of news) {
+      const last = barTimes.length - 1;
+      if (b.t < barTimes[last]) continue;
+      const at = b.t === barTimes[last] ? last : last + 1;
+      barTimes[at] = b.t;
+      barData[at] = priceBar(b);
+      candles.update(candleData(barData[at]));
+      if (asLine) closes.update({ time: libTime(b.t), value: b.c });
+      if (volume && volume.bars) volume.bars.update(volumeData([b], volume.color)[0]);
+    }
+  }
+
+  // The bar the chart draws, and drawings snap to: all close on a line.
+  function priceBar(b) {
+    return asLine ? { t: b.t, o: b.c, h: b.c, l: b.c, c: b.c } : b;
+  }
+  function candleData(b) {
+    return { time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c };
   }
 
   function render(payload) {
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
     barTimes = payload.bars.map((b) => b.t);
-    barData = payload.bars;
     shotInfo = {
       title: payload.title || '',
       legend: Array.isArray(payload.legend) ? payload.legend : [],
@@ -2176,16 +2230,29 @@
     };
     step = payload.step || (payload.weekly ? 'week' : 'day');
     tradesDaily = !!payload.tradesDaily;
-    hours = payload.hours || 0;
+    seconds = payload.seconds || 0;
     utcOffset = payload.utcOffset || 0;
-    hourly = !!payload.intraday;
-    chart.timeScale().applyOptions({ timeVisible: hours > 0, secondsVisible: false });
+    intraday = !!payload.intraday;
+    asLine = !!payload.line;
+    barData = payload.bars.map(priceBar);
+    chart.timeScale().applyOptions({ timeVisible: seconds > 0, secondsVisible: seconds > 0 && seconds < 60 });
+    const priceFormat = { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) };
+    // On the Time chart the candles stay, unseen: they carry the price
+    // scale, the TPO and the drawings.
+    const line = asLine ? 'rgba(0,0,0,0)' : ink;
     candles.applyOptions({
-      priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
+      priceFormat,
+      upColor: asLine ? line : paper,
+      downColor: line,
+      borderUpColor: line,
+      borderDownColor: line,
+      wickUpColor: line,
+      wickDownColor: line,
+      lastValueVisible: !asLine,
     });
-    candles.setData(
-      payload.bars.map((b) => ({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c })),
-    );
+    candles.setData(barData.map(candleData));
+    closes.applyOptions({ priceFormat, visible: asLine });
+    closes.setData(asLine ? barData.map((b) => ({ time: libTime(b.t), value: b.c })) : []);
 
     const shape = shapeOf(payload);
     if (shape === lastShape) refresh(payload);

@@ -20,70 +20,84 @@ import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../widgets/charts.dart';
 import '../widgets/indicator_sheets.dart';
+import '../widgets/interval_picker.dart';
 import '../stock_chart_web/chart_payload.dart';
 import '../stock_chart_web/chart_readout.dart';
 import '../stock_chart_web/tradingview_chart.dart';
 import '../widgets/stock_charts.dart';
+import '../widgets/toggle_rows.dart';
 import 'stocks_screen.dart' show openTrade;
 
-/// How far back the candlestick chart opens, in calendar days (null for
-/// all of it), and the timeframe picking it switches to.
-typedef _Range = (String label, int? days, BarSize size);
+/// How far back the candlestick chart opens, in hours (null for all of
+/// it), and the timeframe picking it switches to.
+typedef _Range = (String label, int? hours, BarSize size);
 
 const _ranges = <_Range>[
-  ('1M', 31, BarSize.day),
-  ('3M', 92, BarSize.day),
-  ('6M', 183, BarSize.day),
-  ('1Y', 366, BarSize.day),
-  ('3Y', 1096, BarSize.week),
-  ('5Y', 1827, BarSize.week),
+  ('1M', 31 * 24, BarSize.day),
+  ('3M', 92 * 24, BarSize.day),
+  ('6M', 183 * 24, BarSize.day),
+  ('1Y', 366 * 24, BarSize.day),
+  ('3Y', 1096 * 24, BarSize.week),
+  ('5Y', 1827 * 24, BarSize.week),
   ('All', null, BarSize.month),
 ];
 
 /// Where markets have candles shorter than a day.
-const _weekRange = ('1W', 7, BarSize.hour);
+const _shortRanges = <_Range>[
+  ('6H', 6, BarSize.minute),
+  ('1D', 24, BarSize.fiveMinutes),
+  ('1W', 7 * 24, BarSize.hour),
+];
 
 List<_Range> _rangesOf(ChartMarket market) => [
-  if (market.intraday) _weekRange,
+  if (market.intraday) ..._shortRanges,
   ..._ranges,
 ];
 
 /// The range picking [size] leaves the chart on: [now], or a wider one
-/// when that would show only a handful of bars. Hourly candles open close
-/// up, whatever the range was.
+/// when that would show only a handful of bars. Candles shorter than a day
+/// open close up, whatever the range was.
 _Range _rangeFor(BarSize size, _Range now) {
+  if (size.seconds case final seconds?) {
+    return seconds < 5 * 60
+        ? _shortRanges[0]
+        : seconds < 30 * 60
+        ? _shortRanges[1]
+        : seconds <= 60 * 60
+        ? _shortRanges[2]
+        : _ranges[0];
+  }
   final min = switch (size) {
-    BarSize.hour => _weekRange,
-    BarSize.fourHours || BarSize.day => _ranges[0],
-    BarSize.week => _ranges[2],
+    BarSize.threeDays || BarSize.week => _ranges[2],
     BarSize.month => _ranges[4],
     BarSize.quarter => _ranges[5],
+    _ => _ranges[0],
   };
-  if (size.intraday) return min;
-  final days = now.$2;
-  return days != null && days < min.$2! ? min : now;
+  final hours = now.$2;
+  return hours != null && hours < min.$2! ? min : now;
 }
 
 /// The timeframe picking [range] leaves the chart on: its own, unless the
-/// hourly candles on the chart go back that far.
+/// candles on the chart are shorter than a day, go back that far and
+/// wouldn't be only a handful.
 BarSize _sizeFor(_Range range, BarSize now) {
-  final most = switch (now) {
-    BarSize.hour => 92,
-    BarSize.fourHours => 366,
-    _ => 0,
-  };
-  final days = range.$2;
-  return days != null && days <= most ? now : range.$3;
+  final hours = range.$2;
+  final length = now.seconds;
+  if (hours == null || length == null || now == BarSize.second) {
+    return range.$3;
+  }
+  // About 3,000 of the bars it is made from are here; three quarters of
+  // that leaves room for studies to settle.
+  final reach = 2250 * now.source.seconds! ~/ 3600;
+  return hours <= reach && hours * 3600 ~/ length >= 24 ? now : range.$3;
 }
 
-/// Short names of the timeframes in the picker.
+/// Short names of the timeframes in a stock's picker.
 String _short(BarSize size) => switch (size) {
-  BarSize.hour => '1H',
-  BarSize.fourHours => '4H',
   BarSize.day => 'D',
   BarSize.week => 'W',
   BarSize.month => 'M',
-  BarSize.quarter => '3M',
+  _ => intervalLabel(size),
 };
 
 /// [value] as [market] quotes it: "₱4.35", or "97,123.45" in USDT.
@@ -192,7 +206,7 @@ class _Charts extends HookWidget {
     final drawingState = context.watch<ChartDrawingsCubit>().state;
     final bars = state.bars;
     final market = state.market;
-    final (rangeLabel, days, _) = range.value;
+    final (rangeLabel, hours, _) = range.value;
     final barSize = size.value;
     void pick(_Range r, BarSize s) {
       range.value = r;
@@ -202,7 +216,7 @@ class _Charts extends HookWidget {
 
     // Candles shorter than a day come on their own; until they are here
     // the chart's place says so.
-    final intraday = state.intraday[barSize];
+    final intraday = state.intraday[barSize.source];
     // Hourly candles are shown on the user's clock.
     final utcOffset = market.intraday
         ? bars.last.day.timeZoneOffset
@@ -213,14 +227,14 @@ class _Charts extends HookWidget {
       () => !barSize.intraday
           ? barSize.fold(bars, market: market)
           : intraday is IntradayLoaded
-          ? intraday.bars
+          ? barSize.fold(intraday.bars, market: market)
           : const <PriceBar>[],
       [bars, barSize, market, intraday],
     );
     final last = barSize.intraday ? history.lastOrNull?.day : bars.last.day;
-    final from = days == null || last == null
+    final from = hours == null || last == null
         ? bars.first.day
-        : last.subtract(Duration(days: days));
+        : last.subtract(Duration(hours: hours));
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
     // The indicators on: the ones set to show at this timeframe, as in
@@ -284,11 +298,12 @@ class _Charts extends HookWidget {
       [history, onChart, barSize, utcOffset],
     );
     // The candle still trading, between the bars' own updates.
-    final tick = history.isEmpty ? null : state.tickOf(barSize);
+    final tail = history.isEmpty ? const <PriceBar>[] : state.tailOf(barSize);
     final pageTick = useMemoized(
-      () => tick == null ? null : ChartPayload.tick(tick, barSize, utcOffset),
-      [tick, barSize, utcOffset],
+      () => tail.isEmpty ? null : ChartPayload.tick(tail, barSize, utcOffset),
+      [...tail, barSize, utcOffset],
     );
+    final latest = readout.withTail(tail);
     final hover = useValueNotifier<String?>(null);
     final decimals = payload['decimals'] as int? ?? 2;
     final screen = MediaQuery.sizeOf(context);
@@ -310,26 +325,31 @@ class _Charts extends HookWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         // The timeframe: what one candle covers.
-        MinimalToggleGroup<BarSize>(
-          small: true,
-          selected: {barSize},
-          items: [
-            for (final b in BarSize.of(market))
-              MinimalToggleItem(
-                b,
-                label: _short(b),
-                semanticLabel: '${b.adjective} timeframe',
-              ),
-          ],
-          onChanged: (v) {
-            if (v.isEmpty) return;
-            pick(_rangeFor(v.first, range.value), v.first);
-          },
-        ),
+        if (market.intraday)
+          IntervalPicker(
+            selected: barSize,
+            onSelected: (v) => pick(_rangeFor(v, range.value), v),
+          )
+        else
+          MinimalToggleGroup<BarSize>(
+            small: true,
+            selected: {barSize},
+            items: [
+              for (final b in BarSize.of(market))
+                MinimalToggleItem(
+                  b,
+                  label: _short(b),
+                  semanticLabel: '${b.adjective} timeframe',
+                ),
+            ],
+            onChanged: (v) {
+              if (v.isEmpty) return;
+              pick(_rangeFor(v.first, range.value), v.first);
+            },
+          ),
         // The range the chart opens on.
-        MinimalToggleGroup<_Range>(
-          small: true,
-          selected: {range.value},
+        ToggleRows<_Range>(
+          selected: range.value,
           items: [
             for (final r in _rangesOf(market))
               MinimalToggleItem(
@@ -338,10 +358,7 @@ class _Charts extends HookWidget {
                 semanticLabel: r.$1 == 'All' ? 'All years' : 'Last ${r.$1}',
               ),
           ],
-          onChanged: (v) {
-            if (v.isEmpty) return;
-            pick(v.first, _sizeFor(v.first, barSize));
-          },
+          onSelected: (r) => pick(r, _sizeFor(r, barSize)),
         ),
         MinimalButton(
           'Indicators',
@@ -359,6 +376,10 @@ class _Charts extends HookWidget {
     );
 
     final active = onChart;
+    // The line is drawn from 1-minute candles.
+    final candlesName =
+        '${(barSize == BarSize.line ? BarSize.minute : barSize).adjective} '
+        'candles';
     Widget panel({bool square = false}) => Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -384,19 +405,17 @@ class _Charts extends HookWidget {
           Expanded(
             child: switch (intraday) {
               IntradayFailed(:final failure) => MinimalErrorState(
-                title: "Couldn't load the ${barSize.adjective} candles",
+                title: "Couldn't load the $candlesName",
                 message: failure.userMessage,
                 onRetry: () =>
                     context.read<StockChartCubit>().selectSize(barSize),
               ),
               IntradayLoaded() => MinimalEmptyState(
                 icon: LucideIcons.chartCandlestick,
-                title: 'No ${barSize.adjective} candles',
+                title: 'No $candlesName',
                 body: '${market.source} has none for this coin.',
               ),
-              _ => MinimalLoadingState(
-                message: 'Fetching ${barSize.adjective} candles…',
-              ),
+              _ => MinimalLoadingState(message: 'Fetching $candlesName…'),
             },
           )
         else
@@ -443,8 +462,8 @@ class _Charts extends HookWidget {
                     valueListenable: hover,
                     builder: (context, t, _) => ChartIndicatorLegend(
                       items: indicatorState.items,
-                      readout: tick == null ? readout : readout.withLast(tick),
-                      index: readout.indexAt(t),
+                      readout: latest,
+                      index: latest.indexAt(t),
                       decimals: decimals,
                       collapsed: legendFolded.value,
                       onCollapsedChanged: (v) => legendFolded.value = v,
@@ -456,7 +475,8 @@ class _Charts extends HookWidget {
           ),
       ],
     );
-    final title = '${barSize.adjective} candles';
+    final what = barSize == BarSize.line ? 'line' : 'candles';
+    final title = '${barSize.adjective} $what';
 
     return LayoutBuilder(
       builder: (context, c) {

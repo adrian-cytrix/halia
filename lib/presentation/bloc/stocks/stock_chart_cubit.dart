@@ -15,8 +15,8 @@ import '../../../domain/stocks/market_profile.dart';
 import '../../../domain/stocks/weekly_bars.dart';
 
 /// Price history for one stock's or coin's chart page: the daily candles and the
-/// monthly TPO profile of the chosen month, and a coin's 1 and 4-hour
-/// candles once asked for. A coin's latest candles are live while the page
+/// monthly TPO profile of the chosen month, and a coin's
+/// shorter candles once asked for. A coin's latest candles are live while the page
 /// is open. Nothing is stored.
 @injectable
 class StockChartCubit extends Cubit<StockChartState> {
@@ -30,6 +30,13 @@ class StockChartCubit extends Cubit<StockChartState> {
   /// How often live prices go into the bars, and so into every study, which
   /// redraws the whole chart; in between only the last candle moves.
   static const settleEvery = Duration(seconds: 30);
+
+  /// The same for 1-second candles, so their studies aren't far behind.
+  static const settleSecondsEvery = Duration(seconds: 5);
+
+  /// 1-second candles kept: half an hour, so a chart left open all day
+  /// doesn't get slower.
+  static const _maxSeconds = 30 * 60;
 
   StreamSubscription<CryptoLive>? _live;
   BarSize? _liveIntraday;
@@ -77,20 +84,21 @@ class StockChartCubit extends Cubit<StockChartState> {
     _size = size;
     final s = state;
     if (s is! StockChartLoaded || !s.market.intraday) return;
-    _goLive(size.intraday ? size : null);
-    if (!size.intraday) return;
-    if (s.intraday[size] case IntradayLoading() || IntradayLoaded()) return;
+    final source = size.source;
+    _goLive(source.intraday ? source : null);
+    if (!source.intraday) return;
+    if (s.intraday[source] case IntradayLoading() || IntradayLoaded()) return;
     final id = _load;
     void put(IntradayBars bars) {
       if (isClosed || id != _load) return;
       if (state case final StockChartLoaded now) {
-        emit(now.withIntraday(size, bars));
+        emit(now.withIntraday(source, bars));
       }
     }
 
     put(const IntradayLoading());
     try {
-      put(IntradayLoaded(await _crypto.getIntradayBars(_symbol, size)));
+      put(IntradayLoaded(await _crypto.getIntradayBars(_symbol, source)));
     } catch (e) {
       put(IntradayFailed(toFailure(e)));
     }
@@ -123,25 +131,46 @@ class StockChartCubit extends Cubit<StockChartState> {
         final last = bars.last.day;
         final now = _clock.now();
         final settled = _settled[size];
-        final tick = s.ticks[size];
+        final tail = s.ticks[size] ?? const [];
+        final seconds = size == BarSize.second;
         // An answer that was slower than the live candle.
-        if (news.last.day.isBefore((tick ?? bars.last).day)) return;
-        if (news.length == 1 &&
-            news.single.day == last &&
-            settled != null &&
-            now.difference(settled) < settleEvery) {
-          emit(s.withTick(size, news.single));
+        if (news.last.day.isBefore((tail.lastOrNull ?? bars.last).day)) {
+          // Seconds always are, and still hold any that were missed.
+          if (seconds && news.length > 1) {
+            emit(s.withBars(size, mergeBars(news, mergeBars(bars, tail))));
+          }
+          return;
+        }
+        final every = seconds ? settleSecondsEvery : settleEvery;
+        if (settled != null &&
+            now.difference(settled) < every &&
+            // There is a new 1-second candle in every message: those are
+            // added to the chart without redrawing it too.
+            (seconds || news.length == 1 && news.single.day == last)) {
+          emit(s.withTail(size, mergeBars(tail, news)));
           return;
         }
         _settled[size] = now;
-        var next = s.withBars(size, mergeBars(bars, [?tick, ...news]));
+        final all = mergeBars(bars, [...tail, ...news]);
+        var next = s.withBars(
+          size,
+          seconds && all.length > _maxSeconds
+              ? all.sublist(all.length - _maxSeconds)
+              : all,
+        );
         // The other timeframe's live candle goes in with it, so the chart is
         // redrawn once for both.
-        for (final MapEntry(key: other, value: bar) in s.ticks.entries) {
+        for (final MapEntry(key: other, value: more) in s.ticks.entries) {
           final others = s.barsOf(other);
           if (other == size || others == null) continue;
+          final before = _settled[other];
+          if (seconds &&
+              before != null &&
+              now.difference(before) < settleEvery) {
+            continue;
+          }
           _settled[other] = now;
-          next = next.withBars(other, mergeBars(others, [bar]));
+          next = next.withBars(other, mergeBars(others, more));
         }
         emit(next);
     }
@@ -159,26 +188,6 @@ class StockChartCubit extends Cubit<StockChartState> {
       emit(s.withMonth(DateTime(month.year, month.month)));
     }
   }
-}
-
-/// [news] over [bars], both oldest first: same-dated bars replaced, newer
-/// ones added.
-List<PriceBar> mergeBars(List<PriceBar> bars, List<PriceBar> news) {
-  if (news.isEmpty) return bars;
-  final byStart = {for (final b in news) b.day: b};
-  final from = news.fold(
-    news.first.day,
-    (a, b) => b.day.isBefore(a) ? b.day : a,
-  );
-  return [
-    for (final b in bars)
-      if (b.day.isBefore(from)) b,
-    ...({
-      for (final b in bars)
-        if (!b.day.isBefore(from)) b.day: b,
-      ...byStart,
-    }.values.toList()..sort((a, b) => a.day.compareTo(b.day))),
-  ];
 }
 
 /// Whether the prices move by themselves.
@@ -244,17 +253,18 @@ final class StockChartLoaded extends StockChartState {
   /// Where the prices come from.
   final ChartMarket market;
 
-  /// Candles shorter than a day, for the timeframes asked for so far.
+  /// Candles shorter than a day, for the timeframes asked for so far, by
+  /// the size they came in ([BarSize.source]).
   final Map<BarSize, IntradayBars> intraday;
 
   /// The live value of each timeframe's last bar, where it is newer than
-  /// the one in the bars.
-  final Map<BarSize, PriceBar> ticks;
+  /// the one in the bars; with 1-second bars, the ones after it too.
+  final Map<BarSize, List<PriceBar>> ticks;
 
   final LivePrices live;
 
-  /// The bars of [size] as the market sends them: daily, or shorter ones
-  /// already here.
+  /// The bars of [size], one the market sends ([BarSize.source]): daily, or
+  /// shorter ones already here.
   List<PriceBar>? barsOf(BarSize size) => switch (intraday[size]) {
     _ when size == BarSize.day => bars,
     IntradayLoaded(:final bars) => bars,
@@ -262,19 +272,22 @@ final class StockChartLoaded extends StockChartState {
   };
 
   /// Today's bar, live when it is.
-  PriceBar get lastDay => ticks[BarSize.day] ?? bars.last;
+  PriceBar get lastDay => ticks[BarSize.day]?.last ?? bars.last;
 
-  /// The last candle of [size], live; null when nothing is newer than the
-  /// bars.
-  PriceBar? tickOf(BarSize size) {
-    if (size.intraday || size == BarSize.day) return ticks[size];
-    final today = ticks[BarSize.day];
-    if (today == null) return null;
-    final start = size.startOf(today.day);
-    final first = bars.lastIndexWhere((b) => b.day.isBefore(start)) + 1;
-    return size
-        .fold(mergeBars(bars.sublist(first), [today]), market: market)
-        .lastOrNull;
+  /// The last candle of [size], live, with any after it that the bars don't
+  /// have yet; empty when nothing is newer than the bars.
+  List<PriceBar> tailOf(BarSize size) {
+    final source = size.source;
+    final tail = ticks[source];
+    final from = barsOf(source);
+    if (tail == null || from == null) return const [];
+    if (source == size) return tail;
+    // The bars this candle is made from.
+    final start = size.intraday
+        ? size.openOf(tail.first.day)
+        : size.startOf(tail.first.day);
+    final first = from.lastIndexWhere((b) => b.day.isBefore(start)) + 1;
+    return size.fold(mergeBars(from.sublist(first), tail), market: market);
   }
 
   /// The month the TPO profile shows.
@@ -320,16 +333,11 @@ final class StockChartLoaded extends StockChartState {
     value,
   );
 
-  StockChartLoaded withTick(BarSize size, PriceBar bar) => StockChartLoaded._(
-    bars,
-    month,
-    months,
-    market,
-    profile,
-    intraday,
-    {...ticks, size: bar},
-    live,
-  );
+  StockChartLoaded withTail(BarSize size, List<PriceBar> tail) =>
+      StockChartLoaded._(bars, month, months, market, profile, intraday, {
+        ...ticks,
+        size: tail,
+      }, live);
 
   /// [value] as the bars of [size], with nothing newer than them.
   StockChartLoaded withBars(BarSize size, List<PriceBar> value) {

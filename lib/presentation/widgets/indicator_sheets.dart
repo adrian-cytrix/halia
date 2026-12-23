@@ -612,8 +612,9 @@ class _IndicatorSettings extends HookWidget {
         Text(
           'The latest weeks, months, quarters or years each get their '
           'own profile over their own candles. A letter is a day; in a '
-          'quarter it is a week, and in a year a month. On 1 and 4-hour '
-          'candles, a letter in a week or month is one candle.',
+          'quarter it is a week, and in a year a month. On candles '
+          'under a day, a letter in a week or month is one candle, or '
+          'half an hour when they are shorter than that.',
           style: t.text.caption.copyWith(color: t.mutedForeground),
         ),
         const MinimalGap(MinimalSpacing.s12),
@@ -764,7 +765,7 @@ class _IndicatorSettings extends HookWidget {
       for (final (label, on, change)
           in <(String, bool, IndicatorConfig Function(bool))>[
             (
-              '1 and 4-hour bars (crypto)',
+              'Bars under a day (crypto)',
               config.onIntraday,
               (v) => config.copyWith(onIntraday: v),
             ),
@@ -1076,7 +1077,10 @@ class ChartIndicatorLegend extends StatelessWidget {
     for (final (size, unit) in [(1e9, 'B'), (1e6, 'M'), (1e3, 'K')]) {
       if (v.abs() >= size) return '${(v / size).toStringAsFixed(2)}$unit';
     }
-    return v.toStringAsFixed(0);
+    // Coins trade in fractions.
+    return v == v.roundToDouble() || v.abs() >= 100
+        ? v.toStringAsFixed(0)
+        : v.toStringAsPrecision(3);
   }
 
   @override

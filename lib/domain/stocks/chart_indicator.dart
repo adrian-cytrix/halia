@@ -369,7 +369,7 @@ class IndicatorConfig extends Equatable {
   final bool onDaily;
   final bool onWeekly;
 
-  /// Shown on bars shorter than a day (crypto's 1 and 4 hours).
+  /// Shown on bars shorter than a day (crypto only).
   final bool onIntraday;
 
   /// Shown on monthly bars, and on 3-month bars.
@@ -378,11 +378,11 @@ class IndicatorConfig extends Equatable {
 
   /// Whether the indicator is drawn on bars of [size].
   bool shownOn(BarSize size) => switch (size) {
-    BarSize.hour || BarSize.fourHours => onIntraday,
-    BarSize.day => onDaily,
+    _ when size.intraday => onIntraday,
+    BarSize.day || BarSize.threeDays => onDaily,
     BarSize.week => onWeekly,
     BarSize.month => onMonthly,
-    BarSize.quarter => onQuarterly,
+    _ => onQuarterly,
   };
 
   /// "MA 20 close", "BB 20 2", "Ichimoku 9 26 52 26".

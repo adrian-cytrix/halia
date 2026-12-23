@@ -172,7 +172,7 @@ void main() {
     final bars = (p['bars']! as List).cast<Map<String, Object?>>();
     expect(bars.first['t'], '2026-12-09T17:00');
     expect(bars.last['t'], '2026-12-17T21:00');
-    expect((p['hours'], p['utcOffset'], p['step']), (1, 480, 'hour'));
+    expect((p['seconds'], p['utcOffset'], p['step']), (3600, 480, 'hour'));
     final cloud = ((p['bands']! as List).single as Map)['upper']! as List;
     expect((cloud.last as Map)['t'], '2026-12-18T23:00');
     // The week before the bars start is left out; the one they start in

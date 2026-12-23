@@ -21,8 +21,7 @@ abstract final class _Ichimoku {
 /// line and the TPO profiles. The page only draws. Numbers are display-only
 /// doubles; nothing here is money.
 abstract final class ChartPayload {
-  /// [history] is every bar at the chart's bar [size] (daily, weekly,
-  /// monthly or quarterly),
+  /// [history] is every bar at the chart's bar [size] (see [BarSize]),
   /// oldest first, so the user can scroll back; the chart opens on the bars
   /// from `history[start]`. [profiles] are the TPO's, from [profilesFor].
   /// [key] changes when the chart should reset its zoom (a new
@@ -595,9 +594,11 @@ abstract final class ChartPayload {
       ],
       'weekly': size == BarSize.week,
       'step': size.name,
-      // Hours a bar covers, when shorter than a day; its times are then
-      // 'YYYY-MM-DDTHH:MM' on the user's clock.
-      'hours': size.hours,
+      // Seconds a bar covers, when shorter than a day; its times are then
+      // 'YYYY-MM-DDTHH:MM' on the user's clock, with ':SS' on 1-second bars.
+      'seconds': size.seconds,
+      // The closes as a line instead of candles.
+      'line': size == BarSize.line,
       'utcOffset': utcOffset.inMinutes,
       // Whether the drawings' Visibility tab offers hourly timeframes.
       'intraday': market.intraday,
@@ -626,12 +627,13 @@ abstract final class ChartPayload {
     'v': b.volume,
   };
 
-  /// The last candle's live value, for `window.haliaChart.tick`.
-  static Map<String, Object?> tick(
-    PriceBar bar,
+  /// The last candle's live value, and any newer ones, for
+  /// `window.haliaChart.tick`.
+  static List<Map<String, Object?>> tick(
+    List<PriceBar> tail,
     BarSize size,
     Duration utcOffset,
-  ) => _bar(bar, time(bar.day, size, utcOffset));
+  ) => [for (final b in tail) _bar(b, time(b.day, size, utcOffset))];
 
   /// The latest [IndicatorConfig.months] TPO profiles of [daily], oldest
   /// first, with the config's period, rows and value area.
@@ -669,12 +671,17 @@ abstract final class ChartPayload {
   }
 
   /// The page's time for a bar of [size] dated [d]: its day, or for bars
-  /// shorter than a day `YYYY-MM-DDTHH:MM`, [utcOffset] ahead of UTC. One
+  /// shorter than a day `YYYY-MM-DDTHH:MM` (and `:SS` on 1-second bars),
+  /// [utcOffset] ahead of UTC. One
   /// offset for every bar, so a daylight saving change never repeats an
   /// hour.
   static String time(DateTime d, BarSize size, Duration utcOffset) =>
       size.intraday
-      ? d.toUtc().add(utcOffset).toIso8601String().substring(0, 16)
+      ? d
+            .toUtc()
+            .add(utcOffset)
+            .toIso8601String()
+            .substring(0, size == BarSize.second ? 19 : 16)
       : day(d);
 
   /// `YYYY-MM-DD`, the business-day time Lightweight Charts takes.

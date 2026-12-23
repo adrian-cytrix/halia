@@ -78,6 +78,7 @@ import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
 import 'presentation/bloc/stocks/chart_drawings_cubit.dart' as _i631;
 import 'presentation/bloc/stocks/chart_indicators_cubit.dart' as _i809;
+import 'presentation/bloc/stocks/chart_intervals_cubit.dart' as _i982;
 import 'presentation/bloc/stocks/crypto_market_cubit.dart' as _i116;
 import 'presentation/bloc/stocks/market_heatmap_cubit.dart' as _i134;
 import 'presentation/bloc/stocks/stock_chart_cubit.dart' as _i675;
@@ -135,6 +136,9 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.factory<_i809.ChartIndicatorsCubit>(
       () => _i809.ChartIndicatorsCubit(gh<_i175.SettingsRepository>()),
+    );
+    gh.factory<_i982.ChartIntervalsCubit>(
+      () => _i982.ChartIntervalsCubit(gh<_i175.SettingsRepository>()),
     );
     gh.factory<_i126.StatementImportCubit>(
       () => _i126.StatementImportCubit(

@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/domain/stocks/chart_drawing.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
 import 'package:halia/data/repositories/cocoon_account_repository.dart';
@@ -480,6 +481,21 @@ void main() {
     expect(await again.getChartMagnet(), DrawingMagnet.off);
     await again.saveChartMagnet(DrawingMagnet.strong);
     expect(await again.getChartMagnet(), DrawingMagnet.strong);
+  });
+
+  test('starred intervals survive a restart, even with none left', () async {
+    final settings = CocoonSettingsRepository(t.db);
+    expect(await settings.getChartIntervals(), BarSize.starters);
+    await settings.saveChartIntervals({BarSize.line, BarSize.twoHours});
+    final again = CocoonSettingsRepository(t.db);
+    expect(await again.getChartIntervals(), {BarSize.line, BarSize.twoHours});
+    await again.saveChartIntervals({});
+    expect(await again.getChartIntervals(), isEmpty);
+    await t.db.prefs.setString(
+      CocoonSettingsRepository.chartIntervalsKey,
+      'nonsense',
+    );
+    expect(await again.getChartIntervals(), BarSize.starters);
   });
 
   test('a cash dividend keeps its stock and credits the account', () async {

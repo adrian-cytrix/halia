@@ -7,6 +7,7 @@ import '../../injection.dart';
 import '../../domain/stocks/chart_market.dart';
 import '../bloc/stocks/chart_drawings_cubit.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
+import '../bloc/stocks/chart_intervals_cubit.dart';
 import '../bloc/stocks/crypto_market_cubit.dart';
 import '../bloc/stocks/market_heatmap_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
@@ -224,6 +225,8 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
               BlocProvider(
                 create: (_) => getIt<ChartDrawingsCubit>()..load(symbol),
               ),
+              // Lazy: only a coin's chart has the interval picker.
+              BlocProvider(create: (_) => getIt<ChartIntervalsCubit>()..load()),
             ],
             child: StockChartScreen(symbol: symbol, market: market),
           );

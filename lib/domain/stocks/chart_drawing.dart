@@ -23,7 +23,7 @@ enum DrawingKind {
 enum DrawingMagnet { off, weak, strong }
 
 /// One point of a drawing: a trading day (`YYYY-MM-DD`, or
-/// `YYYY-MM-DDTHH:MM` local time when drawn on bars shorter than a day) and
+/// `YYYY-MM-DDTHH:MM[:SS]` local time when drawn on bars shorter than a day) and
 /// a price on the chart. The price is chart geometry (where the user clicked), never
 /// money.
 class DrawingPoint extends Equatable {
@@ -135,8 +135,9 @@ class ChartDrawing extends Equatable {
   /// * `trendline`, `trendColor`, `trendDash`: a Fibonacci drawing's
   ///   dashed trend line.
   /// * `levels`: Fibonacci levels, up to 24 of `{v, on, c}`.
-  /// * `hideOn`: the timeframes (`hour`, `fourHours`, `day`, `week`, `month`,
-  ///   `quarter`) it is hidden on.
+  /// * `hideOn`: the timeframes it is hidden on: `minutes` (under an hour), `hour`
+  ///   (1 and 2 hours), `fourHours` (4 to 12), `day` (1 and 3 days), `week`,
+  ///   `month`, `quarter`.
   static Map<String, Object> readStyle(Object? raw) {
     if (raw is! Map) return const {};
     final out = <String, Object>{};
@@ -189,6 +190,7 @@ class ChartDrawing extends Equatable {
 
   static const _dashes = {'solid', 'dashed', 'dotted'};
   static const _timeframes = {
+    'minutes',
     'hour',
     'fourHours',
     'day',
@@ -198,7 +200,7 @@ class ChartDrawing extends Equatable {
   };
   static bool _isColor(Object? c) => c is String && _color.hasMatch(c);
 
-  static final _day = RegExp(r'^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$');
+  static final _day = RegExp(r'^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$');
   static final _color = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
   @override

@@ -98,7 +98,7 @@ Other platforms can be built from source (see *Getting started* below).
     area, histogram, columns or circles, and given a price line. You also
     set the precision and the labels on the price scale. Visibility picks
     the timeframes it shows on (daily, weekly, monthly, 3-month; 2.8.3, and
-    crypto's 1 and 4 hours; 3.0.0).
+    crypto's intervals under a day; 3.0.0).
     Band levels and thresholds, such as RSI's 70 and 30 or RAVI's ±1, can
     be changed on Style (3.0.3).
     Defaults, Cancel and Ok work as you'd expect. RAVI draws as columns by
@@ -128,11 +128,16 @@ Other platforms can be built from source (see *Getting started* below).
 - **Crypto** (Invest > Crypto): every coin with a USDT pair on Bitget, with
   its price and 24-hour change. Sort by most traded, gainers or losers, or
   search, and click a coin to open it in the same chart as the stocks, with
-  the same studies, TPO and drawings. Its chart also has 1-hour and 4-hour
-  candles in your local time (3.0.0), about 4 and 16 months back, and a
-  weekly or monthly TPO there has a letter per candle (3.1.1). While a coin's
+  the same studies, TPO and drawings. Its chart has every interval
+  Bitget's does (3.3.0): a price line (Time), 1 second, 1 to 30 minutes, 1
+  to 12 hours, 1 and 3 days, 1 week, 1 month and 3 months, in your local
+  time. Your favourites sit above the chart; **More** opens the rest, and
+  **Edit** there picks the favourites. Intervals under a day go back about
+  3,000 candles, or 15 minutes on 1-second ones. A weekly or monthly TPO
+  there has a letter per candle, or per half hour when they are shorter
+  (3.1.1). While a coin's
   chart is open its price and last candle are live, and the studies catch
-  up every 30 seconds (3.0.0). Switch from List to Heatmap (3.1.0) to see
+  up every 30 seconds (3.0.0), or 5 on 1-second candles. Switch from List to Heatmap (3.1.0) to see
   the 100 most traded coins as tiles, sized by USDT traded and coloured by
   the 24-hour change, with or without BTC and ETH. Prices only: it needs no Bitget account and places no trades.
 - **Analytics**:

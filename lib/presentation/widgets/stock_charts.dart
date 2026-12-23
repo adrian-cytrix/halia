@@ -60,6 +60,9 @@ abstract final class CandleInk {
   static const tpoValue = Color(0xE64A7EC2);
   static const tpoPoc = Color(0xF2D9534F);
 
+  /// The Time chart's line, as on the WebView chart.
+  static const closes = Color(0xFF2962FF);
+
   /// Oscillators: signal lines and the MACD histogram.
   static const signal = Color(0xFFFF6D00);
 
@@ -216,6 +219,7 @@ class CandlestickPanel extends StatelessWidget {
       from: history == null ? 0 : from,
       count: bars.length,
       indicators: indicators,
+      closes: size == BarSize.line,
     );
     final impulseConfig = indicators
         .where((i) => i.kind == IndicatorKind.impulse)
@@ -260,6 +264,9 @@ class CandlestickPanel extends StatelessWidget {
     // off the chart's left edge.
     // Bars shorter than a day get a label under each day instead.
     final intraday = size.intraday;
+    // On the Time chart the candles stay unseen under their line.
+    final asLine = size == BarSize.line;
+    final ink = asLine ? CandleInk.ink.withValues(alpha: 0) : CandleInk.ink;
     DateTime local(PriceBar b) => intraday ? b.day.toLocal() : b.day;
     final monthStarts = <int>[
       for (var i = 1; i < bars.length; i++)
@@ -330,11 +337,11 @@ class CandlestickPanel extends StatelessWidget {
                 ],
                 candlestickPainter: DefaultCandlestickPainter(
                   candlestickStyleProvider: (spot, _) => CandlestickStyle(
-                    lineColor: CandleInk.ink,
+                    lineColor: ink,
                     lineWidth: 1,
-                    bodyStrokeColor: CandleInk.ink,
+                    bodyStrokeColor: ink,
                     bodyStrokeWidth: 1,
-                    bodyFillColor: spot.isUp ? CandleInk.paper : CandleInk.ink,
+                    bodyFillColor: spot.isUp && !asLine ? CandleInk.paper : ink,
                     bodyWidth: body,
                     bodyRadius: 0,
                   ),
@@ -393,10 +400,11 @@ class CandlestickPanel extends StatelessWidget {
                           v.toStringAsFixed(math.max(2, _decimalsFor(step)));
                       return CandlestickTooltipItem(
                         '${switch (size) {
-                          BarSize.hour || BarSize.fourHours || BarSize.day => '',
                           BarSize.week => 'Week of ',
                           BarSize.month => 'Month of ',
                           BarSize.quarter => 'Quarter of ',
+                          BarSize.threeDays => 'From ',
+                          _ => '',
                         }}${chartDay(local(b))}${intraday ? ' ${chartTime(local(b))}' : ''}\n',
                         textStyle: style.copyWith(fontWeight: FontWeight.w600),
                         textAlign: TextAlign.left,
@@ -600,6 +608,7 @@ class _IndicatorLines {
     required int from,
     required int count,
     required List<IndicatorConfig> indicators,
+    bool closes = false,
   }) {
     final bars = <LineChartBarData>[];
     final fills = <BetweenBarsData>[];
@@ -641,6 +650,13 @@ class _IndicatorLines {
 
     void add(LineChartBarData l) {
       if (l.spots.isNotEmpty) bars.add(l);
+    }
+
+    // The Time chart: the closes take the candles' place.
+    if (closes) {
+      add(
+        line(_source(history, PriceSource.close), CandleInk.closes, width: 1.6),
+      );
     }
 
     void band(LineChartBarData upper, LineChartBarData lower, Color fill) {
@@ -879,7 +895,7 @@ class _VolumePainter extends CustomPainter {
   void paint(Canvas canvas, Size size) {
     final plotW = size.width - rightAxis;
     final top = math.max(
-      bars.fold<int>(0, (m, b) => math.max(m, b.volume)).toDouble(),
+      bars.fold<double>(0, (m, b) => math.max(m, b.volume.toDouble())),
       average.fold<double>(0, (m, v) => math.max(m, v ?? 0)),
     );
     if (top <= 0) return;

@@ -1,7 +1,7 @@
 import 'dart:async';
 
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Size, SizedBox, Text;
+import 'package:flutter/widgets.dart' show Offset, Size, SizedBox, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/clock.dart';
 import 'package:halia/domain/failures.dart';
@@ -20,6 +20,7 @@ import 'package:halia/injection.dart';
 import 'package:halia/presentation/bloc/stocks/chart_drawings_cubit.dart';
 import 'package:halia/domain/stocks/chart_drawing.dart';
 import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
+import 'package:halia/presentation/bloc/stocks/chart_intervals_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
 import 'package:halia/presentation/icons.dart';
@@ -49,8 +50,10 @@ void main() {
   final saved = <List<IndicatorConfig>>[];
 
   setUpAll(() {
+    registerFallbackValue(BarSize.day);
     registerFallbackValue(<IndicatorConfig>[]);
     registerFallbackValue(<IndicatorKind>{});
+    registerFallbackValue(<BarSize>{});
   });
   setUp(() {
     repo = _MockStockRepository();
@@ -61,6 +64,9 @@ void main() {
     saved.clear();
     when(() => settings.getChartIndicators())
         .thenAnswer((_) async => IndicatorConfig.starter);
+    when(() => settings.getChartIntervals())
+        .thenAnswer((_) async => BarSize.starters);
+    when(() => settings.saveChartIntervals(any())).thenAnswer((_) async {});
     when(() => settings.getChartFavourites())
         .thenAnswer((_) async => <IndicatorKind>{});
     when(() => settings.saveChartFavourites(any())).thenAnswer((_) async {});
@@ -73,6 +79,9 @@ void main() {
       )
       ..registerFactory<ChartIndicatorsCubit>(
         () => ChartIndicatorsCubit(settings),
+      )
+      ..registerFactory<ChartIntervalsCubit>(
+        () => ChartIntervalsCubit(settings),
       )
       ..registerFactory<ChartDrawingsCubit>(() => ChartDrawingsCubit(settings));
     when(() => settings.getChartDrawings(any()))
@@ -185,10 +194,109 @@ void main() {
     final (payload, panel) = (chart().payload, tpo());
     for (final close in ['4.42', '4.43']) {
       await price(close);
-      expect(chart().tick!['c'], double.parse(close));
+      expect(chart().tick!.single['c'], double.parse(close));
       expect(chart().payload, same(payload));
       expect(tpo(), same(panel));
     }
+  });
+
+  testWidgets('a coin has every interval, and the starred ones at hand', (
+    tester,
+  ) async {
+    final daily = sampleBars(end: DateTime(2026, 12, 23));
+    when(() => crypto.getDailyBars(any())).thenAnswer((_) async => daily);
+    // Two days of whatever is asked for.
+    when(() => crypto.getIntradayBars(any(), any())).thenAnswer((i) async {
+      final size = i.positionalArguments[1] as BarSize;
+      return [
+        for (var n = 2 * 24 * 3600 ~/ size.seconds!; n >= 0; n--)
+          PriceBar(
+            day: DateTime.utc(
+              2026,
+              12,
+              23,
+              12,
+            ).subtract(Duration(seconds: n * size.seconds!)),
+            open: Decimal.fromInt(4),
+            high: Decimal.fromInt(5),
+            low: Decimal.fromInt(3),
+            close: Decimal.fromInt(4),
+            volume: 0.5,
+          ),
+      ];
+    });
+    await Harness().pump(
+      tester,
+      location: '/crypto/BTCUSDT/chart',
+      size: const Size(1500, 900),
+    );
+    CandlestickPanel panel() =>
+        tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
+    Future<void> tap(Finder f) async {
+      await tester.tap(f);
+      await tester.pumpAndSettle();
+    }
+
+    // 2 hours is not a favourite: it is picked in the sheet, and the button
+    // then says it is on the chart.
+    expect(find.text('2h'), findsNothing);
+    await tap(find.text('More'));
+    expect(find.text('Select interval'), findsOneWidget);
+    await tap(find.bySemanticsLabel('2 hours'));
+    expect(find.text('Select interval'), findsNothing);
+    expect(find.text('2h'), findsOneWidget);
+    expect(find.text('2-HOUR CANDLES'), findsOneWidget);
+    expect(panel().bars, hasLength(2 * 12 + 1));
+    verify(() => crypto.getIntradayBars('BTCUSDT', BarSize.hour)).called(1);
+
+    // Edit keeps it beside the chart, and takes 5 minutes out.
+    await tap(find.text('2h'));
+    await tap(find.text('Edit'));
+    await tap(find.bySemanticsLabel('2 hours, add to favourites'));
+    await tap(find.bySemanticsLabel('5 minutes, remove from favourites'));
+    final kept = {...BarSize.starters, BarSize.twoHours}
+      ..remove(BarSize.fiveMinutes);
+    verify(() => settings.saveChartIntervals(kept)).called(1);
+    await tap(find.text('Done'));
+    await tester.tapAt(const Offset(200, 850));
+    await tester.pumpAndSettle();
+    expect(find.text('More'), findsOneWidget);
+    expect(find.bySemanticsLabel('2-hour timeframe'), findsOneWidget);
+    expect(find.bySemanticsLabel('5-minute timeframe'), findsNothing);
+
+    // Time is a line of 1-minute closes, opened on the last six hours.
+    await tap(find.bySemanticsLabel('Price timeframe'));
+    expect(find.text('PRICE LINE'), findsOneWidget);
+    expect(panel().size, BarSize.line);
+    expect(panel().bars, hasLength(6 * 60 + 1));
+    // A day of minutes is here too; a month of them isn't.
+    await tap(find.bySemanticsLabel('Last 1D'));
+    expect(panel().size, BarSize.line);
+    await tap(find.bySemanticsLabel('Last 1M'));
+    expect(panel().size, BarSize.day);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('every range can be read on a phone, however many stars', (
+    tester,
+  ) async {
+    when(() => settings.getChartIntervals())
+        .thenAnswer((_) async => BarSize.values.toSet());
+    when(() => crypto.getDailyBars(any()))
+        .thenAnswer((_) async => sampleBars(end: DateTime(2026, 12, 23)));
+    await Harness().pump(
+      tester,
+      location: '/crypto/BTCUSDT/chart',
+      size: const Size(390, 844),
+    );
+    for (final label in ['6H', '1Y', 'All', 'Time', '30m', '12h', '3D']) {
+      expect(find.text(label), findsOneWidget, reason: label);
+    }
+    await tester.ensureVisible(find.text('1Y'));
+    await tester.tap(find.text('1Y'));
+    await tester.pumpAndSettle();
+    expect(find.text('DAILY CANDLES'), findsOneWidget);
+    expect(tester.takeException(), isNull);
   });
 
   testWidgets('a coin has 1 and 4-hour candles; a stock has none', (
