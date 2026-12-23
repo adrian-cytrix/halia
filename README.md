@@ -94,7 +94,7 @@ Other platforms can be built from source (see *Getting started* below).
     area, histogram, columns or circles, and given a price line. You also
     set the precision and the labels on the price scale. Visibility picks
     the timeframes it shows on (daily, weekly, monthly, 3-month; 2.8.3, and
-    crypto's 1 and 4 hours; 2.8.14).
+    crypto's 1 and 4 hours; 3.0.0).
     Defaults, Cancel and Ok work as you'd expect. RAVI draws as columns by
     default (2.8.2).
   - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles,
@@ -123,9 +123,9 @@ Other platforms can be built from source (see *Getting started* below).
   its price and 24-hour change. Sort by most traded, gainers or losers, or
   search, and click a coin to open it in the same chart as the stocks, with
   the same studies, TPO and drawings. Its chart also has 1-hour and 4-hour
-  candles in your local time (2.8.14), about 4 and 16 months back. While a coin's
+  candles in your local time (3.0.0), about 4 and 16 months back. While a coin's
   chart is open its price and last candle are live, and the studies catch
-  up every 10 seconds (2.8.14). Prices only: it needs no Bitget account and places no trades.
+  up every 10 seconds (3.0.0). Prices only: it needs no Bitget account and places no trades.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.

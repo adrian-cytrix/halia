@@ -92,7 +92,7 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.14:** crypto charts have 1-hour and 4-hour
+            **New in 3.0.0:** crypto charts have 1-hour and 4-hour
             candles, in your local time, with every study, the TPO and
             your drawings. Pick 1H or 4H beside D, W, M and 3M.
             Reloading a chart's prices now keeps its timeframe.
