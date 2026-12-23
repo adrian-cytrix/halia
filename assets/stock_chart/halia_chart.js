@@ -1873,7 +1873,9 @@
   const navIcons = {
     left: '<path d="M14.5 6l-6 6 6 6"/>',
     out: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/>',
-    reset: '<path d="M7.8 6.6A7.5 7.5 0 1 0 12 4.5"/><path d="M12.6 1.2L8.4 4.6l4.2 3.4"/>',
+    reset:
+      '<g transform="translate(2.4 2.4) scale(0.8)"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8"/>' +
+      '<path d="M21 3v5h-5"/></g>',
     in: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7M12 8.5v7"/>',
     right: '<path d="M9.5 6l6 6-6 6"/>',
   };
