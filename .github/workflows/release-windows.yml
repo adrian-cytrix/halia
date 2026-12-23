@@ -92,7 +92,14 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.1.1:** the TPO is right on 1-hour and 4-hour crypto
+            **New in 3.2.0:** check a bank account against your statement.
+            Click a bank account in Wallet to open its ledger, with a running
+            balance, then choose Reconcile. Tick the records yourself, or let
+            Halia match them from a CSV, PDF, photo or pasted text, read on
+            your computer. This version updates your data file, and older
+            versions of Halia can't open it afterwards.
+
+            **3.1.1:** the TPO is right on 1-hour and 4-hour crypto
             charts. A weekly or monthly profile is now built from the
             candles on the chart, a letter for each, instead of only one
             letter a day, so its shape, POC and value area follow where
