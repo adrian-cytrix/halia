@@ -62,7 +62,9 @@ enum TpoPeriod {
 
   /// What one letter stands for: a trading day in a week or month profile,
   /// a week in a quarter and a month in a year, so long profiles keep a
-  /// readable number of letters.
+  /// readable number of letters. On candles shorter than a day a week or
+  /// month profile has a letter per candle instead (see
+  /// [MarketProfile.latest]).
   TpoPeriod? get letterUnit => switch (this) {
     TpoPeriod.week || TpoPeriod.month => null,
     TpoPeriod.quarter => TpoPeriod.week,
@@ -103,7 +105,7 @@ class MarketProfile {
   final int valueAreaLow;
   final int valueAreaHigh;
 
-  /// The month's bars, oldest first; letter i belongs to `days[i]`.
+  /// The period's bars, oldest first: days, or candles shorter than a day.
   final List<PriceBar> days;
 
   ProfileRow get poc => rows[pocIndex];
@@ -120,10 +122,11 @@ class MarketProfile {
   /// Usual share of letters the value area holds.
   static const valueAreaShare = 0.7;
 
-  /// Letters for up to 52 trading days: A–Z, then a–z.
-  static String letterFor(int dayIndex) => dayIndex < 26
-      ? String.fromCharCode(0x41 + dayIndex)
-      : String.fromCharCode(0x61 + (dayIndex - 26) % 26);
+  /// A–Z, then a–z, then round again.
+  static String letterFor(int index) {
+    final i = index % 52;
+    return String.fromCharCode(i < 26 ? 0x41 + i : 0x61 + i - 26);
+  }
 
   /// The starts of the [period]s [bars] cover, oldest first.
   static List<DateTime> periodsIn(List<PriceBar> bars, TpoPeriod period) {
@@ -151,6 +154,50 @@ class MarketProfile {
   }) =>
       forPeriod(bars, month, TpoPeriod.month, maxRows: maxRows, market: market);
 
+  /// The profiles of the latest [count] periods of [daily] bars, oldest
+  /// first.
+  ///
+  /// [candles] are the chart's own when they are shorter than a day. A week
+  /// or month they cover from its start is built from them, a letter per
+  /// candle: a day's range alone says nothing of where in it the time was
+  /// spent. An older one, and a quarter or year, is built from [daily].
+  static List<MarketProfile> latest(
+    List<PriceBar> daily,
+    TpoPeriod period, {
+    required int count,
+    List<PriceBar> candles = const [],
+    int? ticksPerRow,
+    double valueArea = valueAreaShare,
+    ChartMarket market = ChartMarket.pse,
+  }) {
+    final first = candles.firstOrNull?.day;
+    bool covered(DateTime start) {
+      if (first == null || period.letterUnit != null) return false;
+      // Candles are dated in UTC, and so are the days and weeks they make.
+      if (!first.isAfter(DateTime.utc(start.year, start.month, start.day))) {
+        return true;
+      }
+      // Newly listed: both start on the same day, inside the period.
+      final listed = daily.first.day;
+      return !listed.isBefore(start) &&
+          (first.year, first.month, first.day) ==
+              (listed.year, listed.month, listed.day);
+    }
+
+    final starts = periodsIn(daily, period);
+    return [
+      for (final s in starts.skip(math.max(0, starts.length - count)))
+        ?forPeriod(
+          covered(s) ? candles : daily,
+          s,
+          period,
+          ticksPerRow: ticksPerRow,
+          valueArea: valueArea,
+          market: market,
+        ),
+    ];
+  }
+
   /// Builds the profile of the [period] starting [start] (see
   /// [TpoPeriod.startOf]) from [bars], or null when no bar falls in it.
   ///
@@ -166,10 +213,12 @@ class MarketProfile {
     double valueArea = valueAreaShare,
     ChartMarket market = ChartMarket.pse,
   }) {
+    // Most bars are older: a quick look first, a day wide of [start] because
+    // candles shorter than a day are dated in UTC.
+    final near = start.subtract(const Duration(days: 1));
     final days = [
       for (final b in bars)
-        // Most bars are older: a quick look first.
-        if (!b.day.isBefore(start) && period.startOf(b.day) == start) b,
+        if (!b.day.isBefore(near) && period.startOf(b.day) == start) b,
     ]..sort((a, b) => a.day.compareTo(b.day));
     if (days.isEmpty) return null;
 
@@ -189,7 +238,7 @@ class MarketProfile {
     int rowOf(Decimal price) => ((price - base) / rowSize).floor().toInt();
     final rowCount = rowOf(high) + 1;
 
-    // One letter per day, or per week or month of a longer profile: a
+    // One letter per bar, or per week or month of a longer profile: a
     // row gets a unit's letter once if any of its days traded there.
     final unit = period.letterUnit;
     final units = <DateTime, int>{};
@@ -199,7 +248,8 @@ class MarketProfile {
           ? i
           : units.putIfAbsent(unit.startOf(b.day), () => units.length);
       final letter = letterFor(index);
-      for (var r = rowOf(b.low); r <= rowOf(b.high); r++) {
+      final top = rowOf(b.high);
+      for (var r = rowOf(b.low); r <= top; r++) {
         if (unit == null || letters[r].lastOrNull != letter) {
           letters[r].add(letter);
         }

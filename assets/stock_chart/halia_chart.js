@@ -1749,10 +1749,10 @@
 
     drawOver(target) {
       const s = this.style;
-      target.useMediaCoordinateSpace(({ context: ctx }) => {
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
         for (const p of this.profiles) {
           const sp = this.span(p);
-          if (!sp) continue;
+          if (!sp || sp.right < 0 || sp.left > mediaSize.width) continue;
           const y = (v) => this.series.priceToCoordinate(v);
           const widest = p.rows.reduce((m, r) => Math.max(m, r[1].length), 1);
           const y0 = y(0);
@@ -1772,15 +1772,32 @@
                 : r >= p.vaLow && r <= p.vaHigh
                   ? s.insideColor
                   : s.outsideColor;
-            if (s.mode === 'histogram') {
+            // Letters too small to read are drawn as bars instead.
+            if (s.mode === 'histogram' || (s.mode === 'letters' && fontSize < 6)) {
               ctx.fillStyle = color;
               ctx.fillRect(sp.left, top, letters.length * cellW, Math.max(1, rowH - 1));
+              continue;
+            }
+            // Blocks too small for their letter: the row in one go, since an
+            // hourly profile has a thousand of them.
+            if (s.mode !== 'letters' && fontSize < 6) {
+              const width = letters.length * cellW;
+              ctx.fillStyle = color;
+              ctx.fillRect(sp.left, top, width, rowH);
+              ctx.strokeStyle = paper;
+              ctx.lineWidth = cellW < 4 ? 0.3 : 0.6;
+              ctx.beginPath();
+              ctx.rect(sp.left, top, width, rowH);
+              for (let j = 1; j < letters.length; j++) {
+                ctx.moveTo(sp.left + j * cellW, top);
+                ctx.lineTo(sp.left + j * cellW, top + rowH);
+              }
+              ctx.stroke();
               continue;
             }
             for (let j = 0; j < letters.length; j++) {
               const x = sp.left + j * cellW;
               if (s.mode === 'letters') {
-                if (fontSize < 6) continue;
                 ctx.fillStyle = color;
                 ctx.font = `600 ${fontSize}px Geist, "Segoe UI", sans-serif`;
                 ctx.textAlign = 'center';

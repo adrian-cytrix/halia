@@ -1,3 +1,4 @@
+import 'package:halia/domain/stocks/chart_market.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/models/price_bar.dart';
 import 'package:halia/domain/money/money.dart';
@@ -181,5 +182,85 @@ void main() {
     )!;
     // Months A (October) and B (November).
     expect([for (final r in y.rows) r.letters.join()], ['AB', 'A', 'A']);
+  });
+
+  group('on candles shorter than a day', () {
+    Decimal d(num v) => Decimal.parse('$v');
+    PriceBar bar(DateTime day, num low, num high) => PriceBar(
+      day: day,
+      open: d(low),
+      high: d(high),
+      low: d(low),
+      close: d(high),
+      volume: 1,
+    );
+    // Two weeks from Monday 7 December. Each day reaches 1000 to 1100, but
+    // trades at 1050 for all but its first two 4-hour candles.
+    final daily = [
+      for (var i = 0; i < 14; i++) bar(DateTime(2026, 12, 7 + i), 1000, 1100),
+    ];
+    List<PriceBar> candles(DateTime from) => [
+      for (
+        var t = from;
+        t.isBefore(DateTime.utc(2026, 12, 21));
+        t = t.add(const Duration(hours: 4))
+      )
+        switch (t.hour) {
+          0 => bar(t, 1000, 1050),
+          4 => bar(t, 1050, 1100),
+          _ => bar(t, 1050, 1050),
+        },
+    ];
+    List<MarketProfile> weeks(
+      List<PriceBar> candles, {
+      TpoPeriod period = TpoPeriod.week,
+      List<PriceBar>? days,
+    }) => MarketProfile.latest(
+      days ?? daily,
+      period,
+      count: 2,
+      candles: candles,
+      market: ChartMarket.crypto,
+    );
+
+    test('a week has a letter per candle, and its POC where time went', () {
+      final all = weeks(candles(DateTime.utc(2026, 12, 7)));
+      expect([for (final p in all) p.days.length], [42, 42]);
+      for (final p in all) {
+        expect(p.poc.count, 42);
+        expect(p.poc.low <= d(1050) && d(1050) < p.poc.low + p.rowSize, isTrue);
+        expect(p.rows.first.count, 7);
+      }
+      // The daily bars alone can't tell: every row has every day.
+      expect(weeks(const []).last.rows.map((r) => r.count).toSet(), {7});
+    });
+
+    test('a week the candles start inside is built from daily bars', () {
+      final all = weeks(candles(DateTime.utc(2026, 12, 9)));
+      expect([for (final p in all) p.days.length], [7, 42]);
+      // Unless that is when the coin was listed.
+      final listed = weeks(
+        candles(DateTime.utc(2026, 12, 9, 8)),
+        days: daily.sublist(2),
+      );
+      expect([for (final p in listed) p.days.length], [28, 42]);
+    });
+
+    test('a quarter keeps a letter per week', () {
+      final q = weeks(
+        candles(DateTime.utc(2026, 12, 7)),
+        period: TpoPeriod.quarter,
+      ).single;
+      expect(q.poc.letters, ['A', 'B']);
+    });
+
+    test('letters go round after z', () {
+      expect(
+        [
+          for (final i in [0, 25, 26, 51, 52, 78]) MarketProfile.letterFor(i),
+        ],
+        ['A', 'Z', 'a', 'z', 'A', 'a'],
+      );
+    });
   });
 }

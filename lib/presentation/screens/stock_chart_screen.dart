@@ -234,13 +234,19 @@ class _Charts extends HookWidget {
       [indicatorState.items, barSize],
     );
     // One TPO profile per month (or week) for the latest periods, each
-    // built from that period's daily bars with the TPO's settings.
+    // built from that period's daily bars, or the chart's own candles when
+    // they are shorter than a day.
     final tpo = onChart.where((i) => i.kind == IndicatorKind.tpo).firstOrNull;
     final profiles = useMemoized(
       () => tpo == null
           ? const <MarketProfile>[]
-          : ChartPayload.profilesFor(bars, tpo, market: market),
-      [bars, tpo, market],
+          : ChartPayload.profilesFor(
+              bars,
+              tpo,
+              candles: barSize.intraday ? history : const [],
+              market: market,
+            ),
+      [bars, tpo, barSize.intraday ? history : null, market],
     );
     // What the TradingView chart draws: the whole history, opened on the
     // range.

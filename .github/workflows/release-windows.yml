@@ -92,7 +92,13 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.1.0:** a crypto heatmap. In Invest > Crypto, switch
+            **New in 3.1.1:** the TPO is right on 1-hour and 4-hour crypto
+            charts. A weekly or monthly profile is now built from the
+            candles on the chart, a letter for each, instead of only one
+            letter a day, so its shape, POC and value area follow where
+            the price spent its time.
+
+            **3.1.0:** a crypto heatmap. In Invest > Crypto, switch
             from List to Heatmap: each tile is a coin, sized by the USDT
             traded in 24 hours and coloured by its price change, with
             counts of coins up and down. Take BTC and ETH off to give the

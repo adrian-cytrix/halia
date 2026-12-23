@@ -557,7 +557,9 @@ abstract final class ChartPayload {
                 profile(p, at(p.days.first.day), at(p.days.last.day))
               else if ([
                     for (final b in p.days)
-                      if (firstOf.containsKey(b.day)) b.day,
+                      if (size.startOf(b.day) case final d
+                          when firstOf.containsKey(d))
+                        d,
                   ]
                   case [final first, ...] && [..., final last])
                 profile(p, firstOf[first]!, lastOf[last]!),
@@ -636,21 +638,17 @@ abstract final class ChartPayload {
   static List<MarketProfile> profilesFor(
     List<PriceBar> daily,
     IndicatorConfig c, {
+    List<PriceBar> candles = const [],
     ChartMarket market = ChartMarket.pse,
-  }) {
-    final starts = MarketProfile.periodsIn(daily, c.tpoPeriod);
-    return [
-      for (final s in starts.skip(math.max(0, starts.length - c.months)))
-        ?MarketProfile.forPeriod(
-          daily,
-          s,
-          c.tpoPeriod,
-          ticksPerRow: c.rowTicks == 0 ? null : c.rowTicks,
-          valueArea: c.valueArea / 100,
-          market: market,
-        ),
-    ];
-  }
+  }) => MarketProfile.latest(
+    daily,
+    c.tpoPeriod,
+    count: c.months,
+    candles: candles,
+    ticksPerRow: c.rowTicks == 0 ? null : c.rowTicks,
+    valueArea: c.valueArea / 100,
+    market: market,
+  );
 
   /// One profile for the page, over the bars at times [from] to [to].
   static Map<String, Object?> profile(MarketProfile p, String from, String to) {
