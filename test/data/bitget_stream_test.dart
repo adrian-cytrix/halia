@@ -72,6 +72,9 @@ String _push(String channel, DateTime at, String close) => json.encode({
   'ts': 1798030800000,
 });
 
+/// Enough for the client's space between two requests.
+const _spacing = Duration(milliseconds: 200);
+
 void main() {
   late _Sockets sockets;
   late List<CryptoLive> events;
@@ -122,6 +125,7 @@ void main() {
         ['candle1Dutc', 'candle1H'],
       );
       // The latest candles of both are fetched, in case one was missed.
+      async.elapse(_spacing);
       expect(fetches, 2);
       expect(events.whereType<CryptoLiveBars>(), hasLength(2));
 
@@ -189,7 +193,7 @@ void main() {
       async.elapse(const Duration(seconds: 1));
       expect(sockets.opened, hasLength(2));
       sub.cancel();
-      async.flushMicrotasks();
+      async.elapse(_spacing);
       expect(async.pendingTimers, isEmpty);
     });
   });
@@ -214,7 +218,7 @@ void main() {
       expect(sockets.opened.length, greaterThan(before));
       expect(sockets.opened[before].closed, isTrue);
       sub.cancel();
-      async.flushMicrotasks();
+      async.elapse(_spacing);
       expect(async.pendingTimers, isEmpty);
     });
   });
