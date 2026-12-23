@@ -104,4 +104,33 @@ void main() {
       isEmpty,
     );
   });
+
+  test('a file from before reconciliations opens with none', () async {
+    final dir = await Directory.systemTemp.createTemp('halia_upgrade_');
+    addTearDown(() => dir.delete(recursive: true));
+    final udb = UserDatabase()
+      ..directoryOverride = dir
+      ..strictIndexes = true;
+    final old = await Cocoon.open(
+      await udb.path(),
+      collections: [
+        for (final c in UserDatabase.collections)
+          if (!identical(c, reconciliations) && !identical(c, cleared_entries))
+            c,
+      ],
+      schemaVersion: 12,
+    );
+    await old.close();
+
+    final db = await udb.open();
+    addTearDown(db.close);
+    expect(
+      (await db
+              .collection(reconciliations)
+              .where(ReconciliationDoc$.accountId.isEqualTo('a1'))
+              .get())
+          .docs,
+      isEmpty,
+    );
+  });
 }

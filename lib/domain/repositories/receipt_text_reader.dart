@@ -13,7 +13,8 @@ abstract interface class ReceiptTextReader {
 /// Reads a receipt or payslip with the user's AI service and their own
 /// key: the file is sent to that service. Throws a Failure on errors.
 abstract interface class AiReceiptReader {
-  /// The model's answer to [prompt] about the file, as text.
+  /// The model's answer to [prompt] about the file, as text. [maxTokens]
+  /// caps its length where the service asks for a cap.
   Future<String> ask(
     Uint8List bytes, {
     required String mimeType,
@@ -21,5 +22,6 @@ abstract interface class AiReceiptReader {
     required AiProvider provider,
     required String apiKey,
     required String model,
+    int maxTokens = 2000,
   });
 }

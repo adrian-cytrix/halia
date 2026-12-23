@@ -8,23 +8,28 @@ import '../../domain/money/money.dart';
 import '../bloc/account/account_bloc.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
+import '../router/record_preset.dart';
 import '../router/routes.dart';
 import '../widgets/lookups.dart';
 
 class TransferScreen extends HookWidget {
-  const TransferScreen({super.key});
+  const TransferScreen({super.key, this.preset = const RecordPreset()});
+
+  /// Fields filled in ahead, e.g. from a bank statement line.
+  final RecordPreset preset;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<AccountBloc>().state;
     final accounts = watchAccounts(context);
-    final amount = useTextEditingController();
-    final fromId = useState<String?>(null);
-    final toId = useState<String?>(null);
+    String? given(String id) => id.isEmpty ? null : id;
+    final amount = useTextEditingController(text: preset.amount);
+    final fromId = useState<String?>(given(preset.accountId));
+    final toId = useState<String?>(given(preset.toAccountId));
     final amountError = useState<String?>(null);
     final pickError = useState<String?>(null);
-    final note = useTextEditingController();
-    final date = useState(DateTime.now());
+    final note = useTextEditingController(text: preset.note);
+    final date = useState(preset.date ?? DateTime.now());
 
     if (state is AccountLoading) {
       return const MinimalScaffold(

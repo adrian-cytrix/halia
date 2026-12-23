@@ -27,6 +27,7 @@ class HttpAiReceiptReader implements AiReceiptReader {
     required AiProvider provider,
     required String apiKey,
     required String model,
+    int maxTokens = 2000,
   }) async {
     final request = buildRequest(
       bytes,
@@ -35,6 +36,7 @@ class HttpAiReceiptReader implements AiReceiptReader {
       provider: provider,
       apiKey: apiKey,
       model: model,
+      maxTokens: maxTokens,
     );
     final json = await sendProviderRequest(_http, provider, request);
     return providerFormat(provider).parse(json).text;
@@ -48,6 +50,7 @@ class HttpAiReceiptReader implements AiReceiptReader {
     required AiProvider provider,
     required String apiKey,
     required String model,
+    int maxTokens = 2000,
   }) {
     final data = base64Encode(bytes);
     final isPdf = mimeType == 'application/pdf';
@@ -62,7 +65,7 @@ class HttpAiReceiptReader implements AiReceiptReader {
           },
           {
             'model': model,
-            'max_tokens': 2000,
+            'max_tokens': maxTokens,
             'messages': [
               {
                 'role': 'user',

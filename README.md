@@ -32,6 +32,10 @@ Other platforms can be built from source (see *Getting started* below).
 - **Expenses, income and transfers** across your bank, e-wallet and cash
   accounts, with editable categories and a searchable history. Pick a
   wallet on History or Analytics to see only that account (2.7.7).
+- **Bank ledger and reconciliation**: open a bank account for its ledger with
+  a running balance, then check it against your statement. Tick records by
+  hand, or let Halia match them from a CSV, PDF (locked ones too), photo or
+  pasted text, read on your device.
 - **Receipts and payslips**: attach photos or PDFs to any expense or income
   (or take a photo on a phone), open them from the record, and spot them in
   History by the paperclip.

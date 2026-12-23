@@ -39,8 +39,10 @@ import 'data/repositories/cocoon_category_repositories.dart' as _i714;
 import 'data/repositories/cocoon_expense_repository.dart' as _i730;
 import 'data/repositories/cocoon_income_repository.dart' as _i444;
 import 'data/repositories/cocoon_loan_repository.dart' as _i10;
+import 'data/repositories/cocoon_reconciliation_repository.dart' as _i400;
 import 'data/repositories/cocoon_settings_repository.dart' as _i939;
 import 'data/repositories/cocoon_stock_repository.dart' as _i704;
+import 'data/statements/pdf_statement_reader.dart' as _i420;
 import 'domain/clock.dart' as _i302;
 import 'domain/repositories/account_repository.dart' as _i241;
 import 'domain/repositories/asset_repository.dart' as _i449;
@@ -53,8 +55,10 @@ import 'domain/repositories/expense_repository.dart' as _i176;
 import 'domain/repositories/income_repository.dart' as _i940;
 import 'domain/repositories/loan_repository.dart' as _i1073;
 import 'domain/repositories/receipt_text_reader.dart' as _i411;
+import 'domain/repositories/reconciliation_repository.dart' as _i16;
 import 'domain/repositories/session_gateway.dart' as _i954;
 import 'domain/repositories/settings_repository.dart' as _i175;
+import 'domain/repositories/statement_file_reader.dart' as _i765;
 import 'domain/repositories/stock_repository.dart' as _i729;
 import 'presentation/bloc/account/account_bloc.dart' as _i559;
 import 'presentation/bloc/asset/asset_bloc.dart' as _i997;
@@ -65,6 +69,8 @@ import 'presentation/bloc/category/category_bloc.dart' as _i117;
 import 'presentation/bloc/expense/expense_bloc.dart' as _i479;
 import 'presentation/bloc/income/income_bloc.dart' as _i109;
 import 'presentation/bloc/income/income_category_bloc.dart' as _i123;
+import 'presentation/bloc/ledger/ledger_bloc.dart' as _i478;
+import 'presentation/bloc/ledger/statement_import_cubit.dart' as _i126;
 import 'presentation/bloc/loan/loan_bloc.dart' as _i535;
 import 'presentation/bloc/mcp/mcp_server_cubit.dart' as _i502;
 import 'presentation/bloc/receipt/receipt_scan_cubit.dart' as _i1041;
@@ -91,6 +97,9 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i302.Clock>(() => appModule.clock);
     gh.lazySingleton<_i558.FlutterSecureStorage>(() => appModule.secureStorage);
     gh.lazySingleton<_i399.SocketOpener>(() => _i399.SocketOpener());
+    gh.lazySingleton<_i765.StatementFileReader>(
+      () => _i420.PdfStatementReader(),
+    );
     gh.lazySingleton<_i106.AiChatClient>(
       () => _i763.HttpAiChatClient(gh<_i519.Client>()),
     );
@@ -126,6 +135,15 @@ extension GetItInjectableX on _i174.GetIt {
     );
     gh.factory<_i809.ChartIndicatorsCubit>(
       () => _i809.ChartIndicatorsCubit(gh<_i175.SettingsRepository>()),
+    );
+    gh.factory<_i126.StatementImportCubit>(
+      () => _i126.StatementImportCubit(
+        gh<_i765.StatementFileReader>(),
+        gh<_i411.ReceiptTextReader>(),
+        gh<_i411.AiReceiptReader>(),
+        gh<_i106.AssistantSettingsRepository>(),
+        gh<_i302.Clock>(),
+      ),
     );
     gh.lazySingleton<_i255.SessionCubit>(
       () => _i255.SessionCubit(gh<_i954.SessionGateway>()),
@@ -222,6 +240,12 @@ extension GetItInjectableX on _i174.GetIt {
         gh.lazySingleton<_i175.SettingsRepository>(
           () => _i939.CocoonSettingsRepository(gh<_i816.Cocoon>()),
         );
+        gh.lazySingleton<_i16.ReconciliationRepository>(
+          () => _i400.CocoonReconciliationRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+          ),
+        );
         gh.factory<_i590.AttachmentBloc>(
           () => _i590.AttachmentBloc(
             gh<_i620.AttachmentRepository>(),
@@ -290,6 +314,16 @@ extension GetItInjectableX on _i174.GetIt {
         );
         gh.factory<_i109.IncomeBloc>(
           () => _i109.IncomeBloc(gh<_i940.IncomeRepository>()),
+        );
+        gh.factory<_i478.LedgerBloc>(
+          () => _i478.LedgerBloc(
+            gh<_i241.AccountRepository>(),
+            gh<_i176.ExpenseRepository>(),
+            gh<_i940.IncomeRepository>(),
+            gh<_i1073.LoanRepository>(),
+            gh<_i729.StockRepository>(),
+            gh<_i16.ReconciliationRepository>(),
+          ),
         );
         gh.factory<_i502.McpServerCubit>(
           () => _i502.McpServerCubit(

@@ -9,6 +9,8 @@ import '../../domain/models/transfer.dart';
 import '../../domain/money/money.dart';
 import '../../domain/repositories/account_repository.dart';
 import '../cocoon/docs/account_doc.dart';
+import '../cocoon/docs/cleared_entry_doc.dart';
+import '../cocoon/docs/reconciliation_doc.dart';
 import '../cocoon/docs/transfer_doc.dart';
 import '../core/storage_guard.dart';
 import '../mappers/account_mapper.dart';
@@ -60,7 +62,26 @@ final class CocoonAccountRepository implements AccountRepository {
 
   @override
   Future<void> deleteAccount(String accountId) =>
-      guardStorage('deleteAccount', () => _accounts.doc(accountId).delete());
+      guardStorage('deleteAccount', () async {
+        // Its reconciliations mean nothing without it. Records stay.
+        final statements = await _db
+            .collection(reconciliations)
+            .where(ReconciliationDoc$.accountId.isEqualTo(accountId))
+            .get();
+        final ticks = await _db
+            .collection(cleared_entries)
+            .where(ClearedEntryDoc$.accountId.isEqualTo(accountId))
+            .get();
+        final batch = _db.batch();
+        for (final s in statements.docs) {
+          batch.delete(s.ref);
+        }
+        for (final s in ticks.docs) {
+          batch.delete(s.ref);
+        }
+        batch.delete(_accounts.doc(accountId));
+        await batch.commit();
+      });
 
   @override
   Future<void> transfer({

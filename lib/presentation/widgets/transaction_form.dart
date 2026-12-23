@@ -15,6 +15,7 @@ import '../bloc/loan/loan_bloc.dart';
 import '../bloc/receipt/receipt_scan_cubit.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
+import '../router/record_preset.dart';
 import '../router/routes.dart';
 import '../screens/assets_screen.dart' show lifeYearsText, parseLifeYears;
 import 'attachments_field.dart';
@@ -72,7 +73,7 @@ class TransactionForm extends HookWidget {
     this.initial,
     this.onDelete,
     this.presetLoanId = '',
-    this.presetNote = '',
+    this.preset = const RecordPreset(),
     this.recordId,
   });
 
@@ -85,7 +86,9 @@ class TransactionForm extends HookWidget {
 
   /// For a new expense started from a loan: the lender paid it directly.
   final String presetLoanId;
-  final String presetNote;
+
+  /// Fields filled in ahead on a new record.
+  final RecordPreset preset;
 
   /// The expense or income being edited, whose stored files are listed;
   /// null for a new one.
@@ -104,12 +107,12 @@ class TransactionForm extends HookWidget {
 
     final amount = useTextEditingController(
       text: initial == null
-          ? ''
+          ? preset.amount
           : initial!.amount.amount.toStringAsFixed(
               initial!.amount.currency.scale,
             ),
     );
-    final note = useTextEditingController(text: initial?.note ?? presetNote);
+    final note = useTextEditingController(text: initial?.note ?? preset.note);
     final categoryId = useState(
       initial?.categoryId ??
           (presetLoanId.isEmpty ? null : loanCategory(categories)?.id) ??
@@ -117,14 +120,17 @@ class TransactionForm extends HookWidget {
               .firstWhere((c) => !c.hidden, orElse: () => categories.first)
               .id,
     );
-    final accountId = useState<String?>(initial?.accountId);
+    final accountId = useState<String?>(
+      initial?.accountId ??
+          (preset.accountId.isEmpty ? null : preset.accountId),
+    );
     final budgetId = useState(initial?.budgetId ?? '');
     // The loan whose lender paid this expense directly; empty when the
     // user paid from an account. Repayments are loan entries, not expenses.
     final lender = useState(
       initial?.paidByLender == true ? initial!.loanId : presetLoanId,
     );
-    final date = useState(initial?.date ?? DateTime.now());
+    final date = useState(initial?.date ?? preset.date ?? DateTime.now());
     final amountError = useState<String?>(null);
     final accountError = useState<String?>(null);
     final initialLife = initial?.assetLifeMonths ?? 0;

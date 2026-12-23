@@ -6,15 +6,22 @@ import '../../domain/models/expense.dart';
 import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/expense/expense_bloc.dart';
 import 'assets_screen.dart';
+import '../router/record_preset.dart';
 import '../widgets/lookups.dart';
 import '../widgets/transaction_form.dart';
 
 class AddExpenseScreen extends StatelessWidget {
-  const AddExpenseScreen({super.key, this.loanId = '', this.note = ''});
+  const AddExpenseScreen({
+    super.key,
+    this.loanId = '',
+    this.preset = const RecordPreset(),
+  });
 
   /// Set when started from a loan's screen.
   final String loanId;
-  final String note;
+
+  /// Fields filled in ahead, e.g. from a bank statement line.
+  final RecordPreset preset;
 
   @override
   Widget build(BuildContext context) {
@@ -23,7 +30,7 @@ class AddExpenseScreen extends StatelessWidget {
       title: 'New expense',
       isExpense: true,
       presetLoanId: loanId,
-      presetNote: note,
+      preset: preset,
       categories: categories,
       // Saves the expense and debits the account in one transaction.
       onSave: (d, files) {
