@@ -21,7 +21,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: daily.length - 60,
-      daily: daily,
       indicators: const [],
       key: 'NIKL-1',
     );
@@ -47,7 +46,6 @@ void main() {
       final p = ChartPayload.build(
         history: daily,
         start: 0,
-        daily: daily,
         indicators: const [
           IndicatorConfig(id: 1, kind: IndicatorKind.sma, length: 20),
           IndicatorConfig(id: 2, kind: IndicatorKind.ichimoku),
@@ -73,7 +71,6 @@ void main() {
       history: months,
       start: 0,
       size: BarSize.month,
-      daily: daily,
       indicators: [
         IndicatorConfig.defaults(
           IndicatorKind.ichimoku,
@@ -103,7 +100,7 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      daily: daily,
+      profiles: ChartPayload.profilesFor(daily, tpo),
       indicators: const [tpo],
       key: '',
     );
@@ -123,7 +120,10 @@ void main() {
       history: weeks,
       start: 0,
       size: BarSize.week,
-      daily: daily,
+      profiles: ChartPayload.profilesFor(
+        daily,
+        tpo.copyWith(tpoPeriod: TpoPeriod.week, months: 1),
+      ),
       indicators: [tpo.copyWith(tpoPeriod: TpoPeriod.week, months: 1)],
       key: '',
     );
@@ -145,18 +145,23 @@ void main() {
           volume: 5,
         ),
     ];
+    const tpo = IndicatorConfig(
+      id: 1,
+      kind: IndicatorKind.tpo,
+      tpoPeriod: TpoPeriod.week,
+      months: 3,
+    );
     final p = ChartPayload.build(
       history: hours,
       start: 0,
       size: BarSize.hour,
-      daily: daily,
+      profiles: ChartPayload.profilesFor(
+        daily,
+        tpo,
+        market: ChartMarket.crypto,
+      ),
       indicators: const [
-        IndicatorConfig(
-          id: 1,
-          kind: IndicatorKind.tpo,
-          tpoPeriod: TpoPeriod.week,
-          months: 3,
-        ),
+        tpo,
         IndicatorConfig(id: 2, kind: IndicatorKind.ichimoku),
       ],
       key: '',
@@ -207,7 +212,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      daily: daily,
       indicators: const [IndicatorConfig(id: 1, kind: IndicatorKind.impulse)],
       key: '',
     );
@@ -227,7 +231,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      daily: daily,
       indicators: [
         d(IndicatorKind.macd, 1),
         d(IndicatorKind.rsi, 2),
@@ -356,7 +359,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      daily: daily,
       indicators: [
         for (final (i, k) in [
           IndicatorKind.wma,
@@ -423,7 +425,6 @@ void main() {
         ChartPayload.build(
           history: daily,
           start: 0,
-          daily: daily,
           indicators: indicators,
           key: '',
         );

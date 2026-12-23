@@ -1420,13 +1420,37 @@
 
   // ---- Bands (Bollinger fill, Ichimoku cloud) -------------------------
 
+  // The first and last of n points, oldest first, to draw on a pane [width]
+  // wide: the ones on it and one more on each side. xAt gives a point's x,
+  // or null after the chart's last bar.
+  function onScreen(n, xAt, width) {
+    const firstPast = (edge) => {
+      let lo = 0;
+      let hi = n;
+      while (lo < hi) {
+        const mid = (lo + hi) >> 1;
+        const x = xAt(mid);
+        if (x === null || x > edge) hi = mid;
+        else lo = mid + 1;
+      }
+      return lo;
+    };
+    return [Math.max(0, firstPast(0) - 1), Math.min(n - 1, firstPast(width))];
+  }
+
   class BandPrimitive {
     constructor(upper, lower, colorUp, colorDown) {
-      this.upper = upper; // [{time, value}]
-      this.lower = lower;
+      this.set(upper, lower);
       this.colorUp = colorUp;
       this.colorDown = colorDown || colorUp;
       this._views = [{ zOrder: () => 'bottom', renderer: () => this }];
+    }
+    // Both lines as [{time, value}]; kept where both have a value.
+    set(upper, lower) {
+      const low = new Map(lower.map((p) => [p.time, p.value]));
+      this.points = upper
+        .filter((p) => low.has(p.time))
+        .map((p) => ({ time: p.time, upper: p.value, lower: low.get(p.time) }));
     }
     attached(p) {
       this.chart = p.chart;
@@ -1438,18 +1462,18 @@
     draw(target) {
       const ts = this.chart.timeScale();
       const s = this.series;
-      const lower = new Map(this.lower.map((p) => [p.time, p.value]));
-      const pts = [];
-      for (const p of this.upper) {
-        if (!lower.has(p.time)) continue;
-        const x = ts.timeToCoordinate(p.time);
-        const yu = s.priceToCoordinate(p.value);
-        const yl = s.priceToCoordinate(lower.get(p.time));
-        if (x === null || yu === null || yl === null) continue;
-        pts.push({ x, yu, yl, up: p.value >= lower.get(p.time) });
-      }
-      if (pts.length < 2) return;
-      target.useMediaCoordinateSpace(({ context: ctx }) => {
+      const all = this.points;
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        const [from, to] = onScreen(all.length, (i) => ts.timeToCoordinate(all[i].time), mediaSize.width);
+        const pts = [];
+        for (let i = from; i <= to; i++) {
+          const p = all[i];
+          const x = ts.timeToCoordinate(p.time);
+          const yu = s.priceToCoordinate(p.upper);
+          const yl = s.priceToCoordinate(p.lower);
+          if (x === null || yu === null || yl === null) continue;
+          pts.push({ x, yu, yl, up: p.upper >= p.lower });
+        }
         for (let i = 1; i < pts.length; i++) {
           const a = pts[i - 1];
           const b = pts[i];
@@ -1571,8 +1595,13 @@
 
   class ImpulsePrimitive {
     constructor(data) {
-      this.data = data; // {up, flat, down, labels, rows: [{t, r: [4]}]}
+      this.set(data);
       this._views = [{ zOrder: () => 'top', renderer: () => this }];
+    }
+    // {up, flat, down, labels, rows: [{t, r: [5]}]}
+    set(data) {
+      this.data = data;
+      this.times = data.rows.map((r) => libTime(r.t));
     }
     attached(p) {
       this.chart = p.chart;
@@ -1590,8 +1619,11 @@
         const rowH = (mediaSize.height - 4) / n;
         const w = Math.max(1, spacing * 0.8);
         const gap = rowH > 6 ? 1.5 : 0.5;
-        for (const bar of d.rows) {
-          const x = ts.timeToCoordinate(libTime(bar.t));
+        const xAt = (i) => ts.timeToCoordinate(this.times[i]);
+        const [from, to] = onScreen(d.rows.length, xAt, mediaSize.width);
+        for (let i = from; i <= to; i++) {
+          const bar = d.rows[i];
+          const x = xAt(i);
           if (x === null || x < -w || x > mediaSize.width + w) continue;
           for (let r = 0; r < n; r++) {
             const v = bar.r[r];
@@ -2089,8 +2121,7 @@
   function refresh(payload) {
     (payload.lines || []).forEach((l, i) => lines[i].setData(plotData(l)));
     (payload.bands || []).forEach((b, i) => {
-      bands[i].upper = bandData(b.upper);
-      bands[i].lower = bandData(b.lower);
+      bands[i].set(bandData(b.upper), bandData(b.lower));
     });
     if (volume) {
       if (volume.bars) volume.bars.setData(volumeData(payload.bars, payload.volume.color));
@@ -2098,7 +2129,7 @@
     }
     if (impulse) {
       impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
-      impulseBlocks.data = payload.impulse;
+      impulseBlocks.set(payload.impulse);
     }
     let n = 0;
     filledPanes(payload).forEach((p, i) => {

@@ -52,7 +52,6 @@ void main() {
     Map<String, Object?> payload(ChartMarket market) => ChartPayload.build(
       history: bars,
       start: 0,
-      daily: bars,
       indicators: [
         IndicatorConfig.defaults(IndicatorKind.ichimoku, 1, 0xFF000000),
       ],
@@ -78,7 +77,6 @@ void main() {
           ),
       ],
       start: 0,
-      daily: bars,
       indicators: [IndicatorConfig.defaults(IndicatorKind.macd, 1, 0xFF000000)],
       key: 'k',
       market: ChartMarket.crypto,

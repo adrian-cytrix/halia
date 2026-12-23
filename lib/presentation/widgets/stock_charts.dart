@@ -1249,6 +1249,8 @@ class TpoPanel extends StatelessWidget {
               ),
             ),
           ),
+          // Not animated: that would lay out every letter for each frame.
+          duration: Duration.zero,
         );
         if (c.hasBoundedHeight) return chart;
         return SizedBox(height: rows.length * rowHeight + 8, child: chart);

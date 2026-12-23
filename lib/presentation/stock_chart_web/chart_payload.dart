@@ -24,15 +24,15 @@ abstract final class ChartPayload {
   /// [history] is every bar at the chart's bar [size] (daily, weekly,
   /// monthly or quarterly),
   /// oldest first, so the user can scroll back; the chart opens on the bars
-  /// from `history[start]`. [daily] is the daily series the TPO profiles are
-  /// built from. [key] changes when the chart should reset its zoom (a new
+  /// from `history[start]`. [profiles] are the TPO's, from [profilesFor].
+  /// [key] changes when the chart should reset its zoom (a new
   /// range or bar size). [utcOffset] is how far the user's clock is ahead of
   /// UTC: bars shorter than a day are shown in local time.
   static Map<String, Object?> build({
     required List<PriceBar> history,
     required int start,
     BarSize size = BarSize.day,
-    required List<PriceBar> daily,
+    List<MarketProfile> profiles = const [],
     required List<IndicatorConfig> indicators,
     required String key,
     String title = '',
@@ -80,7 +80,7 @@ abstract final class ChartPayload {
     Map<String, Object?>? volume;
     Map<String, Object?>? tpo;
     Map<String, Object?>? impulse;
-    var profiles = <Map<String, Object?>>[];
+    var tpoProfiles = <Map<String, Object?>>[];
     final panes = <Map<String, Object?>>[];
     final markers = <Map<String, Object?>>[];
     final opens = [for (final b in history) b.open.toDouble()];
@@ -551,8 +551,8 @@ abstract final class ChartPayload {
               lastOf[d] = times[i];
             }
           }
-          profiles = [
-            for (final p in profilesFor(daily, c, market: market))
+          tpoProfiles = [
+            for (final p in profiles)
               if (!size.intraday)
                 profile(p, at(p.days.first.day), at(p.days.last.day))
               else if ([
@@ -607,7 +607,7 @@ abstract final class ChartPayload {
       'lines': lines,
       'bands': bands,
       'volume': volume,
-      'profiles': profiles,
+      'profiles': tpoProfiles,
       'tpo': tpo,
       'impulse': impulse,
       'panes': panes,

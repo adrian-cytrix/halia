@@ -31,7 +31,6 @@ void main() {
     final p = ChartPayload.build(
       history: daily,
       start: 0,
-      daily: daily,
       indicators: [
         d(IndicatorKind.ema, 1, 0xFFFF9800),
         d(IndicatorKind.rsi, 2, 0xFF7E57C2),

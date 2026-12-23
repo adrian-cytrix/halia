@@ -224,13 +224,14 @@ class _Charts extends HookWidget {
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
     // The indicators on: the ones set to show at this timeframe, as in
-    // each indicator's Visibility tab.
+    // each indicator's Visibility tab. Keyed on the stored list: `visible`
+    // is a new one every time, which would redo every study on every price.
     final onChart = useMemoized(
       () => [
         for (final i in indicatorState.visible)
           if (i.shownOn(barSize)) i,
       ],
-      [indicatorState.visible, barSize],
+      [indicatorState.items, barSize],
     );
     // One TPO profile per month (or week) for the latest periods, each
     // built from that period's daily bars with the TPO's settings.
@@ -248,14 +249,23 @@ class _Charts extends HookWidget {
         history: history,
         start: start,
         size: barSize,
-        daily: bars,
+        profiles: profiles,
         indicators: onChart,
         key: '$symbol-$rangeLabel-${barSize.name}',
         title: '$symbol · ${barSize.adjective}',
         market: market,
         utcOffset: utcOffset,
       ),
-      [market, history, start, barSize, bars, onChart, rangeLabel, utcOffset],
+      [
+        market,
+        history,
+        start,
+        barSize,
+        profiles,
+        onChart,
+        rangeLabel,
+        utcOffset,
+      ],
     );
     // The legend's values: the bar under the crosshair, else the latest.
     final readout = useMemoized(
@@ -403,6 +413,7 @@ class _Charts extends HookWidget {
                     onEscape: () => setFull(false),
                     onHover: (t) => hover.value = t,
                     square: square,
+                    covered: isFull.value && !square,
                     fallback: (_) => CandlestickPanel(
                       bars: shown,
                       history: history,
@@ -607,7 +618,7 @@ class _Summary extends StatelessWidget {
   }
 }
 
-class _TpoSection extends StatelessWidget {
+class _TpoSection extends HookWidget {
   const _TpoSection({required this.state, this.height});
 
   final StockChartLoaded state;
@@ -622,6 +633,12 @@ class _TpoSection extends StatelessWidget {
     final at = months.indexOf(state.month);
     final profile = state.profile;
     final cubit = context.read<StockChartCubit>();
+    // The same widget until the profile changes, so a live price doesn't
+    // draw its hundreds of letters again.
+    final panel = useMemoized(
+      () => profile == null ? null : TpoPanel(profile: profile),
+      [profile],
+    );
     final note = profile == null
         ? null
         : 'POC ${_price(state.market, profile.pocPrice)} · value area '
@@ -672,7 +689,7 @@ class _TpoSection extends StatelessWidget {
             padding: MinimalInsets.horizontal16Vertical8,
             child: SizedBox(
               height: height == null ? null : math.max(0, height! - 40),
-              child: TpoPanel(profile: profile),
+              child: panel,
             ),
           ),
           Padding(
