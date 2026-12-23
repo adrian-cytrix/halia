@@ -301,7 +301,7 @@ List<double?> rsi(List<double> values, int n) {
 /// RAVI (Range Action Verification Index): how far the [fast] SMA is above
 /// the [slow] one, in percent of the slow one: `100 * (fast - slow) /
 /// |slow|`. Signed (no abs on top), so it is below zero while the fast SMA
-/// is under the slow one. Beyond about ±3 the stock is trending; between,
+/// is under the slow one. Far from zero the stock is trending; near it,
 /// ranging.
 List<double?> ravi(List<double> values, {int fast = 7, int slow = 65}) {
   assert(fast > 0 && slow > 0 && fast < slow);

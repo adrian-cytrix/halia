@@ -534,7 +534,7 @@ void main() {
     // Style: each plot with its own checkbox, colour and plot type.
     await tap(find.text('Style'));
     expect(find.text('RSI-based MA'), findsOneWidget);
-    expect(find.text('Upper band 70'), findsOneWidget);
+    expect(find.text('Upper band'), findsOneWidget);
     expect(find.text('Background fill'), findsOneWidget);
     expect(find.text('Labels on price scale'), findsOneWidget);
     await tap(find.bySemanticsLabel('RSI-based MA'));
@@ -557,7 +557,7 @@ void main() {
 
     // Cancel puts back what was there when the sheet opened.
     await tap(find.text('Style'));
-    await tap(find.bySemanticsLabel('Lower band 30'));
+    await tap(find.bySemanticsLabel('Lower band'));
     expect(current().styles['lowerBand']?.visible, isFalse);
     await tap(find.text('Cancel'));
     expect(current(), rsi);
@@ -570,6 +570,51 @@ void main() {
     await tap(find.text('Ok'));
     expect(current().onDaily, isFalse);
     expect([for (final i in panel().indicators) i.kind], [IndicatorKind.sma]);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a band level can be typed, and Defaults puts it back', (
+    tester,
+  ) async {
+    final rsi = IndicatorConfig.defaults(IndicatorKind.rsi, 1, 0xFF7E57C2);
+    when(() => settings.getChartIndicators()).thenAnswer((_) async => [rsi]);
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => sampleBars());
+    await Harness().pump(
+      tester,
+      location: '/stocks/NIKL/chart',
+      size: const Size(1500, 900),
+    );
+    Finder field(String text) => find.widgetWithText(MinimalTextField, text);
+    await tester.tap(find.bySemanticsLabel('RSI 14 settings'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Style'));
+    await tester.pumpAndSettle();
+    await tester.enterText(field('70'), '80.5');
+    await tester.pumpAndSettle();
+    expect(saved.last.single.styles['upperBand']?.level, 80.5);
+    final chart = tester.widget<TradingViewChart>(
+      find.byType(TradingViewChart),
+    );
+    expect(((chart.payload['panes']! as List).single as Map)['levels'], [
+      80.5,
+      50,
+      30,
+    ]);
+
+    // Under the lower band: said, and not saved.
+    await tester.enterText(field('80.5'), '20');
+    await tester.pumpAndSettle();
+    expect(
+      find.text('The upper level must be above the lower one.'),
+      findsOneWidget,
+    );
+    expect(saved.last.single.styles['upperBand']?.level, 80.5);
+
+    await tester.ensureVisible(find.text('Defaults'));
+    await tester.tap(find.text('Defaults'));
+    await tester.pumpAndSettle();
+    expect(saved.last.single, rsi);
+    expect(field('70'), findsOneWidget);
     expect(tester.takeException(), isNull);
   });
 

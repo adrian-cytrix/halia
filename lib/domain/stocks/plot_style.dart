@@ -108,6 +108,7 @@ class PlotStyle extends Equatable {
     this.dash,
     this.type,
     this.priceLine,
+    this.level,
   });
 
   final bool? visible;
@@ -117,13 +118,17 @@ class PlotStyle extends Equatable {
   final PlotType? type;
   final bool? priceLine;
 
+  /// Where a level plot sits, such as 80 instead of RSI's 70.
+  final double? level;
+
   bool get isEmpty =>
       visible == null &&
       color == null &&
       width == null &&
       dash == null &&
       type == null &&
-      priceLine == null;
+      priceLine == null &&
+      level == null;
 
   PlotStyle copyWith({
     bool? visible,
@@ -132,6 +137,7 @@ class PlotStyle extends Equatable {
     LineDash? dash,
     PlotType? type,
     bool? priceLine,
+    double? level,
   }) => PlotStyle(
     visible: visible ?? this.visible,
     color: color ?? this.color,
@@ -139,6 +145,7 @@ class PlotStyle extends Equatable {
     dash: dash ?? this.dash,
     type: type ?? this.type,
     priceLine: priceLine ?? this.priceLine,
+    level: level ?? this.level,
   );
 
   Map<String, Object> toJson() => {
@@ -148,6 +155,7 @@ class PlotStyle extends Equatable {
     'dash': ?dash?.name,
     'type': ?type?.name,
     'priceLine': ?priceLine,
+    'level': ?level,
   };
 
   static PlotStyle fromJson(Object? json) {
@@ -159,9 +167,18 @@ class PlotStyle extends Equatable {
       dash: LineDash.values.asNameMap()[json['dash']],
       type: PlotType.values.asNameMap()[json['type']],
       priceLine: json['priceLine'] as bool?,
+      level: (json['level'] as num?)?.toDouble(),
     );
   }
 
   @override
-  List<Object?> get props => [visible, color, width, dash, type, priceLine];
+  List<Object?> get props => [
+    visible,
+    color,
+    width,
+    dash,
+    type,
+    priceLine,
+    level,
+  ];
 }
