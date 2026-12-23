@@ -1,0 +1,23 @@
+import 'package:injectable/injectable.dart';
+
+import '../../domain/clock.dart';
+import '../../domain/models/crypto_board.dart';
+import '../../domain/models/price_bar.dart';
+import '../../domain/repositories/crypto_repository.dart';
+import '../core/bitget_client.dart';
+
+@LazySingleton(as: CryptoRepository)
+final class BitgetCryptoRepository implements CryptoRepository {
+  BitgetCryptoRepository(this._client, this._clock);
+
+  final BitgetClient _client;
+  final Clock _clock;
+
+  @override
+  Future<CryptoBoard> getBoard() async =>
+      CryptoBoard(quotes: await _client.quotes(), fetchedAt: _clock.now());
+
+  @override
+  Future<List<PriceBar>> getDailyBars(String symbol) =>
+      _client.dailyBars(symbol);
+}

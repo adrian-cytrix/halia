@@ -31,6 +31,8 @@
   // The bars as the app sent them ({t, o, h, l, c}), for the magnet.
   let barData = [];
   let step = 'day';
+  // Whether the market trades on weekends too (crypto).
+  let tradesDaily = false;
 
   function post(message) {
     try {
@@ -203,6 +205,7 @@
     }
     if (step === 'week') return addDays(d, 7);
     let n = addDays(d, 1);
+    if (tradesDaily) return n;
     for (;;) {
       const wd = new Date(n + 'T00:00:00Z').getUTCDay();
       if (wd !== 0 && wd !== 6) return n;
@@ -2018,6 +2021,7 @@
       decimals: payload.decimals ?? 2,
     };
     step = payload.step || (payload.weekly ? 'week' : 'day');
+    tradesDaily = !!payload.tradesDaily;
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
     });

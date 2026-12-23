@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../domain/money/money.dart';
 import '../../injection.dart';
+import '../../domain/stocks/chart_market.dart';
 import '../bloc/stocks/chart_drawings_cubit.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
+import '../bloc/stocks/crypto_market_cubit.dart';
 import '../bloc/stocks/market_heatmap_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../screens/add_account_screen.dart';
@@ -175,19 +177,28 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         Routes.editTrade,
         (s) => StockTradeScreen(editingTradeId: s.pathParameters['tradeId']),
       ),
-      page(Routes.stockChart, (s) {
-        final symbol = s.pathParameters['symbol']!.toUpperCase();
-        return MultiBlocProvider(
-          providers: [
-            BlocProvider(create: (_) => getIt<StockChartCubit>()..load(symbol)),
-            BlocProvider(create: (_) => getIt<ChartIndicatorsCubit>()..load()),
-            BlocProvider(
-              create: (_) => getIt<ChartDrawingsCubit>()..load(symbol),
-            ),
-          ],
-          child: StockChartScreen(symbol: symbol),
-        );
-      }),
+      for (final (route, market) in [
+        (Routes.stockChart, ChartMarket.pse),
+        (Routes.cryptoChart, ChartMarket.crypto),
+      ])
+        page(route, (s) {
+          final symbol = s.pathParameters['symbol']!.toUpperCase();
+          return MultiBlocProvider(
+            providers: [
+              BlocProvider(
+                create: (_) =>
+                    getIt<StockChartCubit>()..load(symbol, market: market),
+              ),
+              BlocProvider(
+                create: (_) => getIt<ChartIndicatorsCubit>()..load(),
+              ),
+              BlocProvider(
+                create: (_) => getIt<ChartDrawingsCubit>()..load(symbol),
+              ),
+            ],
+            child: StockChartScreen(symbol: symbol, market: market),
+          );
+        }),
       page(
         Routes.expenseCategories,
         (_) => const ManageCategoriesScreen(kind: CategoryKind.expense),
@@ -205,9 +216,12 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
             (Routes.history, const HistoryScreen()),
             (
               Routes.stocks,
-              // Created when the Heatmap tab first reads it.
-              BlocProvider(
-                create: (_) => getIt<MarketHeatmapCubit>(),
+              // Each is created when its tab first reads it.
+              MultiBlocProvider(
+                providers: [
+                  BlocProvider(create: (_) => getIt<MarketHeatmapCubit>()),
+                  BlocProvider(create: (_) => getIt<CryptoMarketCubit>()),
+                ],
                 child: const StocksScreen(),
               ),
             ),

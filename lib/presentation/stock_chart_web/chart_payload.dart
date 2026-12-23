@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../../domain/models/price_bar.dart';
 import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/chart_market.dart';
 import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
@@ -34,6 +35,7 @@ abstract final class ChartPayload {
     required List<IndicatorConfig> indicators,
     required String key,
     String title = '',
+    ChartMarket market = ChartMarket.pse,
   }) {
     if (history.isEmpty) return {'bars': const <Object>[]};
     final times = [for (final b in history) day(b.day)];
@@ -44,7 +46,11 @@ abstract final class ChartPayload {
       var d = size.startOf(history.last.day);
       while (out.length < n) {
         d = size.next(d);
-        if (size == BarSize.day && d.weekday > DateTime.friday) continue;
+        if (size == BarSize.day &&
+            !market.tradesDaily &&
+            d.weekday > DateTime.friday) {
+          continue;
+        }
         out.add(day(d));
       }
       return out;
@@ -60,7 +66,10 @@ abstract final class ChartPayload {
 
     var decimals = 2;
     for (final b in history.reversed.take(60)) {
-      decimals = math.max(decimals, _decimals(b.close.toDouble()));
+      decimals = math.max(
+        decimals,
+        _decimals(b.close.toDouble(), market.maxDecimals),
+      );
     }
 
     final lines = <Map<String, Object?>>[];
@@ -115,8 +124,9 @@ abstract final class ChartPayload {
     }
 
     // Decimals of [c]'s values: the user's precision, else [fallback].
+    // The chart library's price scale misprints values past 10 decimals.
     int places(IndicatorConfig c, int fallback) =>
-        c.precision >= 0 ? c.precision : fallback;
+        c.precision >= 0 ? c.precision : math.min(fallback, 10);
 
     // An overlay plot on the candles.
     void line(
@@ -528,7 +538,10 @@ abstract final class ChartPayload {
           };
           String at(DateTime d) =>
               size == BarSize.day ? day(d) : barOf[size.startOf(d)] ?? day(d);
-          profiles = [for (final p in profilesFor(daily, c)) profile(p, at)];
+          profiles = [
+            for (final p in profilesFor(daily, c, market: market))
+              profile(p, at),
+          ];
           tpo = {
             'mode': c.tpoStyle.name,
             'showVa': c.showLevels,
@@ -560,6 +573,8 @@ abstract final class ChartPayload {
       ],
       'weekly': size == BarSize.week,
       'step': size.name,
+      // Bars on weekends too, so dates past the last bar count them.
+      'tradesDaily': market.tradesDaily,
       'decimals': decimals,
       'from': times[start.clamp(0, times.length - 1)],
       'bars': [
@@ -588,8 +603,9 @@ abstract final class ChartPayload {
   /// first, with the config's period, rows and value area.
   static List<MarketProfile> profilesFor(
     List<PriceBar> daily,
-    IndicatorConfig c,
-  ) {
+    IndicatorConfig c, {
+    ChartMarket market = ChartMarket.pse,
+  }) {
     final starts = MarketProfile.periodsIn(daily, c.tpoPeriod);
     return [
       for (final s in starts.skip(math.max(0, starts.length - c.months)))
@@ -599,6 +615,7 @@ abstract final class ChartPayload {
           c.tpoPeriod,
           ticksPerRow: c.rowTicks == 0 ? null : c.rowTicks,
           valueArea: c.valueArea / 100,
+          market: market,
         ),
     ];
   }
@@ -662,13 +679,13 @@ abstract final class ChartPayload {
       },
   ];
 
-  /// Decimals a PSE price needs (2 to 4).
-  static int _decimals(double v) {
-    for (var d = 2; d <= 4; d++) {
+  /// Decimals a price needs: 2 up to [most].
+  static int _decimals(double v, int most) {
+    for (var d = 2; d <= most; d++) {
       final scaled = v * math.pow(10, d);
       if ((scaled - scaled.roundToDouble()).abs() < 1e-6) return d;
     }
-    return 4;
+    return most;
   }
 }
 

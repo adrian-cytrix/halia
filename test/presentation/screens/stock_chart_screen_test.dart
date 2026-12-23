@@ -2,8 +2,10 @@ import 'package:flutter/services.dart' show LogicalKeyboardKey;
 import 'package:flutter/widgets.dart' show Size, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
+import 'package:halia/domain/models/price_bar.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/domain/repositories/crypto_repository.dart';
 import 'package:halia/domain/repositories/settings_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
@@ -29,11 +31,14 @@ import 'harness.dart';
 
 class _MockStockRepository extends Mock implements StockRepository {}
 
+class _MockCryptoRepository extends Mock implements CryptoRepository {}
+
 class _MockSettings extends Mock implements SettingsRepository {}
 
 void main() {
   setUpAll(Harness.registerFallbacks);
   late _MockStockRepository repo;
+  late _MockCryptoRepository crypto;
 
   late _MockSettings settings;
   final saved = <List<IndicatorConfig>>[];
@@ -44,6 +49,7 @@ void main() {
   });
   setUp(() {
     repo = _MockStockRepository();
+    crypto = _MockCryptoRepository();
     settings = _MockSettings();
     saved.clear();
     when(() => settings.getChartIndicators())
@@ -55,7 +61,7 @@ void main() {
       saved.add(i.positionalArguments.first as List<IndicatorConfig>);
     });
     getIt
-      ..registerFactory<StockChartCubit>(() => StockChartCubit(repo))
+      ..registerFactory<StockChartCubit>(() => StockChartCubit(repo, crypto))
       ..registerFactory<ChartIndicatorsCubit>(
         () => ChartIndicatorsCubit(settings),
       )
@@ -66,6 +72,33 @@ void main() {
         .thenAnswer((_) async => DrawingMagnet.off);
   });
   tearDown(() => getIt.reset());
+
+  testWidgets('a coin opens the same charts, in USDT and without trades', (
+    tester,
+  ) async {
+    when(() => crypto.getDailyBars('PEPEUSDT')).thenAnswer(
+      (_) async => [
+        for (final b in sampleBars(end: DateTime(2026, 12, 20)))
+          PriceBar(
+            day: b.day,
+            open: b.open.shift(-6),
+            high: b.high.shift(-6),
+            low: b.low.shift(-6),
+            close: b.close.shift(-6),
+            volume: b.volume,
+          ),
+      ],
+    );
+    await Harness().pump(tester, location: '/crypto/PEPEUSDT/chart');
+    expect(find.text('PEPE'), findsOneWidget);
+    expect(find.text('Daily prices in USDT · Bitget'), findsOneWidget);
+    expect(find.text('LAST PRICE'), findsOneWidget);
+    expect(find.textContaining('₱'), findsNothing);
+    expect(find.bySemanticsLabel('New trade'), findsNothing);
+    expect(find.byType(CandlestickPanel), findsOneWidget);
+    expect(find.byType(TpoPanel), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
 
   testWidgets('the chart icon on a holding opens its charts', (tester) async {
     when(() => repo.getDailyBars('NIKL')).thenAnswer((_) async => sampleBars());

@@ -118,6 +118,11 @@ Other platforms can be built from source (see *Getting started* below).
   sized by pesos traded, coloured by price change and grouped by sector,
   with the advance, decline and unchanged counts. Filter it to the PSEi or
   one sector, and click a stock to open its chart.
+- **Crypto** (Invest > Crypto): every coin with a USDT pair on Bitget, with
+  its price and 24-hour change. Sort by most traded, gainers or losers, or
+  search, and click a coin to open it in the same chart as the stocks, with
+  the same studies, TPO and drawings. Prices only: it needs no Bitget
+  account and places no trades.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
