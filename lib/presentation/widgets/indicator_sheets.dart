@@ -612,7 +612,8 @@ class _IndicatorSettings extends HookWidget {
         Text(
           'The latest weeks, months, quarters or years each get their '
           'own profile over their own candles. A letter is a day; in a '
-          'quarter it is a week, and in a year a month.',
+          'quarter it is a week, and in a year a month. On 1 and 4-hour '
+          'candles, a letter in a week or month is one candle.',
           style: t.text.caption.copyWith(color: t.mutedForeground),
         ),
         const MinimalGap(MinimalSpacing.s12),

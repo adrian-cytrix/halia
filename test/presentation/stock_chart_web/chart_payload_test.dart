@@ -158,6 +158,7 @@ void main() {
       profiles: ChartPayload.profilesFor(
         daily,
         tpo,
+        candles: hours,
         market: ChartMarket.crypto,
       ),
       indicators: const [
@@ -184,6 +185,12 @@ void main() {
         ('2026-12-14T08:00', '2026-12-17T21:00'),
       ],
     );
+    // The week they cover has a letter per hour, the other one per day.
+    int letters(Map<String, Object?> f) => (f['rows']! as List)
+        .map((r) => ((r as List)[1] as String).length)
+        .reduce((a, b) => a > b ? a : b);
+    expect(letters(profiles.first), lessThanOrEqualTo(7));
+    expect(letters(profiles.last), 3 * 24 + 14);
     final readout = ChartReadout.build(
       hours,
       const [],
