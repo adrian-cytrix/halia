@@ -92,7 +92,13 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.0.3:** set your own band levels and thresholds,
+            **New in 3.1.0:** a crypto heatmap. In Invest > Crypto, switch
+            from List to Heatmap: each tile is a coin, sized by the USDT
+            traded in 24 hours and coloured by its price change, with
+            counts of coins up and down. Take BTC and ETH off to give the
+            other coins room, and click a tile to open its chart.
+
+            **3.0.3:** set your own band levels and thresholds,
             such as 80 and 20 on RSI or ±5 on RAVI. Open an indicator's
             settings and type them on the Style tab. RAVI and RAVI TK/KL
             now start at ±1 instead of ±3.

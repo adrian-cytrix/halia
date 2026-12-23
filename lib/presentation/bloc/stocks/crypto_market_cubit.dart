@@ -18,6 +18,16 @@ enum CryptoSort {
   final String label;
 }
 
+/// How the Crypto tab shows the coins.
+enum CryptoView {
+  list('List'),
+  heatmap('Heatmap');
+
+  const CryptoView(this.label);
+
+  final String label;
+}
+
 /// Every coin's price for the Crypto tab. Nothing is stored; a failed
 /// refresh keeps the last prices on screen.
 @injectable
@@ -39,6 +49,12 @@ class CryptoMarketCubit extends Cubit<CryptoMarketState> {
     }
   }
 
+  void show(CryptoView view) =>
+      emit(state.copyWith(view: view, failure: state.failure));
+
+  void hideMajors(bool hide) =>
+      emit(state.copyWith(hideMajors: hide, failure: state.failure));
+
   void sort(CryptoSort sort) =>
       emit(state.copyWith(sort: sort, failure: state.failure));
 
@@ -49,6 +65,8 @@ class CryptoMarketCubit extends Cubit<CryptoMarketState> {
 class CryptoMarketState extends Equatable {
   const CryptoMarketState({
     this.board,
+    this.view = CryptoView.list,
+    this.hideMajors = false,
     this.sort = CryptoSort.traded,
     this.query = '',
     this.loading = false,
@@ -61,6 +79,10 @@ class CryptoMarketState extends Equatable {
 
   /// Null until the first load succeeds.
   final CryptoBoard? board;
+  final CryptoView view;
+
+  /// Leaves Bitcoin and Ether off the heatmap, to give the rest room.
+  final bool hideMajors;
   final CryptoSort sort;
 
   /// Part of a coin's code or name; a search covers every coin.
@@ -69,6 +91,13 @@ class CryptoMarketState extends Equatable {
 
   /// Why the last load failed.
   final Failure? failure;
+
+  /// The coins the heatmap covers: all but stablecoins, and Bitcoin and
+  /// Ether when [hideMajors]. Most traded first.
+  List<CryptoQuote> get mapped => [
+    for (final c in board?.quotes ?? const <CryptoQuote>[])
+      if (!c.isStablecoin && !(hideMajors && c.isMajor)) c,
+  ]..sort((a, b) => b.turnover.compareTo(a.turnover));
 
   /// The coins [query] and [sort] show, in order.
   List<CryptoQuote> get quotes {
@@ -95,12 +124,16 @@ class CryptoMarketState extends Equatable {
 
   CryptoMarketState copyWith({
     CryptoBoard? board,
+    CryptoView? view,
+    bool? hideMajors,
     CryptoSort? sort,
     String? query,
     bool? loading,
     Failure? failure,
   }) => CryptoMarketState(
     board: board ?? this.board,
+    view: view ?? this.view,
+    hideMajors: hideMajors ?? this.hideMajors,
     sort: sort ?? this.sort,
     query: query ?? this.query,
     loading: loading ?? this.loading,
@@ -108,5 +141,13 @@ class CryptoMarketState extends Equatable {
   );
 
   @override
-  List<Object?> get props => [board, sort, query, loading, failure?.message];
+  List<Object?> get props => [
+    board,
+    view,
+    hideMajors,
+    sort,
+    query,
+    loading,
+    failure?.message,
+  ];
 }

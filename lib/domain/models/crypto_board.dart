@@ -1,6 +1,7 @@
 import 'package:equatable/equatable.dart';
 
 import '../money/money.dart';
+import 'market_board.dart';
 
 /// One coin's last price against USDT and its last 24 hours. Market data,
 /// never stored.
@@ -15,6 +16,25 @@ class CryptoQuote extends Equatable {
 
   /// What every listed coin is priced in.
   static const quoteCoin = 'USDT';
+
+  /// Coins made to stay at one dollar. Their price hardly moves, so a map
+  /// of price moves leaves them out. Bitget doesn't mark them.
+  static const _stablecoins = {
+    'DAI',
+    'FDUSD',
+    'GHO',
+    'PYUSD',
+    'RLUSD',
+    'TUSD',
+    'U',
+    'USAT',
+    'USD1',
+    'USDC',
+    'USDE',
+    'USDGO',
+    'USDP',
+    'USDS',
+  };
 
   /// The trading pair, e.g. `BTCUSDT`.
   final String symbol;
@@ -33,6 +53,11 @@ class CryptoQuote extends Equatable {
 
   /// The coin itself, e.g. `BTC`.
   String get coin => coinOf(symbol);
+
+  bool get isStablecoin => _stablecoins.contains(coin);
+
+  /// Bitcoin or Ether, which together are most of what trades.
+  bool get isMajor => coin == 'BTC' || coin == 'ETH';
 
   /// The coin of a pair: `BTC` for `BTCUSDT`.
   static String coinOf(String symbol) =>
@@ -53,4 +78,26 @@ class CryptoBoard extends Equatable {
 
   @override
   List<Object?> get props => [quotes, fetchedAt];
+}
+
+/// How many of [quotes] rose, fell or held over 24 hours.
+MarketBreadth cryptoBreadth(Iterable<CryptoQuote> quotes) {
+  var up = 0, down = 0, flat = 0, idle = 0;
+  for (final q in quotes) {
+    if (q.turnover <= Decimal.zero) {
+      idle++;
+    } else if (q.changePercent > 0) {
+      up++;
+    } else if (q.changePercent < 0) {
+      down++;
+    } else {
+      flat++;
+    }
+  }
+  return MarketBreadth(
+    advances: up,
+    declines: down,
+    unchanged: flat,
+    untraded: idle,
+  );
 }
