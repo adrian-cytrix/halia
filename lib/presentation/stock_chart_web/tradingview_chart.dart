@@ -30,6 +30,7 @@ class TradingViewChart extends StatefulWidget {
     this.onEscape,
     this.onHover,
     this.square = false,
+    this.covered = false,
     this.magnet = DrawingMagnet.off,
     this.onMagnetChanged,
     this.symbol = '',
@@ -41,6 +42,9 @@ class TradingViewChart extends StatefulWidget {
 
   /// Square corners (full screen) instead of the card's rounded ones.
   final bool square;
+
+  /// Under the full-screen chart: it is left as it is until it shows again.
+  final bool covered;
 
   /// The stock's saved drawings; null until they're loaded. The page owns
   /// them once shown, and reports each change to [onDrawingsChanged].
@@ -128,7 +132,7 @@ class _TradingViewChartState extends State<TradingViewChart> {
       case 'ready':
         _ready = true;
         unawaited(
-          _render().then((_) => _sendDrawings()).then((_) => _sendMagnet()),
+          _send().then((_) => _sendDrawings()).then((_) => _sendMagnet()),
         );
       case 'drawings':
         final raw = message['items'];
@@ -161,21 +165,35 @@ class _TradingViewChartState extends State<TradingViewChart> {
     }
   }
 
-  Future<void> _render() async {
-    final controller = _controller;
-    if (controller == null || !_ready) return;
-    final data = jsonEncode(widget.payload);
-    await controller.executeScript('window.haliaChart.render($data)');
-    await _sendTick();
-  }
+  /// The page hasn't been sent the latest payload, or live candle.
+  var _payloadDue = true;
+  var _tickDue = false;
+  var _sending = false;
 
-  Future<void> _sendTick() async {
+  /// Sends what is due, one script at a time and always the latest: a page
+  /// that is slower than the prices skips some instead of falling behind.
+  Future<void> _send() async {
     final controller = _controller;
-    final tick = widget.tick;
-    if (controller == null || !_ready || tick == null) return;
-    await controller.executeScript(
-      'window.haliaChart.tick(${jsonEncode(tick)})',
-    );
+    if (controller == null || !_ready || _sending) return;
+    _sending = true;
+    try {
+      while (mounted && !widget.covered && (_payloadDue || _tickDue)) {
+        final String script;
+        if (_payloadDue) {
+          _payloadDue = false;
+          _tickDue = widget.tick != null;
+          script = 'render(${jsonEncode(widget.payload)})';
+        } else {
+          _tickDue = false;
+          final tick = widget.tick;
+          if (tick == null) continue;
+          script = 'tick(${jsonEncode(tick)})';
+        }
+        await controller.executeScript('window.haliaChart.$script');
+      }
+    } finally {
+      _sending = false;
+    }
   }
 
   /// Sends the saved drawings once they're loaded, unless the page already
@@ -232,11 +250,9 @@ class _TradingViewChartState extends State<TradingViewChart> {
   @override
   void didUpdateWidget(TradingViewChart old) {
     super.didUpdateWidget(old);
-    if (!identical(old.payload, widget.payload)) {
-      unawaited(_render());
-    } else if (!identical(old.tick, widget.tick)) {
-      unawaited(_sendTick());
-    }
+    if (!identical(old.payload, widget.payload)) _payloadDue = true;
+    if (!identical(old.tick, widget.tick)) _tickDue = true;
+    unawaited(_send());
     if (!identical(old.drawings, widget.drawings)) unawaited(_sendDrawings());
     if (old.magnet != widget.magnet) unawaited(_sendMagnet());
   }

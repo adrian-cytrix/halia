@@ -133,8 +133,11 @@ class MarketProfile {
 
   /// The months [bars] cover, newest first.
   static List<DateTime> monthsIn(List<PriceBar> bars) {
-    final months = {for (final b in bars) DateTime(b.day.year, b.day.month)};
-    return months.toList()..sort((a, b) => b.compareTo(a));
+    final months = {for (final b in bars) b.day.year * 12 + b.day.month - 1};
+    return [
+      for (final m in months.toList()..sort((a, b) => b.compareTo(a)))
+        DateTime(m ~/ 12, m % 12 + 1),
+    ];
   }
 
   /// Builds the profile of [month] from [bars], or null when no bar falls
@@ -165,7 +168,8 @@ class MarketProfile {
   }) {
     final days = [
       for (final b in bars)
-        if (period.startOf(b.day) == start) b,
+        // Most bars are older: a quick look first.
+        if (!b.day.isBefore(start) && period.startOf(b.day) == start) b,
     ]..sort((a, b) => a.day.compareTo(b.day));
     if (days.isEmpty) return null;
 

@@ -23,6 +23,7 @@ import 'package:halia/presentation/bloc/stocks/chart_indicators_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
 import 'package:halia/presentation/icons.dart';
+import 'package:halia/presentation/stock_chart_web/tradingview_chart.dart';
 import 'package:halia/presentation/widgets/stock_charts.dart';
 import 'package:minimal_ui/minimal_ui.dart' show MinimalTextField;
 import 'package:mocktail/mocktail.dart';
@@ -148,6 +149,46 @@ void main() {
       find.text('Prices in USDT · Bitget · Reconnecting…'),
       findsOneWidget,
     );
+  });
+
+  testWidgets('a live price moves the candle without redoing the chart', (
+    tester,
+  ) async {
+    final daily = sampleBars();
+    final feed = StreamController<CryptoLive>.broadcast();
+    addTearDown(feed.close);
+    when(() => crypto.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => crypto.watch(any(), intraday: any(named: 'intraday')))
+        .thenAnswer((_) => feed.stream);
+    await Harness().pump(tester, location: '/crypto/BTCUSDT/chart');
+    Future<void> price(String close) async {
+      feed.add(
+        CryptoLiveBars(BarSize.day, [
+          PriceBar(
+            day: daily.last.day,
+            open: Decimal.parse('4.40'),
+            high: Decimal.parse('4.50'),
+            low: Decimal.parse('4.30'),
+            close: Decimal.parse(close),
+            volume: 9,
+          ),
+        ]),
+      );
+      await tester.pumpAndSettle();
+    }
+
+    TradingViewChart chart() => tester.widget(find.byType(TradingViewChart));
+    TpoPanel tpo() => tester.widget(find.byType(TpoPanel));
+
+    // The first one goes into the bars; the next ones only move the candle.
+    await price('4.41');
+    final (payload, panel) = (chart().payload, tpo());
+    for (final close in ['4.42', '4.43']) {
+      await price(close);
+      expect(chart().tick!['c'], double.parse(close));
+      expect(chart().payload, same(payload));
+      expect(tpo(), same(panel));
+    }
   });
 
   testWidgets('a coin has 1 and 4-hour candles; a stock has none', (

@@ -27,9 +27,9 @@ class StockChartCubit extends Cubit<StockChartState> {
   final CryptoRepository _crypto;
   final Clock _clock;
 
-  /// How often live prices go into the bars, and so into every study; in
-  /// between only the last candle moves.
-  static const settleEvery = Duration(seconds: 10);
+  /// How often live prices go into the bars, and so into every study, which
+  /// redraws the whole chart; in between only the last candle moves.
+  static const settleEvery = Duration(seconds: 30);
 
   StreamSubscription<CryptoLive>? _live;
   BarSize? _liveIntraday;
@@ -134,7 +134,16 @@ class StockChartCubit extends Cubit<StockChartState> {
           return;
         }
         _settled[size] = now;
-        emit(s.withBars(size, mergeBars(bars, [?tick, ...news])));
+        var next = s.withBars(size, mergeBars(bars, [?tick, ...news]));
+        // The other timeframe's live candle goes in with it, so the chart is
+        // redrawn once for both.
+        for (final MapEntry(key: other, value: bar) in s.ticks.entries) {
+          final others = s.barsOf(other);
+          if (other == size || others == null) continue;
+          _settled[other] = now;
+          next = next.withBars(other, mergeBars(others, [bar]));
+        }
+        emit(next);
     }
   }
 

@@ -253,6 +253,30 @@ void main() {
       expect(loaded().live, LivePrices.reconnecting);
     });
 
+    test('the day and the hour settle together', () async {
+      final hour = DateTime.utc(2026, 12, 17, 12);
+      when(() => crypto.getIntradayBars(any(), BarSize.hour))
+          .thenAnswer((_) async => [at(hour, 4)]);
+      await cubit.selectSize(BarSize.hour);
+      Future<void> both(int close) async {
+        await send(BarSize.day, [at(today, close)]);
+        await send(BarSize.hour, [at(hour, close)]);
+      }
+
+      await both(5);
+      clock.time = clock.time.add(const Duration(seconds: 3));
+      await both(6);
+      clock.time = clock.time.add(StockChartCubit.settleEvery);
+      await send(BarSize.day, [at(today, 7)]);
+      expect(loaded().bars.last.close, Decimal.fromInt(7));
+      final hours = loaded().barsOf(BarSize.hour)!;
+      expect(hours.last.close, Decimal.fromInt(6));
+      // So the hour's own price only moves its candle.
+      await send(BarSize.hour, [at(hour, 7)]);
+      expect(loaded().barsOf(BarSize.hour), same(hours));
+      expect(loaded().tickOf(BarSize.hour)!.close, Decimal.fromInt(7));
+    });
+
     test('stop with the page, and are never asked for on a stock', () async {
       expect(feed.hasListener, isTrue);
       when(() => repo.getDailyBars(any())).thenAnswer((_) async => bars);

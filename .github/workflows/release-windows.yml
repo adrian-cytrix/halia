@@ -92,7 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.0.1:** fixes "Too Many Requests" when opening a
+            **New in 3.0.2:** fixes crypto charts freezing. Each live
+            price redid every study and redrew the whole chart; now it only
+            moves the last candle, and the studies catch up every 30
+            seconds.
+
+            **3.0.1:** fixes "Too Many Requests" when opening a
             coin's chart. Halia now spaces out its requests to Bitget, and
             waits and tries again by itself if it is still refused.
 
