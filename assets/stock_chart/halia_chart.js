@@ -13,6 +13,7 @@
   let candles = null;
   let volume = null;
   let impulse = null;
+  let impulseBlocks = null;
   let oscillators = [];
   let markers = null;
   // The bar under the crosshair ('YYYY-MM-DD'), or null off the chart.
@@ -23,6 +24,10 @@
   // The latest payload's title and overlay legend, for snapshots.
   let shotInfo = { title: '', legend: [], decimals: 2 };
   let lastKey = null;
+  // What the latest payload draws, without its values: while it stays the
+  // same, new values go into the series already on the chart.
+  let lastShape = null;
+  let paneTitles = [];
   let draw = null;
   let nav = null;
   // The first bar of the range the app asked for (null: all of them).
@@ -33,6 +38,12 @@
   let step = 'day';
   // Whether the market trades on weekends too (crypto).
   let tradesDaily = false;
+  // Hours a bar covers when shorter than a day (0 otherwise), how many
+  // minutes the app's clock is ahead of UTC, and whether this market has
+  // such bars at all.
+  let hours = 0;
+  let utcOffset = 0;
+  let hourly = false;
 
   function post(message) {
     try {
@@ -187,6 +198,21 @@
 
   // ---- Time <-> x for drawings -------------------------------------------
 
+  // Bars shorter than a day have times like 'YYYY-MM-DDTHH:MM' on the user's
+  // clock. The chart library takes those as seconds, and shows them as is.
+  function libTime(t) {
+    return t.length > 10 ? Date.parse(t + ':00Z') / 1000 : t;
+  }
+  function addMinutes(t, n) {
+    return new Date(Date.parse(t + ':00Z') + n * 60000).toISOString().slice(0, 16);
+  }
+  // A drawing's time in the chart's own form: a day starts at midnight UTC
+  // on hourly bars, and an hour belongs to its UTC day on daily ones.
+  function chartForm(t) {
+    if (hours) return t.length > 10 ? t : addMinutes(t + 'T00:00', utcOffset);
+    return t.length > 10 ? addMinutes(t, -utcOffset).slice(0, 10) : t;
+  }
+
   // Dates are 'YYYY-MM-DD'. A drawing point maps to the bar on or before its
   // date (so a daily drawing sits on the right weekly bar), and past the last
   // bar to business days (or weeks) ahead.
@@ -196,8 +222,9 @@
     return d.toISOString().slice(0, 10);
   }
   // The next bar's date after [d]: a weekday, a week, a month or a quarter
-  // later, by the chart's bar size.
+  // later, by the chart's bar size (some hours on hourly bars).
   function nextBar(d) {
+    if (hours) return addMinutes(d, hours * 60);
     if (step === 'month' || step === 'quarter') {
       const x = new Date(d + 'T00:00:00Z');
       const months = step === 'month' ? 1 : 3;
@@ -224,6 +251,7 @@
   }
   function logicalOf(t) {
     if (!barTimes.length) return null;
+    t = chartForm(t);
     const last = barTimes.length - 1;
     if (t > barTimes[last]) return last + stepsAfterLast(t);
     let lo = 0;
@@ -1082,11 +1110,12 @@
             const parts = [price];
             if (d.kind !== 'horizontal') {
               const day = el('input');
-              day.type = 'date';
+              // To the minute when drawn on hourly bars.
+              day.type = q.t.length > 10 ? 'datetime-local' : 'date';
               day.value = q.t;
               day.setAttribute('aria-label', 'Date ' + label);
               day.addEventListener('change', () => {
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(day.value)) return;
+                if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(day.value)) return;
                 d.points[i] = { t: day.value, p: d.points[i].p };
                 changedLook();
               });
@@ -1096,7 +1125,8 @@
           });
         },
         Visibility: () => {
-          const frames = [['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']];
+          const frames = hourly ? [['hour', '1 hour'], ['fourHours', '4 hours']] : [];
+          frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
           for (const [key, label] of frames) {
             body.appendChild(
               row(
@@ -1471,6 +1501,15 @@
     return m ? `rgba(${m[1]},${m[2]},${m[3]},${alpha})` : color;
   }
 
+  function plotData(s) {
+    return s.points.map((p) =>
+      // Areas have no colour of their own per point.
+      p.color && s.type !== 'area'
+        ? { time: libTime(p.t), value: p.v, color: p.color }
+        : { time: libTime(p.t), value: p.v },
+    );
+  }
+
   // One plot, styled as the user set it in the indicator's Style tab:
   // {type, color, width, dash, priceLine, labels, points}.
   function addPlot(s, paneIndex, extra) {
@@ -1484,9 +1523,6 @@
     );
     const lineStyle = dashes[s.dash] ?? 0;
     let series;
-    let data = s.points.map((p) =>
-      p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v },
-    );
     if (s.type === 'histogram' || s.type === 'columns') {
       series = chart.addSeries(LWC.HistogramSeries, Object.assign(common, { color: s.color }), paneIndex);
     } else if (s.type === 'area') {
@@ -1504,7 +1540,6 @@
         ),
         paneIndex,
       );
-      data = s.points.map((p) => ({ time: p.t, value: p.v }));
     } else {
       const circles = s.type === 'circles';
       series = chart.addSeries(
@@ -1525,7 +1560,7 @@
         paneIndex,
       );
     }
-    series.setData(data);
+    series.setData(plotData(s));
     return series;
   }
 
@@ -1556,7 +1591,7 @@
         const w = Math.max(1, spacing * 0.8);
         const gap = rowH > 6 ? 1.5 : 0.5;
         for (const bar of d.rows) {
-          const x = ts.timeToCoordinate(bar.t);
+          const x = ts.timeToCoordinate(libTime(bar.t));
           if (x === null || x < -w || x > mediaSize.width + w) continue;
           for (let r = 0; r < n; r++) {
             const v = bar.r[r];
@@ -1640,8 +1675,8 @@
     span(p) {
       const ts = this.chart.timeScale();
       const half = ts.options().barSpacing / 2;
-      const a = ts.timeToCoordinate(p.from);
-      const b = ts.timeToCoordinate(p.to);
+      const a = ts.timeToCoordinate(libTime(p.from));
+      const b = ts.timeToCoordinate(libTime(p.to));
       if (a === null || b === null) return null;
       return { left: a - half, right: b + half };
     }
@@ -1741,7 +1776,7 @@
     }
   }
 
-  // A crosshair time as 'YYYY-MM-DD' (the format the bars are sent in).
+  // A crosshair time in the format the bars are sent in.
   function timeKey(t) {
     if (t === undefined || t === null) return null;
     if (typeof t === 'string') return t;
@@ -1749,8 +1784,7 @@
       const pad = (n) => String(n).padStart(2, '0');
       return `${t.year}-${pad(t.month)}-${pad(t.day)}`;
     }
-    const d = new Date(t * 1000);
-    return d.toISOString().slice(0, 10);
+    return new Date(t * 1000).toISOString().slice(0, 16);
   }
 
   // ---- Oscillators (MACD, RSI, ...) -------------------------------------
@@ -1763,8 +1797,12 @@
   // TradingView.
   class PaneTitle {
     constructor(pane, precision) {
-      this.text = pane.title || '';
       this.precision = precision;
+      this._views = [{ zOrder: () => 'top', renderer: () => this }];
+      this.set(pane);
+    }
+    set(pane) {
+      this.text = pane.title || '';
       // Each series' values by time, with its colour; dots are left out.
       this.series = pane.series
         .filter((s) => s.type !== 'circles' && s.points.length)
@@ -1773,7 +1811,6 @@
           byTime: new Map(s.points.map((p) => [p.t, p])),
           last: s.points[s.points.length - 1],
         }));
-      this._views = [{ zOrder: () => 'top', renderer: () => this }];
     }
     paneViews() {
       return this._views;
@@ -1832,7 +1869,9 @@
       });
     }
     if (pane.fill) first.attachPrimitive(new LevelFill(pane.fill.upper, pane.fill.lower, pane.fill.color));
-    first.attachPrimitive(new PaneTitle(pane, precision));
+    const title = new PaneTitle(pane, precision);
+    first.attachPrimitive(title);
+    paneTitles.push(title);
   }
 
   // ---- Render ----------------------------------------------------------
@@ -1848,6 +1887,7 @@
     }
     for (const o of oscillators) chart.removeSeries(o);
     oscillators = [];
+    paneTitles = [];
     while (chart.panes().length > 1) chart.removePane(1);
     if (volume) {
       if (volume.bars) chart.removeSeries(volume.bars);
@@ -1859,7 +1899,10 @@
   // The range the app opened the chart on.
   function showOpeningRange() {
     if (openFrom && barTimes.length) {
-      chart.timeScale().setVisibleRange({ from: openFrom, to: barTimes[barTimes.length - 1] });
+      chart.timeScale().setVisibleRange({
+        from: libTime(openFrom),
+        to: libTime(barTimes[barTimes.length - 1]),
+      });
     } else {
       chart.timeScale().fitContent();
     }
@@ -2010,6 +2053,69 @@
     }
   }
 
+  function volumeData(bars, color) {
+    return bars.map((b) => ({
+      time: libTime(b.t),
+      value: b.v,
+      color: color || (b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)'),
+    }));
+  }
+
+  function bandData(points) {
+    return points.map((p) => ({ time: libTime(p.t), value: p.v }));
+  }
+
+  // The panes with something to draw.
+  function filledPanes(payload) {
+    return (payload.panes || []).filter((p) => p.series && p.series.some((s) => s.points.length));
+  }
+
+  function shapeOf(payload) {
+    const plot = (s) => s && Object.assign({}, s, { points: s.points.length > 0 });
+    return JSON.stringify([
+      payload.key,
+      payload.step,
+      payload.decimals,
+      (payload.lines || []).map(plot),
+      (payload.bands || []).map((b) => [b.color, b.colorDown]),
+      payload.volume && Object.assign({}, payload.volume, { ma: plot(payload.volume.ma) }),
+      payload.impulse && Object.assign({}, payload.impulse, { rows: 0 }),
+      filledPanes(payload).map((p) => Object.assign({}, p, { series: p.series.map(plot) })),
+    ]);
+  }
+
+  // New values for what is already on the chart, so live prices keep the
+  // panes' heights and never flicker.
+  function refresh(payload) {
+    (payload.lines || []).forEach((l, i) => lines[i].setData(plotData(l)));
+    (payload.bands || []).forEach((b, i) => {
+      bands[i].upper = bandData(b.upper);
+      bands[i].lower = bandData(b.lower);
+    });
+    if (volume) {
+      if (volume.bars) volume.bars.setData(volumeData(payload.bars, payload.volume.color));
+      if (volume.ma) volume.ma.setData(plotData(payload.volume.ma));
+    }
+    if (impulse) {
+      impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
+      impulseBlocks.data = payload.impulse;
+    }
+    let n = 0;
+    filledPanes(payload).forEach((p, i) => {
+      for (const s of p.series) oscillators[n++].setData(plotData(s));
+      paneTitles[i].set(p);
+    });
+  }
+
+  // The last candle as it is now, between two renders.
+  function tick(b) {
+    const last = barTimes.length - 1;
+    if (!chart || last < 0 || barTimes[last] !== b.t) return;
+    barData[last] = b;
+    candles.update({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c });
+    if (volume && volume.bars) volume.bars.update(volumeData([b], volume.color)[0]);
+  }
+
   function render(payload) {
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
@@ -2022,13 +2128,48 @@
     };
     step = payload.step || (payload.weekly ? 'week' : 'day');
     tradesDaily = !!payload.tradesDaily;
+    hours = payload.hours || 0;
+    utcOffset = payload.utcOffset || 0;
+    hourly = !!payload.intraday;
+    chart.timeScale().applyOptions({ timeVisible: hours > 0, secondsVisible: false });
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
     });
     candles.setData(
-      payload.bars.map((b) => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c })),
+      payload.bars.map((b) => ({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c })),
     );
 
+    const shape = shapeOf(payload);
+    if (shape === lastShape) refresh(payload);
+    else build(payload, decimals);
+    lastShape = shape;
+
+    // Candlestick patterns, as markers on the candles.
+    const marks = (payload.markers || []).map((m) => ({
+      time: libTime(m.t),
+      position: m.position,
+      shape: m.shape,
+      color: m.color,
+      text: m.text || '',
+    }));
+    if (!markers) markers = LWC.createSeriesMarkers(candles, marks);
+    else markers.setMarkers(marks);
+
+    tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));
+
+    // Keep the user's zoom unless the range or symbol changed.
+    const key = payload.key || '';
+    openFrom = payload.from || null;
+    if (key !== lastKey) {
+      lastKey = key;
+      nav.stop();
+      showOpeningRange();
+    }
+    post({ type: 'rendered', bars: payload.bars.length });
+  }
+
+  // Draws the payload's indicators from nothing.
+  function build(payload, decimals) {
     clearIndicators();
     for (const l of payload.lines || []) {
       const d = l.decimals ?? decimals;
@@ -2041,8 +2182,8 @@
     }
     for (const b of payload.bands || []) {
       const band = new BandPrimitive(
-        b.upper.map((p) => ({ time: p.t, value: p.v })),
-        b.lower.map((p) => ({ time: p.t, value: p.v })),
+        bandData(b.upper),
+        bandData(b.lower),
         b.color,
         b.colorDown,
       );
@@ -2059,13 +2200,7 @@
           priceLineVisible: false,
           lastValueVisible: false,
         });
-        bars.setData(
-          payload.bars.map((b) => ({
-            time: b.t,
-            value: b.v,
-            color: v.color || (b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)'),
-          })),
-        );
+        bars.setData(volumeData(payload.bars, v.color));
       }
       const ma = v.ma
         ? addPlot(v.ma, 0, {
@@ -2076,7 +2211,7 @@
           })
         : null;
       if (bars || ma) chart.priceScale('volume').applyOptions({ scaleMargins: { top: 0.8, bottom: 0 } });
-      volume = { bars, ma };
+      volume = { bars, ma, color: v.color };
     }
     candles.priceScale().applyOptions({
       scaleMargins: { top: 0.08, bottom: payload.volume ? 0.24 : 0.08 },
@@ -2097,13 +2232,13 @@
         },
         1,
       );
-      impulse.setData(payload.impulse.rows.map((r) => ({ time: r.t, value: 0 })));
-      impulse.attachPrimitive(new ImpulsePrimitive(payload.impulse));
+      impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
+      impulseBlocks = new ImpulsePrimitive(payload.impulse);
+      impulse.attachPrimitive(impulseBlocks);
       chart.panes()[1].setHeight(impulsePane);
     }
     let paneIndex = payload.impulse ? 2 : 1;
-    for (const p of payload.panes || []) {
-      if (!p.series || !p.series.some((s) => s.points.length)) continue;
+    for (const p of filledPanes(payload)) {
       addOscillator(p, paneIndex, p.decimals);
       paneIndex++;
     }
@@ -2122,29 +2257,6 @@
       const total = document.getElementById('chart').clientHeight || 600;
       panes[0].setStretchFactor(Math.max(total * 0.4, total - used));
     }
-
-    // Candlestick patterns, as markers on the candles.
-    const marks = (payload.markers || []).map((m) => ({
-      time: m.t,
-      position: m.position,
-      shape: m.shape,
-      color: m.color,
-      text: m.text || '',
-    }));
-    if (!markers) markers = LWC.createSeriesMarkers(candles, marks);
-    else markers.setMarkers(marks);
-
-    tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));
-
-    // Keep the user's zoom unless the range or symbol changed.
-    const key = payload.key || '';
-    openFrom = payload.from || null;
-    if (key !== lastKey) {
-      lastKey = key;
-      nav.stop();
-      showOpeningRange();
-    }
-    post({ type: 'rendered', bars: payload.bars.length });
   }
 
   // Drawings for this stock, from the app (saved on the device). Changes go
@@ -2198,7 +2310,7 @@
     const bar = barData[barData.length - 1];
     if (bar) {
       const d = shotInfo.decimals;
-      word(bar.t, '#6b7280', 12, '', 19);
+      word(bar.t.replace('T', ' '), '#6b7280', 12, '', 19);
       for (const [k, v] of [['O', bar.o], ['H', bar.h], ['L', bar.l], ['C', bar.c]]) {
         word(k + ' ' + v.toFixed(d), '#374151', 12, '', 19);
       }
@@ -2221,6 +2333,6 @@
     if (nav) nav.leave();
   }
 
-  window.haliaChart = { render, setDrawings, setMagnet, snapshot, pointerLeft };
+  window.haliaChart = { render, tick, setDrawings, setMagnet, snapshot, pointerLeft };
   post({ type: 'ready' });
 })();

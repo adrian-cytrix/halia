@@ -73,6 +73,6 @@ void main() {
     );
     expect(BarSize.quarter.startOf(DateTime(2026, 8, 19)), DateTime(2026, 7));
     expect(BarSize.quarter.next(DateTime(2026, 10)), DateTime(2027));
-    expect(BarSize.day.of(days), same(days));
+    expect(BarSize.day.fold(days), same(days));
   });
 }

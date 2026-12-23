@@ -23,6 +23,7 @@ import 'data/assistant/secure_assistant_settings_repository.dart' as _i566;
 import 'data/cocoon/user_database.dart' as _i42;
 import 'data/core/app_module.dart' as _i329;
 import 'data/core/bitget_client.dart' as _i273;
+import 'data/core/bitget_stream.dart' as _i399;
 import 'data/core/dragonfi_client.dart' as _i873;
 import 'data/core/philstocks_client.dart' as _i269;
 import 'data/core/session_gateway_impl.dart' as _i732;
@@ -89,6 +90,7 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i519.Client>(() => appModule.httpClient);
     gh.lazySingleton<_i302.Clock>(() => appModule.clock);
     gh.lazySingleton<_i558.FlutterSecureStorage>(() => appModule.secureStorage);
+    gh.lazySingleton<_i399.SocketOpener>(() => _i399.SocketOpener());
     gh.lazySingleton<_i106.AiChatClient>(
       () => _i763.HttpAiChatClient(gh<_i519.Client>()),
     );
@@ -128,10 +130,10 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i255.SessionCubit>(
       () => _i255.SessionCubit(gh<_i954.SessionGateway>()),
     );
-    gh.lazySingleton<_i439.CryptoRepository>(
-      () => _i779.BitgetCryptoRepository(
+    gh.lazySingleton<_i399.BitgetStream>(
+      () => _i399.BitgetStream(
         gh<_i273.BitgetClient>(),
-        gh<_i302.Clock>(),
+        gh<_i399.SocketOpener>(),
       ),
     );
     gh.factory<_i1041.ReceiptScanCubit>(
@@ -142,14 +144,22 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i302.Clock>(),
       ),
     );
-    gh.factory<_i116.CryptoMarketCubit>(
-      () => _i116.CryptoMarketCubit(gh<_i439.CryptoRepository>()),
+    gh.lazySingleton<_i439.CryptoRepository>(
+      () => _i779.BitgetCryptoRepository(
+        gh<_i273.BitgetClient>(),
+        gh<_i399.BitgetStream>(),
+        gh<_i302.Clock>(),
+      ),
     );
     gh.factory<_i675.StockChartCubit>(
       () => _i675.StockChartCubit(
         gh<_i729.StockRepository>(),
         gh<_i439.CryptoRepository>(),
+        gh<_i302.Clock>(),
       ),
+    );
+    gh.factory<_i116.CryptoMarketCubit>(
+      () => _i116.CryptoMarketCubit(gh<_i439.CryptoRepository>()),
     );
     return this;
   }

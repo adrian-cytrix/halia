@@ -92,7 +92,14 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.13:** a Crypto tab under Invest lists Bitget's
+            **New in 3.0.0:** crypto charts have 1-hour and 4-hour
+            candles, in your local time, with every study, the TPO and
+            your drawings. Pick 1H or 4H beside D, W, M and 3M.
+            Reloading a chart's prices now keeps its timeframe.
+            A coin's chart is also live while it is open: the price and
+            last candle move by themselves, and it reconnects on its own.
+
+            **2.8.13:** a Crypto tab under Invest lists Bitget's
             coins with their USDT price and 24-hour change. Search, or sort
             by most traded, gainers or losers, and click a coin to open it
             in the same chart as your stocks. Prices only: no Bitget

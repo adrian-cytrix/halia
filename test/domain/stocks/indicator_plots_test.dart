@@ -130,7 +130,12 @@ void main() {
       expect(c.copyWith(onDaily: false).problem, isNull);
       expect(
         c
-            .copyWith(onDaily: false, onMonthly: false, onQuarterly: false)
+            .copyWith(
+              onIntraday: false,
+              onDaily: false,
+              onMonthly: false,
+              onQuarterly: false,
+            )
             .problem,
         isNotNull,
       );

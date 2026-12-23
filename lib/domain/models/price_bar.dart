@@ -2,7 +2,7 @@ import 'package:equatable/equatable.dart';
 
 import '../money/money.dart';
 
-/// One trading day of a stock: open, high, low and close in PHP at
+/// One trading day of a stock, or a few hours of a coin: open, high, low and close in PHP at
 /// [kPriceScale], and the shares traded. Market data, never stored.
 class PriceBar extends Equatable {
   const PriceBar({
@@ -14,7 +14,8 @@ class PriceBar extends Equatable {
     this.volume = 0,
   });
 
-  /// The trading day (local date, time dropped).
+  /// The trading day (local date, time dropped). On bars shorter than a
+  /// day, the moment the bar opened, in UTC.
   final DateTime day;
   final Decimal open;
   final Decimal high;

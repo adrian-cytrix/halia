@@ -1,13 +1,16 @@
 import 'dart:io';
 
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/models/price_bar.dart';
 import 'package:halia/domain/stocks/chart_indicator.dart';
+import 'package:halia/domain/stocks/chart_market.dart';
 import 'package:halia/domain/stocks/indicator_plots.dart';
 import 'package:halia/domain/stocks/plot_style.dart';
 import 'package:halia/domain/stocks/market_profile.dart';
 import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/presentation/stock_chart_web/chart_page.dart';
 import 'package:halia/presentation/stock_chart_web/chart_payload.dart';
+import 'package:halia/presentation/stock_chart_web/chart_readout.dart';
 
 import '../../support/sample_bars.dart';
 
@@ -127,6 +130,62 @@ void main() {
     final last = (w['profiles']! as List).single as Map;
     expect(last['from'], ChartPayload.day(weeks.last.day));
     expect(last['to'], ChartPayload.day(weeks.last.day));
+  });
+
+  test('hourly bars: local times, the cloud ahead, TPO over its days', () {
+    final hours = [
+      // From 09:00 UTC on 9 December to 13:00 on the 17th.
+      for (var i = 0; i <= 8 * 24 + 4; i++)
+        PriceBar(
+          day: DateTime.utc(2026, 12, 9, 9 + i),
+          open: daily.last.open,
+          high: daily.last.high,
+          low: daily.last.low,
+          close: daily.last.close,
+          volume: 5,
+        ),
+    ];
+    final p = ChartPayload.build(
+      history: hours,
+      start: 0,
+      size: BarSize.hour,
+      daily: daily,
+      indicators: const [
+        IndicatorConfig(
+          id: 1,
+          kind: IndicatorKind.tpo,
+          tpoPeriod: TpoPeriod.week,
+          months: 3,
+        ),
+        IndicatorConfig(id: 2, kind: IndicatorKind.ichimoku),
+      ],
+      key: '',
+      market: ChartMarket.crypto,
+      utcOffset: const Duration(hours: 8),
+    );
+    final bars = (p['bars']! as List).cast<Map<String, Object?>>();
+    expect(bars.first['t'], '2026-12-09T17:00');
+    expect(bars.last['t'], '2026-12-17T21:00');
+    expect((p['hours'], p['utcOffset'], p['step']), (1, 480, 'hour'));
+    final cloud = ((p['bands']! as List).single as Map)['upper']! as List;
+    expect((cloud.last as Map)['t'], '2026-12-18T23:00');
+    // The week before the bars start is left out; the one they start in
+    // is drawn from the first bar, the next from its Monday, 00:00 UTC.
+    final profiles = (p['profiles']! as List).cast<Map<String, Object?>>();
+    expect(
+      [for (final f in profiles) (f['from'], f['to'])],
+      [
+        ('2026-12-09T17:00', '2026-12-12T07:00'),
+        ('2026-12-14T08:00', '2026-12-17T21:00'),
+      ],
+    );
+    final readout = ChartReadout.build(
+      hours,
+      const [],
+      size: BarSize.hour,
+      utcOffset: const Duration(hours: 8),
+    );
+    expect(readout.indexAt('2026-12-09T19:00'), 2);
   });
 
   test('colours and the page', () {

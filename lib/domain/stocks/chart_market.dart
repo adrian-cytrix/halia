@@ -6,14 +6,15 @@ import 'market_profile.dart' show pseTickSize;
 /// The market a chart's prices come from, and what differs between them.
 enum ChartMarket {
   /// Philippine Stock Exchange shares, in pesos; weekdays only.
-  pse(source: 'PSE', tradesDaily: false, maxDecimals: 4),
+  pse(source: 'PSE', tradesDaily: false, intraday: false, maxDecimals: 4),
 
   /// Bitget spot pairs, in USDT; trades every day of the week.
-  crypto(source: 'Bitget', tradesDaily: true, maxDecimals: 10);
+  crypto(source: 'Bitget', tradesDaily: true, intraday: true, maxDecimals: 10);
 
   const ChartMarket({
     required this.source,
     required this.tradesDaily,
+    required this.intraday,
     required this.maxDecimals,
   });
 
@@ -22,6 +23,9 @@ enum ChartMarket {
 
   /// Trades on weekends too.
   final bool tradesDaily;
+
+  /// Has candles shorter than a day.
+  final bool intraday;
 
   /// The most decimals a price on the chart shows.
   final int maxDecimals;

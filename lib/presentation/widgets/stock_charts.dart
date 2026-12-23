@@ -33,6 +33,11 @@ const _monthAbbr = [
 /// "5 Dec 2026".
 String chartDay(DateTime d) => '${d.day} ${_monthAbbr[d.month - 1]} ${d.year}';
 
+/// "08:00".
+String chartTime(DateTime d) =>
+    '${d.hour.toString().padLeft(2, '0')}:'
+    '${d.minute.toString().padLeft(2, '0')}';
+
 /// "Dec 2026".
 String chartMonth(DateTime d) => '${_monthAbbr[d.month - 1]} ${d.year}';
 
@@ -253,9 +258,15 @@ class CandlestickPanel extends StatelessWidget {
     // labels don't collide.
     // The first candle's month is left unlabelled: its label would hang
     // off the chart's left edge.
+    // Bars shorter than a day get a label under each day instead.
+    final intraday = size.intraday;
+    DateTime local(PriceBar b) => intraday ? b.day.toLocal() : b.day;
     final monthStarts = <int>[
       for (var i = 1; i < bars.length; i++)
-        if (bars[i].day.month != bars[i - 1].day.month) i,
+        if (intraday
+            ? local(bars[i]).day != local(bars[i - 1]).day
+            : bars[i].day.month != bars[i - 1].day.month)
+          i,
     ];
 
     final axis = t.text.caption.copyWith(color: CandleInk.muted, fontSize: 10);
@@ -270,7 +281,11 @@ class CandlestickPanel extends StatelessWidget {
       int? lastYear;
       for (final (n, i) in monthStarts.indexed) {
         if (n % everyMonth != 0) continue;
-        final d = bars[i].day;
+        final d = local(bars[i]);
+        if (intraday) {
+          labels[i] = '${d.day} ${_monthAbbr[d.month - 1]}';
+          continue;
+        }
         labels[i] = d.year == lastYear
             ? _monthAbbr[d.month - 1]
             : chartMonth(d);
@@ -378,11 +393,11 @@ class CandlestickPanel extends StatelessWidget {
                           v.toStringAsFixed(math.max(2, _decimalsFor(step)));
                       return CandlestickTooltipItem(
                         '${switch (size) {
-                          BarSize.day => '',
+                          BarSize.hour || BarSize.fourHours || BarSize.day => '',
                           BarSize.week => 'Week of ',
                           BarSize.month => 'Month of ',
                           BarSize.quarter => 'Quarter of ',
-                        }}${chartDay(b.day)}\n',
+                        }}${chartDay(local(b))}${intraday ? ' ${chartTime(local(b))}' : ''}\n',
                         textStyle: style.copyWith(fontWeight: FontWeight.w600),
                         textAlign: TextAlign.left,
                         children: [

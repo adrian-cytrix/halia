@@ -1,6 +1,7 @@
 import '../../domain/models/price_bar.dart';
 import '../../domain/stocks/chart_indicator.dart';
 import '../../domain/stocks/indicators.dart';
+import '../../domain/stocks/weekly_bars.dart';
 import 'chart_payload.dart';
 
 /// The values shown beside the chart's legend, as on TradingView: the
@@ -13,13 +14,16 @@ class ChartReadout {
   ChartReadout._(this.history, this._indexOf, this._values);
 
   /// Computes every overlay indicator in [indicators] over [history] (the
-  /// chart's bars, oldest first).
+  /// chart's bars of [size], oldest first; see [ChartPayload.time]).
   factory ChartReadout.build(
     List<PriceBar> history,
-    List<IndicatorConfig> indicators,
-  ) {
+    List<IndicatorConfig> indicators, {
+    BarSize size = BarSize.day,
+    Duration utcOffset = Duration.zero,
+  }) {
     final indexOf = {
-      for (final (i, b) in history.indexed) ChartPayload.day(b.day): i,
+      for (final (i, b) in history.indexed)
+        ChartPayload.time(b.day, size, utcOffset): i,
     };
     final highs = [for (final b in history) b.high.toDouble()];
     final lows = [for (final b in history) b.low.toDouble()];
@@ -83,11 +87,20 @@ class ChartReadout {
     return ChartReadout._(history, indexOf, values);
   }
 
+  /// The same values with the last bar's prices as they are now.
+  ChartReadout withLast(PriceBar bar) => history.isEmpty
+      ? this
+      : ChartReadout._(
+          [...history.take(history.length - 1), bar],
+          _indexOf,
+          _values,
+        );
+
   final List<PriceBar> history;
   final Map<String, int> _indexOf;
   final Map<int, List<List<double?>>> _values;
 
-  /// The bar at [time] ('YYYY-MM-DD' from the chart), or the latest bar
+  /// The bar at [time] (a [ChartPayload.time] from the chart), or the latest bar
   /// when [time] is null or not a bar; null with no bars.
   int? indexAt(String? time) {
     if (history.isEmpty) return null;

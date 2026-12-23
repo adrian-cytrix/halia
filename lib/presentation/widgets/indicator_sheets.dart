@@ -8,7 +8,6 @@ import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../../domain/stocks/plot_style.dart';
-import '../../domain/stocks/weekly_bars.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../icons.dart';
 import '../stock_chart_web/chart_readout.dart';
@@ -759,26 +758,31 @@ class _IndicatorSettings extends HookWidget {
         style: t.text.caption.copyWith(color: t.mutedForeground),
       ),
       const MinimalGap(MinimalSpacing.s12),
-      for (final (size, on, change)
-          in <(BarSize, bool, IndicatorConfig Function(bool))>[
-            (BarSize.day, config.onDaily, (v) => config.copyWith(onDaily: v)),
+      for (final (label, on, change)
+          in <(String, bool, IndicatorConfig Function(bool))>[
             (
-              BarSize.week,
+              '1 and 4-hour bars (crypto)',
+              config.onIntraday,
+              (v) => config.copyWith(onIntraday: v),
+            ),
+            ('Daily bars', config.onDaily, (v) => config.copyWith(onDaily: v)),
+            (
+              'Weekly bars',
               config.onWeekly,
               (v) => config.copyWith(onWeekly: v),
             ),
             (
-              BarSize.month,
+              'Monthly bars',
               config.onMonthly,
               (v) => config.copyWith(onMonthly: v),
             ),
             (
-              BarSize.quarter,
+              'Quarterly bars',
               config.onQuarterly,
               (v) => config.copyWith(onQuarterly: v),
             ),
           ]) ...[
-        check('${size.adjective} bars', on, (v) => apply(change(v))),
+        check(label, on, (v) => apply(change(v))),
         const MinimalGap(MinimalSpacing.s8),
       ],
     ];

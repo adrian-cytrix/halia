@@ -33,6 +33,7 @@ class TradingViewChart extends StatefulWidget {
     this.magnet = DrawingMagnet.off,
     this.onMagnetChanged,
     this.symbol = '',
+    this.tick,
   });
 
   final Map<String, Object?> payload;
@@ -53,6 +54,11 @@ class TradingViewChart extends StatefulWidget {
 
   /// The stock shown, for the snapshot's file name.
   final String symbol;
+
+  /// The last candle as it is now, when newer than the one in [payload]:
+  /// from `ChartPayload.tick`. It moves the candle without redrawing the
+  /// rest.
+  final Map<String, Object?>? tick;
 
   /// Esc pressed while the chart has the keyboard.
   final VoidCallback? onEscape;
@@ -160,6 +166,16 @@ class _TradingViewChartState extends State<TradingViewChart> {
     if (controller == null || !_ready) return;
     final data = jsonEncode(widget.payload);
     await controller.executeScript('window.haliaChart.render($data)');
+    await _sendTick();
+  }
+
+  Future<void> _sendTick() async {
+    final controller = _controller;
+    final tick = widget.tick;
+    if (controller == null || !_ready || tick == null) return;
+    await controller.executeScript(
+      'window.haliaChart.tick(${jsonEncode(tick)})',
+    );
   }
 
   /// Sends the saved drawings once they're loaded, unless the page already
@@ -216,7 +232,11 @@ class _TradingViewChartState extends State<TradingViewChart> {
   @override
   void didUpdateWidget(TradingViewChart old) {
     super.didUpdateWidget(old);
-    if (!identical(old.payload, widget.payload)) unawaited(_render());
+    if (!identical(old.payload, widget.payload)) {
+      unawaited(_render());
+    } else if (!identical(old.tick, widget.tick)) {
+      unawaited(_sendTick());
+    }
     if (!identical(old.drawings, widget.drawings)) unawaited(_sendDrawings());
     if (old.magnet != widget.magnet) unawaited(_sendMagnet());
   }
