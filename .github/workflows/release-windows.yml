@@ -92,7 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.2.1:** every interval on crypto charts. The ones you
+            **New in 3.2.2:** lock drawings on the chart. Right-click one and
+            choose Locked, or use the padlock in the drawing toolbar for all
+            of them. A locked drawing can't be moved, reshaped or deleted by
+            accident, and dragging over it moves the chart instead.
+
+            **3.2.1:** every interval on crypto charts. The ones you
             use sit above the chart, and More opens the rest: a price line
             (Time), 1 second, 1 to 30 minutes, 1 to 12 hours, 1 and 3 days,
             1 week, 1 month and 3 months. Tap Edit there to choose which ones

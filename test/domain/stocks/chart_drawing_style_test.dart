@@ -32,6 +32,20 @@ void main() {
     expect(ChartDrawing.fromJson(at('2026-12-23T16')), isNull);
   });
 
+  test('a lock is saved, and only a real one is read', () {
+    final open = ChartDrawing.fromJson(drawing(null))!;
+    expect(open.locked, isFalse);
+    expect(open.toJson().containsKey('locked'), isFalse);
+    final d = ChartDrawing.fromJson({...drawing(null), 'locked': true})!;
+    expect(d.locked, isTrue);
+    expect(d, isNot(open));
+    expect(ChartDrawing.fromJson(d.toJson()), d);
+    expect(
+      ChartDrawing.fromJson({...drawing(null), 'locked': 'yes'})!.locked,
+      isFalse,
+    );
+  });
+
   test('keeps the settings dialog values and round-trips them', () {
     final style = {
       'width': 2,

@@ -259,6 +259,14 @@
       n = addDays(n, 1);
     }
   }
+  // The groups in a drawing's Visibility tab: [name, label].
+  function frameNames() {
+    const frames = intraday
+      ? [['minutes', 'Under 1 hour'], ['hour', '1 and 2 hours'], ['fourHours', '4 to 12 hours']]
+      : [];
+    frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
+    return frames;
+  }
   // The Visibility group of the chart's bar size.
   function frameOf() {
     if (!seconds) return step === 'threeDays' ? 'day' : step;
@@ -419,6 +427,8 @@
     camera:
       '<path d="M4 8h3l2-3h6l2 3h3v11H4z"/><circle cx="12" cy="13" r="3.5"/>',
     magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
+    lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
+    unlock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
   const titles = {
@@ -431,11 +441,15 @@
     magnet: 'Magnet: off',
     camera: 'Take a snapshot',
     remove: 'Delete the selected drawing (Del), or all if none is selected',
+    lock: 'Lock all drawings',
   };
+  const svg = (name) =>
+    '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+    'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
 
   class Drawings {
     constructor() {
-      this.items = []; // {id, kind, points: [{t, p}], color, opts}
+      this.items = []; // {id, kind, points: [{t, p}], color, opts, locked}
       this.tool = 'cursor';
       this.magnet = 'off';
       this.pending = []; // the points clicked so far for a new drawing
@@ -456,22 +470,22 @@
     }
 
     toolbar(el) {
-      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'magnet', 'camera', 'remove']) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'magnet', 'lock', 'camera', 'remove']) {
         const b = document.createElement('button');
         b.type = 'button';
         b.title = titles[name];
         b.setAttribute('aria-label', titles[name]);
-        b.innerHTML =
-          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
-          'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
+        b.innerHTML = svg(name);
         b.addEventListener('click', () =>
           name === 'remove'
             ? this.removeSelected(true)
             : name === 'magnet'
               ? this.nextMagnet()
-              : name === 'camera'
-                ? this.snapshotMenu(b)
-                : this.use(name),
+              : name === 'lock'
+                ? this.lockAll()
+                : name === 'camera'
+                  ? this.snapshotMenu(b)
+                  : this.use(name),
         );
         if (name === 'magnet') el.appendChild(document.createElement('hr'));
         el.appendChild(b);
@@ -479,6 +493,47 @@
       }
       this.use('cursor');
       this.setMagnet(this.magnet);
+      this.showLocks();
+    }
+    // Locked drawings stay where they are: they can't be moved, reshaped or
+    // deleted until they are unlocked. Their look can still be changed.
+    get allLocked() {
+      return this.items.length > 0 && this.items.every((d) => d.locked);
+    }
+    // Locks every drawing on this chart, or unlocks them when all are.
+    lockAll() {
+      if (!this.items.length) return;
+      const on = !this.allLocked;
+      for (const d of this.items) this.setLocked(d, on);
+      this.changed();
+    }
+    setLocked(d, on) {
+      if (on) d.locked = true;
+      else delete d.locked;
+    }
+    // The toolbar's padlock: closed and lit when every drawing is locked.
+    showLocks() {
+      const b = this.buttons.lock;
+      if (!b) return;
+      const on = this.allLocked;
+      const label = on ? 'Unlock all drawings' : titles.lock;
+      b.innerHTML = svg(on ? 'lock' : 'unlock');
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.setAttribute('aria-pressed', String(on));
+      b.classList.toggle('on', on);
+      b.disabled = !this.items.length;
+    }
+    // Lights up the padlock when a lock is why nothing was deleted.
+    flashLock() {
+      const b = this.buttons.lock;
+      b.classList.add('armed');
+      b.title = 'Locked. Right-click the drawing to unlock it.';
+      clearTimeout(this.flashing);
+      this.flashing = setTimeout(() => {
+        b.classList.remove('armed');
+        this.showLocks();
+      }, 1500);
     }
     // Magnet, as on TradingView: weak snaps a point to the bar's open, high,
     // low or close when it is within a few pixels, strong always does.
@@ -545,7 +600,10 @@
       this.tool = tool;
       this.pending = [];
       this.closeMenu();
-      for (const [name, b] of Object.entries(this.buttons)) b.classList.toggle('on', name === tool);
+      for (const [name, b] of Object.entries(this.buttons)) {
+        // The magnet and the padlock are lit by their own state.
+        if (name === 'cursor' || clicks[name]) b.classList.toggle('on', name === tool);
+      }
       document.body.style.cursor = tool === 'cursor' ? '' : 'crosshair';
       this.update();
     }
@@ -572,30 +630,38 @@
       }
       this.items = Array.isArray(items) ? items : [];
       this.selected = null;
+      this.showLocks();
       this.update();
     }
     changed() {
       post({ type: 'drawings', items: this.items });
+      this.showLocks();
       this.update();
     }
     removeSelected(allIfNone) {
-      if (this.selected) {
+      const locked = (d) => d.locked;
+      if (this.selected ? this.items.some((d) => d.id === this.selected && d.locked) : allIfNone && this.allLocked) {
+        this.flashLock();
+      } else if (this.selected) {
         this.items = this.items.filter((d) => d.id !== this.selected);
         this.selected = null;
         this.changed();
       } else if (allIfNone && this.items.length) {
-        // Nothing selected: a second press within 3 s deletes them all.
+        // Nothing selected: a second press within 3 s deletes them all
+        // (but the locked ones).
         const b = this.buttons.remove;
         if (this.armed) {
           clearTimeout(this.armed);
           this.armed = null;
           b.classList.remove('armed');
           b.title = titles.remove;
-          this.items = [];
+          this.items = this.items.filter(locked);
           this.changed();
         } else {
           b.classList.add('armed');
-          b.title = 'Press again to delete every drawing on this chart';
+          b.title = this.items.some(locked)
+            ? 'Press again to delete every unlocked drawing on this chart'
+            : 'Press again to delete every drawing on this chart';
           this.armed = setTimeout(() => {
             this.armed = null;
             b.classList.remove('armed');
@@ -644,6 +710,7 @@
       const mid = chart.timeScale().width() / 2;
       for (let i = this.items.length - 1; i >= 0; i--) {
         const d = this.items[i];
+        if (d.locked) continue;
         const g = this.shown(d) && this.geo(d);
         if (!g) continue;
         for (let k = 0; k < g.length; k++) {
@@ -654,12 +721,15 @@
       return null;
     }
     // The CSS cursor for (x, y) with the cursor tool: a drawing can be
-    // moved, an end point resized.
+    // moved, an end point resized. A locked one can only be selected.
     grabbable(x, y) {
       if (this.handleAt(x, y)) return 'grab';
-      return this.hit(x, y) ? 'move' : null;
+      const id = this.hit(x, y);
+      if (!id) return null;
+      return this.items.find((d) => d.id === id).locked ? 'pointer' : 'move';
     }
-    // Starts a drag at (x, y), or returns null when nothing is there.
+    // Starts a drag at (x, y), or returns null when nothing is there or it
+    // is locked (the chart then pans).
     grab(x, y) {
       const handle = this.handleAt(x, y);
       const id = handle ? handle.id : this.hit(x, y);
@@ -667,7 +737,7 @@
       const d = this.items.find((i) => i.id === id);
       const l = chart.timeScale().coordinateToLogical(x);
       const p = this.series.coordinateToPrice(y);
-      if (!d || l === null || p === null) return null;
+      if (!d || d.locked || l === null || p === null) return null;
       this.selected = id;
       this.update();
       return {
@@ -845,8 +915,21 @@
         row.appendChild(b);
       }
       m.appendChild(row);
+      const lock = document.createElement('button');
+      lock.type = 'button';
+      lock.setAttribute('role', 'menuitemcheckbox');
+      lock.setAttribute('aria-checked', String(!!d.locked));
+      lock.innerHTML = '<span class="tick">' + (d.locked ? '✓' : '') + '</span>Locked';
+      lock.addEventListener('click', () => {
+        this.setLocked(d, !d.locked);
+        this.closeMenu();
+        this.changed();
+      });
+      m.appendChild(lock);
       const del = document.createElement('button');
       del.type = 'button';
+      del.disabled = !!d.locked;
+      if (d.locked) del.title = 'Unlock it first';
       del.setAttribute('role', 'menuitem');
       del.className = 'danger';
       del.innerHTML = '<span class="tick"></span>Delete';
@@ -924,7 +1007,7 @@
         changedLook();
       };
       const changedLook = () => {
-        const hidden = (this.st(d).hideOn || []).length === 4;
+        const hidden = (this.st(d).hideOn || []).length === frameNames().length;
         ok.disabled = hidden;
         note.textContent = hidden ? 'Show it on at least one timeframe.' : '';
         this.update();
@@ -1130,6 +1213,7 @@
           );
         },
         Coordinates: () => {
+          if (d.locked) body.appendChild(el('p', 'note', 'Locked. Unlock it from its right-click menu to move it.'));
           const decimals = (tpo && tpo.style.decimals) || 2;
           d.points.forEach((q, i) => {
             const label = d.kind === 'fibExt' ? ['A', 'B', 'C'][i] : '#' + (i + 1);
@@ -1144,6 +1228,7 @@
               d.points[i] = { t: d.points[i].t, p: n };
               changedLook();
             });
+            price.disabled = !!d.locked;
             const parts = [price];
             if (d.kind !== 'horizontal') {
               const day = el('input');
@@ -1151,6 +1236,7 @@
               day.type = q.t.length > 10 ? 'datetime-local' : 'date';
               if (q.t.length > 16) day.step = '1';
               day.value = q.t;
+              day.disabled = !!d.locked;
               day.setAttribute('aria-label', 'Date ' + label);
               day.addEventListener('change', () => {
                 if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2}(:\d{2})?)?$/.test(day.value)) return;
@@ -1163,10 +1249,7 @@
           });
         },
         Visibility: () => {
-          const frames = intraday
-            ? [['minutes', 'Under 1 hour'], ['hour', '1 and 2 hours'], ['fourHours', '4 to 12 hours']]
-            : [];
-          frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
+          const frames = frameNames();
           for (const [key, label] of frames) {
             body.appendChild(
               row(
@@ -1443,7 +1526,8 @@
           if (on && d.id !== '_preview') {
             ctx.setLineDash([]);
             for (const q of g) {
-              ctx.fillStyle = paper;
+              // Filled in when it is locked, as nothing there can be dragged.
+              ctx.fillStyle = d.locked ? d.color : paper;
               ctx.strokeStyle = d.color;
               ctx.lineWidth = 1.4;
               ctx.beginPath();
