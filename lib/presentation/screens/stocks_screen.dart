@@ -5,9 +5,11 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/income.dart';
+import '../../domain/models/market_board.dart';
 import '../../domain/models/market_mover.dart';
 import '../../domain/money/money.dart';
 import '../bloc/income/income_bloc.dart';
+import '../bloc/stocks/market_heatmap_cubit.dart';
 import '../bloc/stocks/stocks_bloc.dart';
 import '../bloc/stocks/stocks_event.dart';
 import '../bloc/stocks/stocks_state.dart';
@@ -15,7 +17,9 @@ import '../format/money_formatter.dart';
 import '../widgets/private_amounts.dart';
 import '../icons.dart';
 import '../router/routes.dart';
+import '../widgets/adaptive.dart';
 import '../widgets/lookups.dart';
+import '../widgets/market_heatmap.dart';
 
 /// Opens the trade form, optionally pre-filled.
 void openTrade(
@@ -52,7 +56,7 @@ class ChartButton extends StatelessWidget {
   );
 }
 
-/// PSE portfolio and market movers. Prices are PHP.
+/// PSE portfolio, market movers and the market heatmap. Prices are PHP.
 class StocksScreen extends HookWidget {
   const StocksScreen({super.key});
 
@@ -72,6 +76,7 @@ class StocksScreen extends HookWidget {
               context.read<StocksBloc>()
                 ..add(const RefreshPortfolioPrices())
                 ..add(const LoadMarketMovers());
+              if (tab.value == 2) context.read<MarketHeatmapCubit>().load();
             },
           ),
           MinimalIconButton(
@@ -85,11 +90,15 @@ class StocksScreen extends HookWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MinimalTabBar(
-            tabs: const ['Portfolio', 'Market'],
+            tabs: const ['Portfolio', 'Market', 'Heatmap'],
             selectedIndex: tab.value,
             onChanged: (i) => tab.value = i,
           ),
-          if (tab.value == 0) const _PortfolioTab() else const _MarketTab(),
+          switch (tab.value) {
+            0 => const _PortfolioTab(),
+            1 => const _MarketTab(),
+            _ => const _HeatmapTab(),
+          },
         ],
       ),
     );
@@ -390,6 +399,151 @@ class _MarketTab extends HookWidget {
       ],
     );
   }
+}
+
+/// The whole market on one map, with its advance/decline counts. Both
+/// follow the chosen sector.
+class _HeatmapTab extends HookWidget {
+  const _HeatmapTab();
+
+  @override
+  Widget build(BuildContext context) {
+    final cubit = context.read<MarketHeatmapCubit>();
+    final state = context.watch<MarketHeatmapCubit>().state;
+    useEffect(() {
+      if (state.board == null) cubit.load();
+      return null;
+    }, const []);
+
+    final board = state.board;
+    final failure = state.failure;
+    if (board == null) {
+      return failure == null
+          ? const MinimalLoadingState(message: "Loading today's prices…")
+          : MinimalErrorState(
+              title: "Couldn't load the market",
+              message: failure.userMessage,
+              onRetry: cubit.load,
+            );
+    }
+    if (board.quotes.isEmpty) {
+      return const MinimalEmptyState(
+        icon: LucideIcons.chartLine,
+        title: 'No market data',
+        body: 'Try again once the market opens.',
+      );
+    }
+
+    final t = context.minimalTheme;
+    final quiet = t.text.caption.copyWith(color: t.colors.mutedForeground);
+    final quotes = state.quotes;
+    final breadth = MarketBreadth.of(quotes);
+    final turnover = quotes.fold(Decimal.zero, (s, q) => s + q.turnover);
+    final size = MediaQuery.sizeOf(context);
+    final height = size.width >= Breakpoints.rail
+        ? (size.height - 352).clamp(360.0, 720.0)
+        : (size.width * 1.35).clamp(360.0, 560.0);
+
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: MinimalChipRow(
+            children: [
+              for (final f in [
+                const MarketFilter.all(),
+                const MarketFilter.index(),
+                for (final s in MarketSector.values) MarketFilter.sector(s),
+              ])
+                MinimalChip(
+                  f.label,
+                  selected: state.filter == f,
+                  onPressed: () => cubit.filter(f),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: MinimalStatRow.joined(
+            children: [
+              MinimalStat(
+                label: 'Advances',
+                value: '${breadth.advances}',
+                tone: MinimalTone.success,
+              ),
+              MinimalStat(label: 'Unchanged', value: '${breadth.unchanged}'),
+              MinimalStat(
+                label: 'Declines',
+                value: '${breadth.declines}',
+                tone: MinimalTone.destructive,
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              BreadthBar(breadth),
+              const MinimalGap(MinimalSpacing.s8),
+              Text(
+                [
+                  if (breadth.ratio case final r?)
+                    'Advance/decline ratio ${r.toStringAsFixed(2)}',
+                  '${formatTurnover(turnover)} traded',
+                  '${breadth.untraded} with no trades',
+                ].join(' · '),
+                style: quiet,
+              ),
+            ],
+          ),
+        ),
+        if (breadth.traded == 0)
+          const MinimalEmptyState(
+            icon: LucideIcons.chartLine,
+            title: 'No trades yet',
+            body: 'Nothing here has traded today.',
+          )
+        else
+          Padding(
+            padding: MinimalInsets.horizontal16Vertical8,
+            child: MarketHeatmap(
+              quotes: quotes,
+              height: height,
+              onStock: (q) => openChart(context, q.symbol),
+              onSector: (s) => cubit.filter(MarketFilter.sector(s)),
+            ),
+          ),
+        Padding(
+          padding: MinimalInsets.horizontal16Vertical8,
+          child: Wrap(
+            spacing: MinimalSpacing.s16,
+            runSpacing: MinimalSpacing.s8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: [
+              const HeatmapLegend(),
+              Text('Size: pesos traded today', style: quiet),
+              Text(
+                state.loading
+                    ? 'Refreshing…'
+                    : failure != null
+                    ? "Couldn't refresh. Prices as of ${_time(context, board)}"
+                    : '${board.statusLabel} · as of ${_time(context, board)}',
+                style: quiet,
+              ),
+            ],
+          ),
+        ),
+        const MinimalGap(MinimalSpacing.s24),
+      ],
+    );
+  }
+
+  static String _time(BuildContext context, MarketBoard board) =>
+      TimeOfDay.fromDateTime(board.fetchedAt).format(context);
 }
 
 class _MoverList extends StatelessWidget {

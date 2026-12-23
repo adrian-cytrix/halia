@@ -6,6 +6,7 @@ import 'package:halia/data/repositories/cocoon_budget_repository.dart';
 import 'package:halia/data/repositories/cocoon_expense_repository.dart';
 import 'package:halia/data/repositories/cocoon_income_repository.dart';
 import 'package:halia/data/core/dragonfi_client.dart';
+import 'package:halia/data/core/philstocks_client.dart';
 import 'package:halia/data/repositories/cocoon_loan_repository.dart';
 import 'package:halia/data/repositories/cocoon_settings_repository.dart';
 import 'package:halia/data/repositories/cocoon_stock_repository.dart';
@@ -384,6 +385,7 @@ void main() {
         t.db,
         clock,
         DragonFiClient(http.Client()),
+        PhilstocksClient(http.Client()),
       );
     });
 

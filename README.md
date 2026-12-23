@@ -114,6 +114,10 @@ Other platforms can be built from source (see *Getting started* below).
     **Copy image** and **Download image** (a PNG). The picture has
     every pane, the TPO and your drawings, under a header with the stock,
     timeframe, the latest prices and the overlays.
+- **Market heatmap** (2.8.12, Invest > Heatmap): every PSE stock that traded today,
+  sized by pesos traded, coloured by price change and grouped by sector,
+  with the advance, decline and unchanged counts. Filter it to the PSEi or
+  one sector, and click a stock to open its chart.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
