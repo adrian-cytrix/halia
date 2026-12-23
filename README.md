@@ -129,7 +129,7 @@ Other platforms can be built from source (see *Getting started* below).
   its price and 24-hour change. Sort by most traded, gainers or losers, or
   search, and click a coin to open it in the same chart as the stocks, with
   the same studies, TPO and drawings. Its chart has every interval
-  Bitget's does (3.3.0): a price line (Time), 1 second, 1 to 30 minutes, 1
+  Bitget's does (3.2.1): a price line (Time), 1 second, 1 to 30 minutes, 1
   to 12 hours, 1 and 3 days, 1 week, 1 month and 3 months, in your local
   time. Your favourites sit above the chart; **More** opens the rest, and
   **Edit** there picks the favourites. Intervals under a day go back about
