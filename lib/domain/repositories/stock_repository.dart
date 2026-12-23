@@ -1,3 +1,4 @@
+import '../models/market_board.dart';
 import '../models/market_mover.dart';
 import '../models/price_bar.dart';
 import '../models/stock_data.dart';
@@ -25,4 +26,7 @@ abstract class StockRepository {
   Future<void> deleteTrade(String id);
 
   Future<MarketMoversData> getMarketMovers();
+
+  /// Today's price and trading for every listed stock. Not stored.
+  Future<MarketBoard> getMarketBoard();
 }

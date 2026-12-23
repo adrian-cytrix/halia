@@ -3,6 +3,7 @@ import 'package:injectable/injectable.dart';
 
 import '../../domain/clock.dart';
 import '../../domain/failures.dart';
+import '../../domain/models/market_board.dart';
 import '../../domain/models/market_mover.dart';
 import '../../domain/models/price_bar.dart';
 import '../../domain/models/stock_data.dart';
@@ -10,6 +11,7 @@ import '../../domain/models/stock_transaction.dart';
 import '../../domain/repositories/stock_repository.dart';
 import '../cocoon/docs/stock_transaction_doc.dart';
 import '../core/dragonfi_client.dart';
+import '../core/philstocks_client.dart';
 import '../core/storage_guard.dart';
 import '../mappers/stock_transaction_mapper.dart';
 import 'balance_adjust.dart';
@@ -17,11 +19,12 @@ import 'balance_adjust.dart';
 @Scope('session')
 @LazySingleton(as: StockRepository)
 final class CocoonStockRepository implements StockRepository {
-  CocoonStockRepository(this._db, this._clock, this._market);
+  CocoonStockRepository(this._db, this._clock, this._market, this._board);
 
   final Cocoon _db;
   final Clock _clock;
   final DragonFiClient _market;
+  final PhilstocksClient _board;
 
   CollectionRef<StockTransactionDoc> get _trades =>
       _db.collection(stock_transactions);
@@ -36,6 +39,9 @@ final class CocoonStockRepository implements StockRepository {
 
   @override
   Future<MarketMoversData> getMarketMovers() => _market.marketMovers();
+
+  @override
+  Future<MarketBoard> getMarketBoard() => _board.board(now: _clock.now());
 
   @override
   Stream<List<StockTransaction>> watchTransactions() => _trades

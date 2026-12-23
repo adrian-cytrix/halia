@@ -6,6 +6,7 @@ import '../../domain/money/money.dart';
 import '../../injection.dart';
 import '../bloc/stocks/chart_drawings_cubit.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
+import '../bloc/stocks/market_heatmap_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
 import '../screens/add_account_screen.dart';
 import '../screens/add_budget_screen.dart';
@@ -202,7 +203,14 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
             (Routes.dashboard, const DashboardScreen()),
             (Routes.wallet, const WalletScreen()),
             (Routes.history, const HistoryScreen()),
-            (Routes.stocks, const StocksScreen()),
+            (
+              Routes.stocks,
+              // Created when the Heatmap tab first reads it.
+              BlocProvider(
+                create: (_) => getIt<MarketHeatmapCubit>(),
+                child: const StocksScreen(),
+              ),
+            ),
             (Routes.settings, const SettingsScreen()),
           ])
             StatefulShellBranch(

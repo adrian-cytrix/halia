@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/data/cocoon/docs/docs.dart';
 import 'package:halia/data/cocoon/fixups/widen_price_scale.dart';
 import 'package:halia/data/core/dragonfi_client.dart';
+import 'package:halia/data/core/philstocks_client.dart';
 import 'package:halia/data/repositories/cocoon_stock_repository.dart';
 import 'package:halia/domain/clock.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
@@ -37,6 +38,7 @@ void main() {
       t.db,
       const Clock(),
       DragonFiClient(http.Client()),
+      PhilstocksClient(http.Client()),
     );
     final trade = (await repo.watchTransactions().first).single;
     expect(trade.price, Decimal.parse('10.3304'));

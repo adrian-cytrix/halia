@@ -23,6 +23,7 @@ import 'data/assistant/secure_assistant_settings_repository.dart' as _i566;
 import 'data/cocoon/user_database.dart' as _i42;
 import 'data/core/app_module.dart' as _i329;
 import 'data/core/dragonfi_client.dart' as _i873;
+import 'data/core/philstocks_client.dart' as _i269;
 import 'data/core/session_gateway_impl.dart' as _i732;
 import 'data/core/system_file_opener.dart' as _i404;
 import 'data/receipts/http_ai_receipt_reader.dart' as _i646;
@@ -67,6 +68,7 @@ import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
 import 'presentation/bloc/stocks/chart_drawings_cubit.dart' as _i631;
 import 'presentation/bloc/stocks/chart_indicators_cubit.dart' as _i809;
+import 'presentation/bloc/stocks/market_heatmap_cubit.dart' as _i134;
 import 'presentation/bloc/stocks/stock_chart_cubit.dart' as _i675;
 import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
 import 'presentation/bloc/transfer/transfer_bloc.dart' as _i217;
@@ -101,8 +103,14 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i873.DragonFiClient>(
       () => _i873.DragonFiClient(gh<_i519.Client>()),
     );
+    gh.lazySingleton<_i269.PhilstocksClient>(
+      () => _i269.PhilstocksClient(gh<_i519.Client>()),
+    );
     gh.lazySingleton<_i411.ReceiptTextReader>(
       () => _i51.OcrReceiptTextReader(),
+    );
+    gh.factory<_i134.MarketHeatmapCubit>(
+      () => _i134.MarketHeatmapCubit(gh<_i729.StockRepository>()),
     );
     gh.factory<_i675.StockChartCubit>(
       () => _i675.StockChartCubit(gh<_i729.StockRepository>()),
@@ -142,13 +150,6 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i302.Clock>(),
           ),
         );
-        gh.lazySingleton<_i729.StockRepository>(
-          () => _i704.CocoonStockRepository(
-            gh<_i816.Cocoon>(),
-            gh<_i302.Clock>(),
-            gh<_i873.DragonFiClient>(),
-          ),
-        );
         gh.factory<_i479.ExpenseBloc>(
           () => _i479.ExpenseBloc(gh<_i176.ExpenseRepository>()),
         );
@@ -167,6 +168,14 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i816.Cocoon>(),
             gh<_i42.UserDatabase>(),
             gh<_i302.Clock>(),
+          ),
+        );
+        gh.lazySingleton<_i729.StockRepository>(
+          () => _i704.CocoonStockRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+            gh<_i873.DragonFiClient>(),
+            gh<_i269.PhilstocksClient>(),
           ),
         );
         gh.lazySingleton<_i241.AccountRepository>(
