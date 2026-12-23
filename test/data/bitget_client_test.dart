@@ -6,6 +6,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/data/core/bitget_client.dart';
 import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 
@@ -102,8 +103,8 @@ void main() {
     expect(bars.last.high, Decimal.parse('12.5'));
     expect(bars.last.low, Decimal.parse('9.5'));
     expect(bars.last.close, Decimal.fromInt(11));
-    // Part of a coin still counts as trading.
-    expect(bars.last.volume, 1);
+    // Coins trade in fractions.
+    expect(bars.last.volume, allOf(greaterThan(0), lessThan(1)));
   });
 
   test('hourly bars keep the time they open, and stop at the limit', () async {
@@ -132,7 +133,7 @@ void main() {
         }),
         200,
       );
-    }).intradayBars('BTCUSDT', hours: 4);
+    }).intradayBars('BTCUSDT', BarSize.fourHours);
 
     expect(asked.toSet(), {'4h'});
     expect(asked, hasLength(11));
@@ -142,6 +143,78 @@ void main() {
     for (var i = 1; i < bars.length; i++) {
       expect(bars[i].day.difference(bars[i - 1].day), length);
     }
+  });
+
+  test('1-second bars come from the latest trades, page by page', () async {
+    // Two trades a second, five minutes back; Bitget lists the newest
+    // first and repeats the edge of a page.
+    final last = DateTime.utc(2026, 12, 24, 7).millisecondsSinceEpoch;
+    final trades = [
+      for (var i = 0; i < 4000; i++)
+        {
+          'tradeId': '${9000 - i}',
+          'price': '${100 + (i.isEven ? 1 : 0)}',
+          'size': '0.5',
+          'ts': '${last - i * 500}',
+        },
+    ];
+    final asked = <String?>[];
+    final bars = await client((r) async {
+      expect(r.url.path, '/api/v2/spot/market/fills-history');
+      final before = r.url.queryParameters['idLessThan'];
+      asked.add(before);
+      final from = before == null
+          ? 0
+          : trades.indexWhere((t) => t['tradeId'] == before);
+      return http.Response(
+        json.encode({
+          'code': '00000',
+          'data': trades.skip(from).take(1000).toList(),
+        }),
+        200,
+      );
+    }).intradayBars('BTCUSDT', BarSize.second);
+
+    // Two pages are 1,000 seconds, past the 15 minutes wanted.
+    expect(asked, [null, '8001']);
+    expect(bars, hasLength(15 * 60));
+    expect(bars.last.day.millisecondsSinceEpoch, last);
+    for (var i = 1; i < bars.length; i++) {
+      expect(bars[i].day.difference(bars[i - 1].day).inSeconds, 1);
+    }
+    expect(bars[5].volume, 1);
+  });
+
+  test('a second without trades stays at the price before it', () {
+    Map<String, String> trade(int ms, String price) => {
+      'price': price,
+      'size': '2',
+      'ts': '$ms',
+    };
+    final bars = BitgetClient.parseTrades([
+      trade(14200, '12'),
+      trade(14200, '9'),
+      trade(11900, '11'),
+      trade(11000, '8'),
+      trade(10500, '10'),
+      'nonsense',
+    ], span: const Duration(minutes: 1));
+    // The oldest second may be missing trades.
+    expect([for (final b in bars) b.day.second], [11, 12, 13, 14]);
+    expect(
+      [
+        for (final b in bars)
+          [
+            for (final p in [b.open, b.high, b.low, b.close]) '$p',
+          ].join(' '),
+      ],
+      ['10 11 8 11', '11 11 11 11', '11 11 11 11', '11 12 9 12'],
+    );
+    expect([for (final b in bars) b.volume], [4, 0, 0, 4]);
+    expect(
+      BitgetClient.parseTrades(const [], span: const Duration(minutes: 1)),
+      isEmpty,
+    );
   });
 
   group('too many requests', () {

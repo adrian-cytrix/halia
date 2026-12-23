@@ -9,6 +9,7 @@ import '../../domain/repositories/settings_repository.dart';
 import '../../domain/stocks/chart_drawing.dart';
 import '../../domain/stocks/chart_indicator.dart';
 import '../core/storage_guard.dart';
+import '../../domain/stocks/weekly_bars.dart';
 
 /// Per-user settings in the user's own Cocoon file (`db.prefs`), so they
 /// travel with that user's data and backups.
@@ -25,6 +26,7 @@ class CocoonSettingsRepository implements SettingsRepository {
   static const hideAmountsKey = 'hide_amounts';
   static const chartIndicatorsKey = 'chart_indicators';
   static const chartFavouritesKey = 'chart_favourites';
+  static const chartIntervalsKey = 'chart_intervals';
 
   /// Drawings are kept per stock, under this prefix and the symbol.
   static const chartDrawingsPrefix = 'chart_drawings:';
@@ -151,6 +153,31 @@ class CocoonSettingsRepository implements SettingsRepository {
     () => _db.prefs.setString(
       chartFavouritesKey,
       json.encode([for (final k in kinds) k.name]),
+    ),
+  );
+
+  @override
+  Future<Set<BarSize>> getChartIntervals() =>
+      guardStorage('getChartIntervals', () async {
+        final stored = await _db.prefs.getString(chartIntervalsKey);
+        if (stored == null) return BarSize.starters;
+        final Object? decoded;
+        try {
+          decoded = json.decode(stored);
+        } on FormatException {
+          return BarSize.starters;
+        }
+        if (decoded is! List) return BarSize.starters;
+        final byName = BarSize.values.asNameMap();
+        return {for (final e in decoded) ?byName[e]};
+      });
+
+  @override
+  Future<void> saveChartIntervals(Set<BarSize> sizes) => guardStorage(
+    'saveChartIntervals',
+    () => _db.prefs.setString(
+      chartIntervalsKey,
+      json.encode([for (final s in sizes) s.name]),
     ),
   );
 

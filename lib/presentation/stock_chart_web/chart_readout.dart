@@ -87,14 +87,11 @@ class ChartReadout {
     return ChartReadout._(history, indexOf, values);
   }
 
-  /// The same values with the last bar's prices as they are now.
-  ChartReadout withLast(PriceBar bar) => history.isEmpty
+  /// The same values with the last bar's prices as they are now, and any
+  /// bars after it.
+  ChartReadout withTail(List<PriceBar> tail) => history.isEmpty || tail.isEmpty
       ? this
-      : ChartReadout._(
-          [...history.take(history.length - 1), bar],
-          _indexOf,
-          _values,
-        );
+      : ChartReadout._(mergeBars(history, tail), _indexOf, _values);
 
   final List<PriceBar> history;
   final Map<String, int> _indexOf;
@@ -111,6 +108,7 @@ class ChartReadout {
   /// BB middle, upper, lower); empty for indicators with none here.
   List<double?> valuesOf(int id, int index) => [
     for (final series in _values[id] ?? const <List<double?>>[])
-      index < series.length ? series[index] : null,
+      // A bar newer than the studies shows their latest values.
+      index < series.length ? series[index] : series.lastOrNull,
   ];
 }

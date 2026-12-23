@@ -1,5 +1,6 @@
 import '../stocks/chart_drawing.dart';
 import '../stocks/chart_indicator.dart';
+import '../stocks/weekly_bars.dart';
 
 /// App settings, stored with the data on this device.
 abstract class SettingsRepository {
@@ -27,6 +28,11 @@ abstract class SettingsRepository {
   /// The studies starred in the Indicators menu.
   Future<Set<IndicatorKind>> getChartFavourites();
   Future<void> saveChartFavourites(Set<IndicatorKind> kinds);
+
+  /// The starred intervals of a coin's chart. [BarSize.starters] when never
+  /// set.
+  Future<Set<BarSize>> getChartIntervals();
+  Future<void> saveChartIntervals(Set<BarSize> sizes);
 
   /// The lines and shapes drawn on [symbol]'s chart, oldest first.
   Future<List<ChartDrawing>> getChartDrawings(String symbol);

@@ -92,7 +92,13 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.2.0:** check a bank account against your statement.
+            **New in 3.2.1:** every interval on crypto charts. The ones you
+            use sit above the chart, and More opens the rest: a price line
+            (Time), 1 second, 1 to 30 minutes, 1 to 12 hours, 1 and 3 days,
+            1 week, 1 month and 3 months. Tap Edit there to choose which ones
+            stay above the chart. There are also 6-hour and 1-day ranges.
+
+            **3.2.0:** check a bank account against your statement.
             Click a bank account in Wallet to open its ledger, with a running
             balance, then choose Reconcile. Tick the records yourself, or let
             Halia match them from a CSV, PDF, photo or pasted text, read on

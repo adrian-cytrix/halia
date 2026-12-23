@@ -155,7 +155,7 @@ class BitgetStream {
     void Function(CryptoLive) add,
   ) async {
     try {
-      final bars = await _client.latestBars(symbol, hours: size.hours);
+      final bars = await _client.latestBars(symbol, size);
       if (!done.isCompleted) add(CryptoLiveBars(size, bars));
     } catch (_) {
       if (!done.isCompleted) done.complete();
@@ -163,9 +163,17 @@ class BitgetStream {
   }
 
   static const _channels = {
+    BarSize.second: 'candle1s',
+    BarSize.minute: 'candle1m',
+    BarSize.threeMinutes: 'candle3m',
+    BarSize.fiveMinutes: 'candle5m',
+    BarSize.fifteenMinutes: 'candle15m',
+    BarSize.thirtyMinutes: 'candle30m',
     BarSize.hour: 'candle1H',
     BarSize.fourHours: 'candle4H',
-    // Cut at midnight UTC, like the daily history.
+    // Cut at midnight UTC, like the history.
+    BarSize.sixHours: 'candle6Hutc',
+    BarSize.twelveHours: 'candle12Hutc',
     BarSize.day: 'candle1Dutc',
   };
 

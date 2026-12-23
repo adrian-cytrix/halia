@@ -59,10 +59,10 @@ class TradingViewChart extends StatefulWidget {
   /// The stock shown, for the snapshot's file name.
   final String symbol;
 
-  /// The last candle as it is now, when newer than the one in [payload]:
+  /// The last candle as it is now, and any after it, when newer than the one in [payload]:
   /// from `ChartPayload.tick`. It moves the candle without redrawing the
   /// rest.
-  final Map<String, Object?>? tick;
+  final List<Map<String, Object?>>? tick;
 
   /// Esc pressed while the chart has the keyboard.
   final VoidCallback? onEscape;

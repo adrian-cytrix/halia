@@ -27,9 +27,9 @@ final class BitgetCryptoRepository implements CryptoRepository {
 
   @override
   Future<List<PriceBar>> getIntradayBars(String symbol, BarSize size) =>
-      _client.intradayBars(symbol, hours: size.hours!);
+      _client.intradayBars(symbol, size.source);
 
   @override
   Stream<CryptoLive> watch(String symbol, {BarSize? intraday}) =>
-      _stream.watch(symbol, intraday: intraday);
+      _stream.watch(symbol, intraday: intraday?.source);
 }

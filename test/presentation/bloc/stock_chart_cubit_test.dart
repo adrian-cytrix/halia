@@ -196,14 +196,14 @@ void main() {
       expect(loaded().bars, same(settled));
       expect(loaded().lastDay.close, Decimal.fromInt(6));
       // The week's candle closes there too, from its own Monday.
-      final week = loaded().tickOf(BarSize.week)!;
+      final week = loaded().tailOf(BarSize.week).single;
       expect(week.close, Decimal.fromInt(6));
       expect(week.day, BarSize.week.fold(bars).last.day);
 
       clock.time = clock.time.add(StockChartCubit.settleEvery);
       await send(BarSize.day, [at(today, 7)]);
       expect(loaded().bars.last.close, Decimal.fromInt(7));
-      expect(loaded().tickOf(BarSize.day), isNull);
+      expect(loaded().tailOf(BarSize.day), isEmpty);
     });
 
     test('a new day is added at once, and keeps the last close', () async {
@@ -274,7 +274,61 @@ void main() {
       // So the hour's own price only moves its candle.
       await send(BarSize.hour, [at(hour, 7)]);
       expect(loaded().barsOf(BarSize.hour), same(hours));
-      expect(loaded().tickOf(BarSize.hour)!.close, Decimal.fromInt(7));
+      expect(loaded().tailOf(BarSize.hour).single.close, Decimal.fromInt(7));
+    });
+
+    test('move the bar made from shorter candles', () async {
+      final noon = DateTime.utc(2026, 12, 17, 12);
+      DateTime hours(int n) => noon.add(Duration(hours: n));
+      when(() => crypto.getIntradayBars(any(), BarSize.hour)).thenAnswer(
+        (_) async => [for (var i = -4; i <= 1; i++) at(hours(i), 4)],
+      );
+      await cubit.selectSize(BarSize.twoHours);
+      verify(() => crypto.watch('BTCUSDT', intraday: BarSize.hour)).called(1);
+      expect(loaded().barsOf(BarSize.hour), hasLength(6));
+      await send(BarSize.hour, [at(hours(1), 5)]);
+      await send(BarSize.hour, [at(hours(1), 6)]);
+      final now = loaded().tailOf(BarSize.twoHours).single;
+      expect(now.day, noon);
+      expect(now.open, at(noon, 4).open);
+      expect(now.close, Decimal.fromInt(6));
+      // The 1-hour chart uses the same candles, without asking again.
+      await cubit.selectSize(BarSize.hour);
+      verify(() => crypto.getIntradayBars(any(), BarSize.hour)).called(1);
+    });
+
+    test('add 1-second candles without a redraw, then settle them', () async {
+      final start = DateTime.utc(2026, 12, 17, 12);
+      DateTime s(int n) => start.add(Duration(seconds: n));
+      when(
+        () => crypto.getIntradayBars(any(), BarSize.second),
+      ).thenAnswer((_) async => [for (var i = -1799; i <= 0; i++) at(s(i), 4)]);
+      await cubit.selectSize(BarSize.second);
+      await send(BarSize.second, [at(s(0), 5)]);
+      final settled = loaded().barsOf(BarSize.second)!;
+      await send(BarSize.second, [at(s(0), 5), at(s(1), 6)]);
+      await send(BarSize.second, [at(s(1), 7), at(s(2), 8)]);
+      expect(loaded().barsOf(BarSize.second), same(settled));
+      expect(
+        [for (final b in loaded().tailOf(BarSize.second)) b.close.toString()],
+        ['5', '7', '8'],
+      );
+
+      clock.time = clock.time.add(StockChartCubit.settleSecondsEvery);
+      await send(BarSize.second, [at(s(4), 9)]);
+      var bars = loaded().barsOf(BarSize.second)!;
+      // Half an hour is kept.
+      expect(bars, hasLength(1800));
+      expect(bars.last.day, s(4));
+      expect(loaded().tailOf(BarSize.second), isEmpty);
+
+      // An answer slower than the live candles only fills in what's missing.
+      await send(BarSize.second, [at(s(2), 1), at(s(3), 2)]);
+      bars = loaded().barsOf(BarSize.second)!;
+      expect(
+        [for (final b in bars.sublist(bars.length - 3)) b.close.toString()],
+        ['8', '2', '9'],
+      );
     });
 
     test('stop with the page, and are never asked for on a stock', () async {

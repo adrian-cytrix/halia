@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/models/price_bar.dart';
 import 'package:halia/domain/money/money.dart';
+import 'package:halia/domain/stocks/chart_market.dart';
 import 'package:halia/domain/stocks/weekly_bars.dart';
 
 import '../../support/sample_bars.dart';
@@ -66,7 +67,7 @@ void main() {
     expect(m.open, inMonth.first.open);
     expect(m.close, inMonth.last.close);
     expect(m.high, inMonth.map((d) => d.high).reduce((a, b) => a > b ? a : b));
-    expect(m.volume, inMonth.fold<int>(0, (s, d) => s + d.volume));
+    expect(m.volume, inMonth.fold<num>(0, (s, d) => s + d.volume));
     expect(
       {for (final q in quarters) (q.day.month - 1) ~/ 3}.length,
       lessThanOrEqualTo(4),
@@ -74,5 +75,63 @@ void main() {
     expect(BarSize.quarter.startOf(DateTime(2026, 8, 19)), DateTime(2026, 7));
     expect(BarSize.quarter.next(DateTime(2026, 10)), DateTime(2027));
     expect(BarSize.day.fold(days), same(days));
+  });
+
+  group('intervals under a day', () {
+    PriceBar at(DateTime t, int price) =>
+        bar(t, '$price', '${price + 1}', '${price - 1}', '$price', 1);
+
+    test('put shorter bars together on the clock, in UTC', () {
+      final start = DateTime.utc(2026, 12, 24, 3);
+      final bars = BarSize.twoHours.fold([
+        for (var i = 0; i < 6; i++) at(start.add(Duration(hours: i)), 10 + i),
+      ]);
+      // 3:00 is the second half of a bar whose first half isn't here.
+      expect([for (final b in bars) b.day.hour], [4, 6, 8]);
+      expect(bars.first.open, Decimal.fromInt(11));
+      expect(bars.first.close, Decimal.fromInt(12));
+      expect(bars.first.high, Decimal.fromInt(13));
+      expect(bars.first.low, Decimal.fromInt(10));
+      expect(bars.first.volume, 2);
+      expect(bars.last.volume, 1);
+      // The only bar stays, however short.
+      expect(BarSize.eightHours.fold([at(start, 5)]).single.day.hour, 0);
+    });
+
+    test('the ones the market sends are used as they are', () {
+      final bars = [at(DateTime.utc(2026, 12, 24, 3), 10)];
+      expect(BarSize.line.fold(bars), same(bars));
+      expect(BarSize.hour.fold(bars), same(bars));
+    });
+
+    test('every size is made from one Bitget has, or from itself', () {
+      for (final s in BarSize.values) {
+        expect(s.source.source, s.source);
+        if (s.seconds case final length?) {
+          expect(length % s.source.seconds!, 0);
+        }
+      }
+    });
+  });
+
+  test('3-day bars are cut where Bitget cuts them, on coins only', () {
+    // Checked against Bitget's own 3-day candles.
+    expect(BarSize.threeDays.startOf(DateTime(1970)), DateTime(1970));
+    final start = BarSize.threeDays.startOf(DateTime(2026, 12, 24));
+    for (var i = 0; i < 3; i++) {
+      final day = DateTime(start.year, start.month, start.day + i);
+      expect(BarSize.threeDays.startOf(day), start);
+    }
+    expect(
+      BarSize.threeDays.startOf(BarSize.threeDays.next(start)),
+      BarSize.threeDays.next(start),
+    );
+    expect(BarSize.of(ChartMarket.pse), [
+      BarSize.day,
+      BarSize.week,
+      BarSize.month,
+      BarSize.quarter,
+    ]);
+    expect(BarSize.of(ChartMarket.crypto), BarSize.values);
   });
 }

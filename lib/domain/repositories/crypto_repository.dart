@@ -12,8 +12,9 @@ abstract class CryptoRepository {
   /// first. Days run midnight to midnight UTC.
   Future<List<PriceBar>> getDailyBars(String symbol);
 
-  /// The latest bars of [size] (1 or 4 hours) for the pair [symbol], oldest
-  /// first: about 4 months of 1-hour bars, or 16 months of 4-hour ones.
+  /// The latest bars of [size], one the market sends that is shorter than a
+  /// day ([BarSize.source]), for the pair [symbol], oldest first: about
+  /// 3,000, or the last 15 minutes of 1-second ones.
   Future<List<PriceBar>> getIntradayBars(String symbol, BarSize size);
 
   /// Live candles of [symbol] while listened to: its daily one, and its
