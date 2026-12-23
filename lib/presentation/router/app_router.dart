@@ -10,6 +10,9 @@ import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../bloc/stocks/crypto_market_cubit.dart';
 import '../bloc/stocks/market_heatmap_cubit.dart';
 import '../bloc/stocks/stock_chart_cubit.dart';
+import '../bloc/ledger/ledger_bloc.dart';
+import '../bloc/ledger/statement_import_cubit.dart';
+import '../screens/account_ledger_screen.dart';
 import '../screens/add_account_screen.dart';
 import '../screens/add_budget_screen.dart';
 import '../screens/add_expense_screen.dart';
@@ -32,6 +35,7 @@ import '../screens/asset_sale_screen.dart';
 import '../screens/assets_screen.dart';
 import '../screens/loans_screen.dart';
 import '../screens/manage_categories_screen.dart';
+import '../screens/reconcile_screen.dart';
 import '../screens/settings_screen.dart';
 import '../screens/cash_dividend_screen.dart';
 import '../screens/connect_ai_apps_screen.dart';
@@ -43,6 +47,7 @@ import '../screens/wallet_screen.dart';
 import '../widgets/adaptive.dart';
 import '../widgets/side_sheet.dart';
 import 'main_shell.dart';
+import 'record_preset.dart';
 import 'routes.dart';
 
 /// The app's routes. Built once per open session (see `HomeApp`).
@@ -73,7 +78,31 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         Routes.editAccount,
         (s) => EditAccountScreen(accountId: s.pathParameters['accountId']!),
       ),
-      page(Routes.transfer, (_) => const TransferScreen()),
+      page(Routes.accountLedger, (s) {
+        final id = s.pathParameters['accountId']!;
+        return BlocProvider(
+          create: (_) => getIt<LedgerBloc>()..add(LoadLedger(id)),
+          child: AccountLedgerScreen(accountId: id),
+        );
+      }),
+      page(Routes.reconcile, (s) {
+        final id = s.pathParameters['accountId']!;
+        return MultiBlocProvider(
+          providers: [
+            BlocProvider(
+              create: (_) => getIt<LedgerBloc>()..add(LoadLedger(id)),
+            ),
+            BlocProvider(create: (_) => getIt<StatementImportCubit>()),
+          ],
+          child: ReconcileScreen(accountId: id),
+        );
+      }),
+      page(
+        Routes.transfer,
+        (s) => TransferScreen(
+          preset: RecordPreset.fromQuery(s.uri.queryParameters),
+        ),
+      ),
       page(
         Routes.editTransfer,
         (s) => EditTransferScreen(transferId: s.pathParameters['transferId']!),
@@ -82,7 +111,7 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         Routes.addExpense,
         (s) => AddExpenseScreen(
           loanId: s.uri.queryParameters['loan'] ?? '',
-          note: s.uri.queryParameters['note'] ?? '',
+          preset: RecordPreset.fromQuery(s.uri.queryParameters),
         ),
       ),
       sheet(
@@ -93,7 +122,7 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
         Routes.addIncome,
         (s) => AddIncomeScreen(
           loanId: s.uri.queryParameters['loan'] ?? '',
-          note: s.uri.queryParameters['note'] ?? '',
+          preset: RecordPreset.fromQuery(s.uri.queryParameters),
         ),
       ),
       sheet(

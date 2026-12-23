@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
+import '../../domain/models/account.dart';
 import '../../domain/money/money.dart';
 import '../bloc/account/account_bloc.dart';
 import '../bloc/asset/asset_bloc.dart';
@@ -93,8 +94,11 @@ class WalletScreen extends StatelessWidget {
                     iconColor: HaliaTheme.user(a.colorHex),
                     meta: context.amount(a.balance),
                     chevron: true,
+                    // A bank account opens on its ledger, which has Edit.
                     onTap: () => context.pushNamed(
-                      Routes.editAccount.name,
+                      a.type == AccountType.bank
+                          ? Routes.accountLedger.name
+                          : Routes.editAccount.name,
                       pathParameters: {'accountId': a.id},
                     ),
                   ),

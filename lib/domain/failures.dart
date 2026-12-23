@@ -49,6 +49,20 @@ final class ServiceFailure extends Failure {
   String get userMessage => message;
 }
 
+/// A locked file needs a password, or the one given is wrong.
+final class PasswordFailure extends Failure {
+  const PasswordFailure({required this.wasTried})
+    : super(wasTried ? 'wrong password' : 'password needed');
+
+  /// A password was given and didn't open the file.
+  final bool wasTried;
+
+  @override
+  String get userMessage => wasTried
+      ? "That password didn't open the file."
+      : 'This file needs a password.';
+}
+
 final class UnknownFailure extends Failure {
   const UnknownFailure(super.message);
 

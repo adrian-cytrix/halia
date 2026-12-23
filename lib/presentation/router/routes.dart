@@ -9,6 +9,8 @@ enum Routes {
 
   addAccount('/wallet/accounts/new'),
   editAccount('/wallet/accounts/:accountId/edit'),
+  accountLedger('/wallet/accounts/:accountId/ledger'),
+  reconcile('/wallet/accounts/:accountId/reconcile'),
   transfer('/wallet/transfer'),
   editTransfer('/transfers/:transferId/edit'),
 

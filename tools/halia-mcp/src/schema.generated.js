@@ -2,7 +2,7 @@
 // Run `npm run gen-schema` after changing a Cocoon *Doc model.
 
 /** The app's Cocoon schema version this server was generated from. */
-export const schemaVersion = 12;
+export const schemaVersion = 13;
 
 /** Model class name -> { path, fields: { name: { number, type } } }. */
 export const collections = {
@@ -149,6 +149,39 @@ export const collections = {
         "type": "DateTime"
       },
       "updatedAt": {
+        "number": 7,
+        "type": "DateTime"
+      }
+    }
+  },
+  "ClearedEntryDoc": {
+    "path": "cleared_entries",
+    "fields": {
+      "accountId": {
+        "number": 1,
+        "type": "String"
+      },
+      "reconciliationId": {
+        "number": 2,
+        "type": "String"
+      },
+      "entryKind": {
+        "number": 3,
+        "type": "String"
+      },
+      "entryId": {
+        "number": 4,
+        "type": "String"
+      },
+      "amountMinor": {
+        "number": 5,
+        "type": "int"
+      },
+      "currency": {
+        "number": 6,
+        "type": "String"
+      },
+      "clearedAt": {
         "number": 7,
         "type": "DateTime"
       }
@@ -392,6 +425,43 @@ export const collections = {
       },
       "updatedAt": {
         "number": 10,
+        "type": "DateTime"
+      }
+    }
+  },
+  "ReconciliationDoc": {
+    "path": "reconciliations",
+    "fields": {
+      "accountId": {
+        "number": 1,
+        "type": "String"
+      },
+      "statementOn": {
+        "number": 2,
+        "type": "int"
+      },
+      "endingMinor": {
+        "number": 3,
+        "type": "int"
+      },
+      "currency": {
+        "number": 4,
+        "type": "String"
+      },
+      "adjustmentMinor": {
+        "number": 5,
+        "type": "int"
+      },
+      "finishedAt": {
+        "number": 6,
+        "type": "DateTime?"
+      },
+      "createdAt": {
+        "number": 7,
+        "type": "DateTime"
+      },
+      "updatedAt": {
+        "number": 8,
         "type": "DateTime"
       }
     }

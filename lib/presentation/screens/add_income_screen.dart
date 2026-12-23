@@ -5,15 +5,22 @@ import 'package:uuid/uuid.dart';
 import '../../domain/models/income.dart';
 import '../bloc/attachment/attachment_bloc.dart';
 import '../bloc/income/income_bloc.dart';
+import '../router/record_preset.dart';
 import '../widgets/lookups.dart';
 import '../widgets/transaction_form.dart';
 
 class AddIncomeScreen extends StatelessWidget {
-  const AddIncomeScreen({super.key, this.loanId = '', this.note = ''});
+  const AddIncomeScreen({
+    super.key,
+    this.loanId = '',
+    this.preset = const RecordPreset(),
+  });
 
   /// Set when started from a loan's screen.
   final String loanId;
-  final String note;
+
+  /// Fields filled in ahead, e.g. from a bank statement line.
+  final RecordPreset preset;
 
   @override
   Widget build(BuildContext context) {
@@ -21,7 +28,7 @@ class AddIncomeScreen extends StatelessWidget {
       title: 'New income',
       isExpense: false,
       presetLoanId: loanId,
-      presetNote: note,
+      preset: preset,
       categories: watchIncomeCategories(context),
       // Saves the income and credits the account in one transaction.
       onSave: (d, files) {
