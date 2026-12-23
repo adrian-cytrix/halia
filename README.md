@@ -107,6 +107,9 @@ Other platforms can be built from source (see *Getting started* below).
     their own values and colours), Text, Coordinates and Visibility per
     timeframe. The magnet button (2.8.6) snaps points to a bar's open,
     high, low or close (weak or strong).
+  - **Navigation buttons** (2.8.11): move the mouse near the bottom of the
+    price pane for scroll left, zoom out, reset, zoom in and scroll right.
+    Hold one to keep scrolling or zooming.
   - **Snapshot** (2.8.9): the camera button in the drawing toolbar has
     **Copy image** and **Download image** (a PNG). The picture has
     every pane, the TPO and your drawings, under a header with the stock,

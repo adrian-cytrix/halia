@@ -37,6 +37,16 @@ abstract final class ChartPage {
     font: 10px Geist, "Segoe UI", system-ui, sans-serif; color: #9ca3af;
     text-decoration: none; }
   #credit:hover { color: #2962ff; text-decoration: underline; }
+  #nav { position: fixed; z-index: 5; transform: translateX(-50%); display: flex;
+    gap: 8px; pointer-events: none; opacity: 0; visibility: hidden;
+    transition: opacity 0.15s, visibility 0.15s; }
+  #nav.show { opacity: 1; visibility: visible; }
+  #nav button { width: 32px; height: 32px; border: 0; border-radius: 50%; padding: 0;
+    display: grid; place-items: center; cursor: pointer; color: #111827;
+    background: rgba(255,255,255,0.92); box-shadow: 0 1px 5px rgba(17,24,39,0.28); }
+  #nav.show button { pointer-events: auto; }
+  #nav button:hover { background: #f3f4f6; }
+  #nav button:active { background: #e5e7eb; }
   .menu { position: fixed; z-index: 10; min-width: 190px; padding: 4px;
     background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px;
     box-shadow: 0 6px 20px rgba(17,24,39,0.12);
@@ -107,6 +117,7 @@ abstract final class ChartPage {
 <body>
 <div id="tools" role="toolbar" aria-label="Drawing tools"></div>
 <div id="chart"></div>
+<div id="nav" role="toolbar" aria-label="Chart navigation"></div>
 <a id="credit" href="$creditUrl" title="TradingView Lightweight Charts">Charts by TradingView</a>
 <script>${_safe(library)}</script>
 <script>${_safe(app)}</script>
