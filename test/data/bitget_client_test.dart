@@ -1,6 +1,7 @@
 import 'dart:convert';
 import 'dart:math' as math;
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/data/core/bitget_client.dart';
 import 'package:halia/domain/failures.dart';
@@ -141,6 +142,100 @@ void main() {
     for (var i = 1; i < bars.length; i++) {
       expect(bars[i].day.difference(bars[i - 1].day), length);
     }
+  });
+
+  group('too many requests', () {
+    const refusal = '{"code":"429","msg":"Too Many Requests","data":null}';
+
+    /// Bitget with [bars] days of history, which refuses more than five
+    /// requests in the same quarter of a second, and all of them while
+    /// [busy].
+    ({BitgetClient client, List<Duration> asked, List<Duration> refused})
+    strict(FakeAsync async, {bool Function()? busy}) {
+      final asked = <Duration>[];
+      final refused = <Duration>[];
+      final last = DateTime.utc(2026, 12, 23);
+      final c = client((r) async {
+        final now = async.elapsed;
+        final recent = asked.where(
+          (t) => now - t < const Duration(milliseconds: 250),
+        );
+        final over = recent.length >= 5 || (busy?.call() ?? false);
+        asked.add(now);
+        if (over) {
+          refused.add(now);
+          return http.Response(refusal, 429);
+        }
+        final q = r.url.queryParameters;
+        final end = DateTime.fromMillisecondsSinceEpoch(
+          int.parse(q['endTime'] ?? '${last.millisecondsSinceEpoch}'),
+          isUtc: true,
+        );
+        return http.Response(
+          json.encode({
+            'code': '00000',
+            'data': [
+              for (var i = 0; i < int.parse(q['limit']!); i++)
+                if (end.subtract(Duration(days: i)) case final d
+                    when d.year >= 2020)
+                  ['${d.millisecondsSinceEpoch}', '2', '3', '1', '2', '5', '9'],
+            ],
+          }),
+          200,
+        );
+      });
+      return (client: c, asked: asked, refused: refused);
+    }
+
+    test('two coins opened together stay under the limit', () {
+      fakeAsync((async) {
+        final s = strict(async);
+        final days = <int>[];
+        for (final coin in ['ETHUSDT', 'BTCUSDT']) {
+          s.client.dailyBars(coin).then((b) => days.add(b.length));
+        }
+        async.elapse(const Duration(seconds: 6));
+        expect(days, hasLength(2));
+        expect(days.toSet(), hasLength(1));
+        expect(days.first, greaterThan(2500));
+        expect(s.refused, isEmpty);
+      });
+    });
+
+    test('a refusal holds everything for a while, then goes on', () {
+      fakeAsync((async) {
+        final s = strict(
+          async,
+          busy: () => async.elapsed < const Duration(milliseconds: 1500),
+        );
+        List<Object?>? bars;
+        s.client.dailyBars('ETHUSDT').then((b) => bars = b);
+        async.elapse(const Duration(seconds: 10));
+        expect(bars, isNotEmpty);
+        // At once, then after 1 second, then after 2 more.
+        expect(s.refused, [Duration.zero, const Duration(seconds: 1)]);
+        expect(s.asked[2], const Duration(seconds: 3));
+      });
+    });
+
+    test('it gives up after three more tries, and says why', () {
+      fakeAsync((async) {
+        final s = strict(async, busy: () => true);
+        Object? error;
+        s.client
+            .dailyBars('ETHUSDT')
+            .then(
+              (_) {},
+              onError: (Object e) {
+                error = e;
+              },
+            );
+        async.elapse(const Duration(seconds: 30));
+        expect(s.asked, hasLength(4));
+        expect(error, isA<ServiceFailure>());
+        expect((error! as ServiceFailure).userMessage, contains('too many'));
+      });
+    });
   });
 
   test("the service's refusal is shown with its reason", () {

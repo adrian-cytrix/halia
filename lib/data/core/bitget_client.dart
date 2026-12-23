@@ -36,7 +36,7 @@ class BitgetClient {
   /// Bars between pages: one less, so neighbours always overlap.
   static const _pageStep = _pageBars - 1;
 
-  /// Pages asked for at once; the service allows 20 requests a second.
+  /// Pages waited for together. [_next] spaces out their requests.
   static const _pagesAtOnce = 5;
 
   /// Stops after about 14 years, longer than Bitget has traded.
@@ -44,6 +44,25 @@ class BitgetClient {
 
   /// Pages of older 1 or 4-hour bars: with the latest ones, about 3,000.
   static const _intradayPages = 10;
+
+  /// Time between two requests. The service allows 20 a second for each
+  /// address, but counts them in shorter slices: a quick burst of a few is
+  /// refused too.
+  static const _gap = Duration(milliseconds: 100);
+
+  /// How long everything waits after a "too many requests", for each time
+  /// the same request is refused; after the last one it fails.
+  static const _pauses = [
+    Duration(seconds: 1),
+    Duration(seconds: 2),
+    Duration(seconds: 4),
+  ];
+
+  /// Done when the next request may start.
+  Future<void> _turn = Future.value();
+
+  /// The pause after a refusal, while there is one.
+  Future<void>? _pause;
 
   /// Every coin priced in USDT. Bitget lists thousands of tokenized US
   /// stocks as spot pairs too; those are left out.
@@ -118,8 +137,33 @@ class BitgetClient {
     return byStart.values.toList()..sort((a, b) => a.day.compareTo(b.day));
   }
 
-  /// The `data` list of Bitget's answer to [path].
+  /// Waits for this request's turn, [_gap] after the one before it.
+  Future<void> _next() {
+    final mine = _turn.then((_) async {
+      while (_pause != null) {
+        await _pause;
+      }
+    });
+    _turn = mine.then((_) => Future<void>.delayed(_gap));
+    return mine;
+  }
+
+  /// The `data` list of Bitget's answer to [path], asked for again when it
+  /// was too soon.
   Future<List<dynamic>> _data(String path, [Map<String, String>? query]) async {
+    for (final pause in _pauses) {
+      if (await _ask(path, query) case final data?) return data;
+      _pause ??= Future<void>.delayed(pause).then((_) => _pause = null);
+    }
+    if (await _ask(path, query) case final data?) return data;
+    throw const ServiceFailure(
+      'Bitget is getting too many requests. Wait a minute, then try again.',
+    );
+  }
+
+  /// One request; null when Bitget refuses it as one too many.
+  Future<List<dynamic>?> _ask(String path, Map<String, String>? query) async {
+    await _next();
     final http.Response response;
     try {
       response = await _http
@@ -139,6 +183,10 @@ class BitgetClient {
       body = json.decode(response.body);
     } on FormatException {
       body = null;
+    }
+    if (response.statusCode == 429 ||
+        body is Map && '${body['code']}' == '429') {
+      return null;
     }
     // Refusals carry a code and a reason, such as an unknown pair.
     if (body is Map && body['code'] != null && '${body['code']}' != '00000') {
