@@ -1,7 +1,9 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
+import 'package:halia/domain/repositories/crypto_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
+import 'package:halia/domain/stocks/chart_market.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -9,13 +11,19 @@ import '../../support/sample_bars.dart';
 
 class _MockStockRepository extends Mock implements StockRepository {}
 
+class _MockCryptoRepository extends Mock implements CryptoRepository {}
+
 void main() {
   late _MockStockRepository repo;
+  late _MockCryptoRepository crypto;
   final bars = sampleBars(days: 60);
 
-  setUp(() => repo = _MockStockRepository());
+  setUp(() {
+    repo = _MockStockRepository();
+    crypto = _MockCryptoRepository();
+  });
 
-  StockChartCubit build() => StockChartCubit(repo);
+  StockChartCubit build() => StockChartCubit(repo, crypto);
 
   test('starts loading', () {
     expect(build().state, const StockChartLoading());
@@ -34,6 +42,26 @@ void main() {
           .having((s) => s.profile?.days.length, 'days', 13)
           .having((s) => s.months.length, 'months', 4),
     ],
+  );
+
+  blocTest<StockChartCubit, StockChartState>(
+    'a coin loads from the crypto market, and stays there by month',
+    setUp: () =>
+        when(() => crypto.getDailyBars('BTCUSDT'))
+            .thenAnswer((_) async => bars),
+    build: build,
+    act: (c) async {
+      await c.load('BTCUSDT', market: ChartMarket.crypto);
+      c.selectMonth(DateTime(2026, 11));
+    },
+    skip: 1,
+    expect: () => [
+      for (final month in [12, 11])
+        isA<StockChartLoaded>()
+            .having((s) => s.market, 'market', ChartMarket.crypto)
+            .having((s) => s.month, 'month', DateTime(2026, month)),
+    ],
+    verify: (_) => verifyNever(() => repo.getDailyBars(any())),
   );
 
   blocTest<StockChartCubit, StockChartState>(

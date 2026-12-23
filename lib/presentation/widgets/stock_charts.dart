@@ -125,7 +125,7 @@ List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
 /// Decimals that show a step of [step] on an axis.
 int _decimalsFor(double step) {
   if (step >= 1) return 0;
-  return math.min(4, (-math.log(step) / math.ln10).ceil());
+  return math.min(10, (-math.log(step) / math.ln10).ceil());
 }
 
 /// Daily candlesticks for [bars] (oldest first): white bodies for up days,

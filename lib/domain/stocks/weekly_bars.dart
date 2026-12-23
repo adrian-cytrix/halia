@@ -1,4 +1,5 @@
 import '../models/price_bar.dart';
+import 'chart_market.dart';
 
 /// How much time one candle covers: the chart's timeframe.
 enum BarSize {
@@ -35,8 +36,10 @@ enum BarSize {
   };
 
   /// Daily [bars] (oldest first) at this size; see [barsOf].
-  List<PriceBar> of(List<PriceBar> bars) =>
-      this == BarSize.day ? bars : barsOf(bars, this);
+  List<PriceBar> of(
+    List<PriceBar> bars, {
+    ChartMarket market = ChartMarket.pse,
+  }) => this == BarSize.day ? bars : barsOf(bars, this, market: market);
 }
 
 /// Folds daily [bars] (oldest first) into weekly bars, Monday to Friday.
@@ -44,15 +47,20 @@ List<PriceBar> weeklyBars(List<PriceBar> bars) => barsOf(bars, BarSize.week);
 
 /// Folds daily [bars] (oldest first) into one bar per [size] period.
 ///
-/// Only days the market traded count: weekends are dropped, and so are
+/// Only days the market traded count: weekends are dropped (except in a
+/// [market] that trades daily), and so are
 /// days with no shares traded (PSE holidays) when the series carries
 /// volumes. Each bar opens at its first trading day's open, closes at its
 /// last trading day's close, and is dated on its first trading day.
-List<PriceBar> barsOf(List<PriceBar> bars, BarSize size) {
+List<PriceBar> barsOf(
+  List<PriceBar> bars,
+  BarSize size, {
+  ChartMarket market = ChartMarket.pse,
+}) {
   final hasVolume = bars.any((b) => b.volume > 0);
   final periods = <DateTime, List<PriceBar>>{};
   for (final b in bars) {
-    if (b.day.weekday > DateTime.friday) continue;
+    if (!market.tradesDaily && b.day.weekday > DateTime.friday) continue;
     if (hasVolume && b.volume == 0) continue;
     (periods[size.startOf(b.day)] ??= []).add(b);
   }

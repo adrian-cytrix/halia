@@ -9,6 +9,7 @@ import '../../domain/models/market_board.dart';
 import '../../domain/models/market_mover.dart';
 import '../../domain/money/money.dart';
 import '../bloc/income/income_bloc.dart';
+import '../bloc/stocks/crypto_market_cubit.dart';
 import '../bloc/stocks/market_heatmap_cubit.dart';
 import '../bloc/stocks/stocks_bloc.dart';
 import '../bloc/stocks/stocks_event.dart';
@@ -18,6 +19,7 @@ import '../widgets/private_amounts.dart';
 import '../icons.dart';
 import '../router/routes.dart';
 import '../widgets/adaptive.dart';
+import '../widgets/crypto_tab.dart';
 import '../widgets/lookups.dart';
 import '../widgets/market_heatmap.dart';
 
@@ -56,48 +58,57 @@ class ChartButton extends StatelessWidget {
   );
 }
 
-/// PSE portfolio, market movers and the market heatmap. Prices are PHP.
+/// PSE portfolio, market movers and the market heatmap, in PHP, and
+/// crypto prices in USDT.
 class StocksScreen extends HookWidget {
   const StocksScreen({super.key});
 
   @override
   Widget build(BuildContext context) {
     final tab = useState(0);
+    final crypto = tab.value == 3;
     return MinimalScaffold(
       topBar: MinimalAppBar(
         title: 'Invest',
-        subtitle: 'Philippine Stock Exchange',
+        subtitle: crypto ? 'Crypto on Bitget' : 'Philippine Stock Exchange',
         actions: [
           const HideAmountsButton(),
           MinimalIconButton(
             LucideIcons.refreshCw,
             label: 'Refresh prices',
             onPressed: () {
+              if (crypto) {
+                context.read<CryptoMarketCubit>().load();
+                return;
+              }
               context.read<StocksBloc>()
                 ..add(const RefreshPortfolioPrices())
                 ..add(const LoadMarketMovers());
               if (tab.value == 2) context.read<MarketHeatmapCubit>().load();
             },
           ),
-          MinimalIconButton(
-            LucideIcons.plus,
-            label: 'New trade',
-            onPressed: () => openTrade(context),
-          ),
+          // Trades are PSE shares paid in pesos.
+          if (!crypto)
+            MinimalIconButton(
+              LucideIcons.plus,
+              label: 'New trade',
+              onPressed: () => openTrade(context),
+            ),
         ],
       ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           MinimalTabBar(
-            tabs: const ['Portfolio', 'Market', 'Heatmap'],
+            tabs: const ['Portfolio', 'Market', 'Heatmap', 'Crypto'],
             selectedIndex: tab.value,
             onChanged: (i) => tab.value = i,
           ),
           switch (tab.value) {
             0 => const _PortfolioTab(),
             1 => const _MarketTab(),
-            _ => const _HeatmapTab(),
+            2 => const _HeatmapTab(),
+            _ => const CryptoTab(),
           },
         ],
       ),

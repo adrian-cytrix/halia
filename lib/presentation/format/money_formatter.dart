@@ -21,7 +21,14 @@ abstract final class MoneyFormatter {
 
   /// A per-share price: 2 decimals, or up to [kPriceScale] when needed
   /// (e.g. ₱0.0045).
-  static String price(Decimal value, {Currency currency = Currency.php}) {
+  static String price(Decimal value, {Currency currency = Currency.php}) =>
+      _price(value, prefix: symbolFor(currency));
+
+  /// A price without a currency symbol, for coins priced in USDT:
+  /// "97,123.45", "0.00000853".
+  static String plainPrice(Decimal value) => _price(value, prefix: '');
+
+  static String _price(Decimal value, {required String prefix}) {
     var decimals = 2;
     while (decimals < kPriceScale &&
         !MoneyCodec.fitsScale(value, scale: decimals)) {
@@ -32,11 +39,7 @@ abstract final class MoneyFormatter {
       scale: decimals,
       mode: MoneyRounding.halfEven,
     );
-    return _formatDecimal(
-      rounded,
-      decimals: decimals,
-      prefix: symbolFor(currency),
-    );
+    return _formatDecimal(rounded, decimals: decimals, prefix: prefix);
   }
 
   /// Plain grouped number without a symbol, e.g. "1,234.50".

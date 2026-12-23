@@ -22,12 +22,14 @@ import 'data/assistant/repository_finance_snapshot_source.dart' as _i474;
 import 'data/assistant/secure_assistant_settings_repository.dart' as _i566;
 import 'data/cocoon/user_database.dart' as _i42;
 import 'data/core/app_module.dart' as _i329;
+import 'data/core/bitget_client.dart' as _i273;
 import 'data/core/dragonfi_client.dart' as _i873;
 import 'data/core/philstocks_client.dart' as _i269;
 import 'data/core/session_gateway_impl.dart' as _i732;
 import 'data/core/system_file_opener.dart' as _i404;
 import 'data/receipts/http_ai_receipt_reader.dart' as _i646;
 import 'data/receipts/ocr_receipt_text_reader.dart' as _i51;
+import 'data/repositories/bitget_crypto_repository.dart' as _i779;
 import 'data/repositories/cocoon_account_repository.dart' as _i874;
 import 'data/repositories/cocoon_asset_repository.dart' as _i70;
 import 'data/repositories/cocoon_attachment_repository.dart' as _i1030;
@@ -45,6 +47,7 @@ import 'domain/repositories/assistant_repository.dart' as _i106;
 import 'domain/repositories/attachment_repository.dart' as _i620;
 import 'domain/repositories/budget_repository.dart' as _i694;
 import 'domain/repositories/category_repository.dart' as _i615;
+import 'domain/repositories/crypto_repository.dart' as _i439;
 import 'domain/repositories/expense_repository.dart' as _i176;
 import 'domain/repositories/income_repository.dart' as _i940;
 import 'domain/repositories/loan_repository.dart' as _i1073;
@@ -57,7 +60,7 @@ import 'presentation/bloc/asset/asset_bloc.dart' as _i997;
 import 'presentation/bloc/assistant/assistant_bloc.dart' as _i885;
 import 'presentation/bloc/attachment/attachment_bloc.dart' as _i590;
 import 'presentation/bloc/budget/budget_bloc.dart' as _i673;
-import 'presentation/bloc/category/category_bloc.dart' as _i116;
+import 'presentation/bloc/category/category_bloc.dart' as _i117;
 import 'presentation/bloc/expense/expense_bloc.dart' as _i479;
 import 'presentation/bloc/income/income_bloc.dart' as _i109;
 import 'presentation/bloc/income/income_category_bloc.dart' as _i123;
@@ -68,6 +71,7 @@ import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
 import 'presentation/bloc/stocks/chart_drawings_cubit.dart' as _i631;
 import 'presentation/bloc/stocks/chart_indicators_cubit.dart' as _i809;
+import 'presentation/bloc/stocks/crypto_market_cubit.dart' as _i116;
 import 'presentation/bloc/stocks/market_heatmap_cubit.dart' as _i134;
 import 'presentation/bloc/stocks/stock_chart_cubit.dart' as _i675;
 import 'presentation/bloc/stocks/stocks_bloc.dart' as _i473;
@@ -100,6 +104,9 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i558.FlutterSecureStorage>(),
       ),
     );
+    gh.lazySingleton<_i273.BitgetClient>(
+      () => _i273.BitgetClient(gh<_i519.Client>()),
+    );
     gh.lazySingleton<_i873.DragonFiClient>(
       () => _i873.DragonFiClient(gh<_i519.Client>()),
     );
@@ -112,9 +119,6 @@ extension GetItInjectableX on _i174.GetIt {
     gh.factory<_i134.MarketHeatmapCubit>(
       () => _i134.MarketHeatmapCubit(gh<_i729.StockRepository>()),
     );
-    gh.factory<_i675.StockChartCubit>(
-      () => _i675.StockChartCubit(gh<_i729.StockRepository>()),
-    );
     gh.factory<_i631.ChartDrawingsCubit>(
       () => _i631.ChartDrawingsCubit(gh<_i175.SettingsRepository>()),
     );
@@ -124,12 +128,27 @@ extension GetItInjectableX on _i174.GetIt {
     gh.lazySingleton<_i255.SessionCubit>(
       () => _i255.SessionCubit(gh<_i954.SessionGateway>()),
     );
+    gh.lazySingleton<_i439.CryptoRepository>(
+      () => _i779.BitgetCryptoRepository(
+        gh<_i273.BitgetClient>(),
+        gh<_i302.Clock>(),
+      ),
+    );
     gh.factory<_i1041.ReceiptScanCubit>(
       () => _i1041.ReceiptScanCubit(
         gh<_i411.ReceiptTextReader>(),
         gh<_i411.AiReceiptReader>(),
         gh<_i106.AssistantSettingsRepository>(),
         gh<_i302.Clock>(),
+      ),
+    );
+    gh.factory<_i116.CryptoMarketCubit>(
+      () => _i116.CryptoMarketCubit(gh<_i439.CryptoRepository>()),
+    );
+    gh.factory<_i675.StockChartCubit>(
+      () => _i675.StockChartCubit(
+        gh<_i729.StockRepository>(),
+        gh<_i439.CryptoRepository>(),
       ),
     );
     return this;
@@ -212,8 +231,8 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i302.Clock>(),
           ),
         );
-        gh.factory<_i116.CategoryBloc>(
-          () => _i116.CategoryBloc(gh<_i615.CategoryRepository>()),
+        gh.factory<_i117.CategoryBloc>(
+          () => _i117.CategoryBloc(gh<_i615.CategoryRepository>()),
         );
         gh.factory<_i473.StocksBloc>(
           () => _i473.StocksBloc(gh<_i729.StockRepository>()),

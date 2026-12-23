@@ -2,6 +2,7 @@ import 'dart:math' as math;
 
 import '../models/price_bar.dart';
 import '../money/money.dart';
+import 'chart_market.dart';
 
 /// The PSE minimum price step (tick) for a share priced at [price].
 ///
@@ -87,7 +88,7 @@ class MarketProfile {
   /// The first day of the profiled period (a month, or a week's Monday).
   final DateTime month;
 
-  /// Price height of each row: a whole number of PSE ticks.
+  /// Price height of each row: a whole number of the market's ticks.
   final Decimal rowSize;
 
   /// Rows from the lowest price up.
@@ -143,12 +144,14 @@ class MarketProfile {
     List<PriceBar> bars,
     DateTime month, {
     int maxRows = 40,
-  }) => forPeriod(bars, month, TpoPeriod.month, maxRows: maxRows);
+    ChartMarket market = ChartMarket.pse,
+  }) =>
+      forPeriod(bars, month, TpoPeriod.month, maxRows: maxRows, market: market);
 
   /// Builds the profile of the [period] starting [start] (see
   /// [TpoPeriod.startOf]) from [bars], or null when no bar falls in it.
   ///
-  /// Rows are [ticksPerRow] PSE ticks high; with no [ticksPerRow], whole
+  /// Rows are [ticksPerRow] of [market]'s ticks high; with no [ticksPerRow], whole
   /// ticks merged so there are at most [maxRows] rows. The value area
   /// holds [valueArea] of all letters (0.7 is the usual 70%).
   static MarketProfile? forPeriod(
@@ -158,6 +161,7 @@ class MarketProfile {
     int maxRows = 40,
     int? ticksPerRow,
     double valueArea = valueAreaShare,
+    ChartMarket market = ChartMarket.pse,
   }) {
     final days = [
       for (final b in bars)
@@ -171,7 +175,7 @@ class MarketProfile {
       if (b.low < low) low = b.low;
       if (b.high > high) high = b.high;
     }
-    final tick = pseTickSize(low);
+    final tick = market.tickSize(low);
     // Ticks across the month's range, then how many ticks per row.
     final ticks = ((high - low) / tick).floor().toInt() + 1;
     final perRow =

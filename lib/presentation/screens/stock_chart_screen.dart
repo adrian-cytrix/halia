@@ -6,8 +6,9 @@ import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
-import '../../domain/models/price_bar.dart';
 import '../../domain/money/money.dart';
+import '../../domain/models/crypto_board.dart';
+import '../../domain/stocks/chart_market.dart';
 import '../../domain/stocks/market_profile.dart';
 import '../../domain/stocks/weekly_bars.dart';
 import '../../domain/stocks/chart_indicator.dart';
@@ -53,35 +54,54 @@ String _short(BarSize size) => switch (size) {
   BarSize.quarter => '3M',
 };
 
-/// One stock's chart page: daily candlesticks and its monthly TPO
-/// profile. Opened from the chart icon beside each stock on Invest.
+/// [value] as [market] quotes it: "₱4.35", or "97,123.45" in USDT.
+String _price(ChartMarket market, Decimal value) => switch (market) {
+  ChartMarket.pse => MoneyFormatter.price(value),
+  ChartMarket.crypto => MoneyFormatter.plainPrice(value),
+};
+
+/// One stock's or coin's chart page: daily candlesticks and its monthly TPO
+/// profile. Opened from the chart icon beside each stock on Invest,
+/// and from its Crypto tab.
 class StockChartScreen extends StatelessWidget {
-  const StockChartScreen({super.key, required this.symbol});
+  const StockChartScreen({
+    super.key,
+    required this.symbol,
+    this.market = ChartMarket.pse,
+  });
 
   final String symbol;
+  final ChartMarket market;
 
   @override
   Widget build(BuildContext context) {
     final state = context.watch<StockChartCubit>().state;
+    final crypto = market == ChartMarket.crypto;
+    final name = crypto ? CryptoQuote.coinOf(symbol) : symbol;
+    void load() => context.read<StockChartCubit>().load(symbol, market: market);
     return MinimalScaffold(
       topBar: MinimalAppBar(
-        title: symbol,
-        subtitle: 'Daily prices · PSE',
+        title: name,
+        subtitle: crypto
+            ? 'Daily prices in ${CryptoQuote.quoteCoin} · ${market.source}'
+            : 'Daily prices · ${market.source}',
         actions: [
           MinimalIconButton(
             LucideIcons.refreshCw,
             label: 'Reload prices',
-            onPressed: () => context.read<StockChartCubit>().load(symbol),
+            onPressed: load,
           ),
-          MinimalIconButton(
-            LucideIcons.plus,
-            label: 'New trade',
-            onPressed: () => openTrade(
-              context,
-              symbol: symbol,
-              price: state is StockChartLoaded ? state.bars.last.close : null,
+          // Trades are PSE shares paid in pesos.
+          if (!crypto)
+            MinimalIconButton(
+              LucideIcons.plus,
+              label: 'New trade',
+              onPressed: () => openTrade(
+                context,
+                symbol: symbol,
+                price: state is StockChartLoaded ? state.bars.last.close : null,
+              ),
             ),
-          ),
         ],
       ),
       body: switch (state) {
@@ -89,14 +109,16 @@ class StockChartScreen extends StatelessWidget {
           message: 'Fetching price history…',
         ),
         StockChartFailed(:final failure) => MinimalErrorState(
-          title: "Couldn't load $symbol's prices",
+          title: "Couldn't load $name's prices",
           message: failure.userMessage,
-          onRetry: () => context.read<StockChartCubit>().load(symbol),
+          onRetry: load,
         ),
         StockChartEmpty() => MinimalEmptyState(
           icon: LucideIcons.chartCandlestick,
           title: 'No price history',
-          body: 'DragonFi has no trading days for $symbol.',
+          body: crypto
+              ? '${market.source} has no trading days for $name.'
+              : 'DragonFi has no trading days for $name.',
         ),
         final StockChartLoaded s => _Charts(symbol: symbol, state: s),
       },
@@ -117,6 +139,7 @@ class _Charts extends HookWidget {
     final indicatorState = context.watch<ChartIndicatorsCubit>().state;
     final drawingState = context.watch<ChartDrawingsCubit>().state;
     final bars = state.bars;
+    final market = state.market;
     final (_, days, _) = _ranges[range.value];
     final barSize = size.value;
     final from = days == null
@@ -124,7 +147,11 @@ class _Charts extends HookWidget {
         : bars.last.day.subtract(Duration(days: days));
     // Indicators read the whole series, so they are settled at the left
     // edge of the range.
-    final history = useMemoized(() => barSize.of(bars), [bars, barSize]);
+    final history = useMemoized(() => barSize.of(bars, market: market), [
+      bars,
+      barSize,
+      market,
+    ]);
     final start = math.max(0, history.indexWhere((b) => !b.day.isBefore(from)));
     final shown = history.sublist(start);
     // The indicators on: the ones set to show at this timeframe, as in
@@ -142,8 +169,8 @@ class _Charts extends HookWidget {
     final profiles = useMemoized(
       () => tpo == null
           ? const <MarketProfile>[]
-          : ChartPayload.profilesFor(bars, tpo),
-      [bars, tpo],
+          : ChartPayload.profilesFor(bars, tpo, market: market),
+      [bars, tpo, market],
     );
     // What the TradingView chart draws: the whole history, opened on the
     // range.
@@ -156,8 +183,9 @@ class _Charts extends HookWidget {
         indicators: onChart,
         key: '$symbol-${range.value}-${barSize.name}',
         title: '$symbol · ${barSize.adjective}',
+        market: market,
       ),
-      [history, start, barSize, bars, onChart, range.value],
+      [market, history, start, barSize, bars, onChart, range.value],
     );
     // The legend's values: the bar under the crosshair, else the latest.
     final readout = useMemoized(() => ChartReadout.build(history, onChart), [
@@ -343,10 +371,7 @@ class _Charts extends HookWidget {
         final page = Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            Padding(
-              padding: MinimalInsets.screen,
-              child: _Summary(bars: bars, profile: state.profile),
-            ),
+            Padding(padding: MinimalInsets.screen, child: _Summary(state)),
             if (wide)
               Row(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -437,13 +462,13 @@ class _FullScreen extends StatelessWidget {
 }
 
 class _Summary extends StatelessWidget {
-  const _Summary({required this.bars, required this.profile});
+  const _Summary(this.state);
 
-  final List<PriceBar> bars;
-  final MarketProfile? profile;
+  final StockChartLoaded state;
 
   @override
   Widget build(BuildContext context) {
+    final StockChartLoaded(:bars, :profile, :market) = state;
     final last = bars.last;
     final prev = bars.length > 1 ? bars[bars.length - 2] : null;
     final change = prev == null ? null : last.close - prev.close;
@@ -456,21 +481,24 @@ class _Summary extends StatelessWidget {
     return MinimalStatRow(
       children: [
         MinimalStat(
-          label: 'Close ${chartDay(last.day)}',
-          value: MoneyFormatter.price(last.close),
+          label: market == ChartMarket.crypto
+              // Today's bar is still trading.
+              ? 'Last price'
+              : 'Close ${chartDay(last.day)}',
+          value: _price(market, last.close),
         ),
         MinimalStat(
           label: 'Day change',
           value: change == null
               ? '—'
-              : '${change >= Decimal.zero ? '+' : ''}${MoneyFormatter.price(change)}',
+              : '${change >= Decimal.zero ? '+' : ''}${_price(market, change)}',
           delta: pct,
           deltaUp: change == null || change >= Decimal.zero,
         ),
         if (profile case final p?)
           MinimalStat(
             label: 'POC ${chartMonth(p.month)}',
-            value: MoneyFormatter.price(p.pocPrice),
+            value: _price(market, p.pocPrice),
           ),
       ],
     );
@@ -494,9 +522,9 @@ class _TpoSection extends StatelessWidget {
     final cubit = context.read<StockChartCubit>();
     final note = profile == null
         ? null
-        : 'POC ${MoneyFormatter.price(profile.pocPrice)} · value area '
-              '${MoneyFormatter.price(profile.valueAreaLowPrice)}–'
-              '${MoneyFormatter.price(profile.valueAreaHighPrice)} · '
+        : 'POC ${_price(state.market, profile.pocPrice)} · value area '
+              '${_price(state.market, profile.valueAreaLowPrice)}–'
+              '${_price(state.market, profile.valueAreaHighPrice)} · '
               '${profile.days.length} trading days, '
               'A = ${chartDay(profile.days.first.day)}';
 
