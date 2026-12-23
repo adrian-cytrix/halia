@@ -71,4 +71,39 @@ void main() {
       expect(shown(), ['BTC']);
     },
   );
+
+  blocTest<CryptoMarketCubit, CryptoMarketState>(
+    'the heatmap leaves out stablecoins, and BTC and ETH when asked',
+    build: build,
+    seed: () => CryptoMarketState(
+      board: CryptoBoard(
+        fetchedAt: DateTime(2026),
+        quotes: [
+          ...sampleCoins.quotes,
+          coin('USDC', turnover: '99000000'),
+        ],
+      ),
+      // The list's search and order don't reach the map.
+      query: 'btc',
+      sort: CryptoSort.losers,
+    ),
+    act: (c) {
+      List<String> mapped() => [for (final q in c.state.mapped) q.coin];
+      c.show(CryptoView.heatmap);
+      expect(c.state.view, CryptoView.heatmap);
+      expect(mapped(), ['BTC', 'ETH', 'SOL', 'PEPE', 'TINY']);
+      c.hideMajors(true);
+      expect(mapped(), ['SOL', 'PEPE', 'TINY']);
+      expect(c.state.view, CryptoView.heatmap);
+    },
+  );
+
+  test('counts coins up, down, flat and untraded', () {
+    final b = cryptoBreadth([
+      ...sampleCoins.quotes,
+      coin('FLAT'),
+      coin('IDLE', change: 5, turnover: '0'),
+    ]);
+    expect([b.advances, b.declines, b.unchanged, b.untraded], [3, 2, 1, 1]);
+  });
 }

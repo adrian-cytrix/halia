@@ -5,16 +5,22 @@ import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/crypto_board.dart';
-import '../../domain/money/money.dart';
 import '../bloc/stocks/crypto_market_cubit.dart';
 import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../router/routes.dart';
+import 'crypto_heatmap.dart';
 
 /// Coins listed before "Show more".
 const _pageSize = 50;
 
-/// Bitget's coins with their USDT prices. Tapping one opens its chart.
+void _openChart(BuildContext context, CryptoQuote quote) => context.pushNamed(
+  Routes.cryptoChart.name,
+  pathParameters: {'symbol': quote.symbol},
+);
+
+/// Bitget's coins with their USDT prices. As a list or a
+/// heatmap; tapping a coin opens its chart.
 class CryptoTab extends HookWidget {
   const CryptoTab({super.key});
 
@@ -42,11 +48,43 @@ class CryptoTab extends HookWidget {
     }
 
     final t = context.minimalTheme;
-    final quotes = state.quotes;
+    final view = Padding(
+      padding: MinimalInsets.horizontal16Vertical8,
+      child: MinimalSegmentedButton<CryptoView>(
+        value: state.view,
+        expand: true,
+        segments: [
+          for (final v in CryptoView.values) MinimalButtonSegment(v, v.label),
+        ],
+        onChanged: cubit.show,
+      ),
+    );
     final time = TimeOfDay.fromDateTime(board.fetchedAt).format(context);
+    if (state.view == CryptoView.heatmap) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          view,
+          CryptoHeatmapView(
+            state: state,
+            onHideMajors: cubit.hideMajors,
+            onCoin: (q) => _openChart(context, q),
+            status: state.loading
+                ? 'Refreshing…'
+                : failure != null
+                ? "Couldn't refresh. Prices as of $time"
+                : 'As of $time',
+          ),
+          const MinimalGap(MinimalSpacing.s24),
+        ],
+      );
+    }
+
+    final quotes = state.quotes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        view,
         Padding(
           padding: MinimalInsets.horizontal16Vertical8,
           child: MinimalSearchField(
@@ -123,7 +161,7 @@ class _CoinTile extends StatelessWidget {
     title: quote.coin,
     subtitle: [
       if (quote.name.isNotEmpty && quote.name != quote.coin) quote.name,
-      '${_compact(quote.turnover)} traded',
+      '${formatUsdt(quote.turnover)} traded',
     ].join(' · '),
     meta: MoneyFormatter.plainPrice(quote.price),
     trailing: MinimalTag(
@@ -133,19 +171,6 @@ class _CoinTile extends StatelessWidget {
           ? MinimalTone.success
           : MinimalTone.destructive,
     ),
-    onTap: () => context.pushNamed(
-      Routes.cryptoChart.name,
-      pathParameters: {'symbol': quote.symbol},
-    ),
+    onTap: () => _openChart(context, quote),
   );
-
-  /// "519.1M".
-  static String _compact(Decimal v) {
-    for (final (zeros, unit) in [(9, 'B'), (6, 'M'), (3, 'K')]) {
-      if (v >= Decimal.one.shift(zeros)) {
-        return '${v.shift(-zeros).toStringAsFixed(1)}$unit';
-      }
-    }
-    return v.toStringAsFixed(0);
-  }
 }

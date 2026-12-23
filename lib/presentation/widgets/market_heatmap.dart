@@ -137,7 +137,14 @@ class MarketHeatmap extends StatelessWidget {
                 Positioned.fromRect(
                   key: ValueKey(q.symbol),
                   rect: r.deflate(0.5),
-                  child: _Tile(q, onTap: () => onStock(q)),
+                  child: HeatmapTile(
+                    label: q.symbol,
+                    changePercent: q.changePercent,
+                    details:
+                        '${MoneyFormatter.price(q.price)} · '
+                        '${formatTurnover(q.turnover)} traded',
+                    onTap: () => onStock(q),
+                  ),
                 ),
               );
             }
@@ -180,29 +187,35 @@ class _SectorName extends StatelessWidget {
   );
 }
 
-class _Tile extends StatelessWidget {
-  const _Tile(this.quote, {required this.onTap});
+/// One stock or coin on a map, coloured by its price change. Hovering
+/// shows [details] under the name and change.
+class HeatmapTile extends StatelessWidget {
+  const HeatmapTile({
+    super.key,
+    required this.label,
+    required this.changePercent,
+    required this.details,
+    required this.onTap,
+  });
 
-  final MarketQuote quote;
+  final String label;
+  final double changePercent;
+  final String details;
   final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final t = context.minimalTheme;
-    final percent = quote.changePercent;
-    final change = formatChangePercent(percent);
-    final fill = heatmapFill(t.colors, percent);
+    final change = formatChangePercent(changePercent);
+    final fill = heatmapFill(t.colors, changePercent);
     final ink = heatmapInk(t.colors, fill);
-    final details =
-        '${quote.symbol}  $change\n'
-        '${MoneyFormatter.price(quote.price)} · '
-        '${formatTurnover(quote.turnover)} traded';
+    final message = '$label  $change\n$details';
     return MinimalTooltip(
-      message: details,
+      message: message,
       waitDuration: const Duration(milliseconds: 150),
       child: Semantics(
         button: true,
-        label: details,
+        label: message,
         excludeSemantics: true,
         child: MouseRegion(
           cursor: SystemMouseCursors.click,
@@ -212,7 +225,7 @@ class _Tile extends StatelessWidget {
             child: ColoredBox(
               color: fill,
               child: LayoutBuilder(
-                builder: (context, box) => _label(context, box, change, ink),
+                builder: (context, box) => _text(context, box, change, ink),
               ),
             ),
           ),
@@ -223,7 +236,7 @@ class _Tile extends StatelessWidget {
 
   /// The symbol, with the change under it where both fit; nothing where
   /// neither would be readable.
-  Widget _label(
+  Widget _text(
     BuildContext context,
     BoxConstraints box,
     String change,
@@ -249,7 +262,7 @@ class _Tile extends StatelessWidget {
       return size;
     }
 
-    final s = measure(quote.symbol, symbol);
+    final s = measure(label, symbol);
     if (s.width + 4 > box.maxWidth || s.height > box.maxHeight) {
       return const SizedBox.expand();
     }
@@ -260,7 +273,7 @@ class _Tile extends StatelessWidget {
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          Text(quote.symbol, maxLines: 1, softWrap: false, style: symbol),
+          Text(label, maxLines: 1, softWrap: false, style: symbol),
           if (both) Text(change, maxLines: 1, softWrap: false, style: under),
         ],
       ),
@@ -286,10 +299,12 @@ class HeatmapLegend extends StatelessWidget {
         Text('-$full%', style: style),
         const MinimalGap(MinimalSpacing.s8),
         for (var p = -kHeatmapFullChange; p <= kHeatmapFullChange; p += 1.25)
-          SizedBox(
-            width: 14,
-            height: 10,
-            child: ColoredBox(color: heatmapFill(t.colors, p)),
+          Flexible(
+            child: SizedBox(
+              width: 14,
+              height: 10,
+              child: ColoredBox(color: heatmapFill(t.colors, p)),
+            ),
           ),
         const MinimalGap(MinimalSpacing.s8),
         Text('+$full%', style: style),
