@@ -92,7 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 2.8.10:** an arrow under the chart's indicator
+            **New in 2.8.11:** move the mouse near the bottom of the
+            chart's price pane for round buttons that scroll left, zoom
+            out, reset, zoom in and scroll right, as on TradingView. Hold
+            one to keep going.
+
+            **2.8.10:** an arrow under the chart's indicator
             legend folds the indicators away, as on TradingView, leaving a
             small button with their count that opens them again.
 

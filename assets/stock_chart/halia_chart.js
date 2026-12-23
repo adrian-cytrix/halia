@@ -24,6 +24,9 @@
   let shotInfo = { title: '', legend: [], decimals: 2 };
   let lastKey = null;
   let draw = null;
+  let nav = null;
+  // The first bar of the range the app asked for (null: all of them).
+  let openFrom = null;
   let barTimes = [];
   // The bars as the app sent them ({t, o, h, l, c}), for the magnet.
   let barData = [];
@@ -77,6 +80,7 @@
     draw = new Drawings();
     candles.attachPrimitive(draw);
     draw.toolbar(document.getElementById('tools'));
+    nav = new NavButtons(document.getElementById('nav'));
     // Clicks are read from the pointer, not subscribeClick: the chart drops a
     // second click that comes within its double-click window, which made
     // quick two-click drawings lose their second point.
@@ -1849,6 +1853,160 @@
     }
   }
 
+  // The range the app opened the chart on.
+  function showOpeningRange() {
+    if (openFrom && barTimes.length) {
+      chart.timeScale().setVisibleRange({ from: openFrom, to: barTimes[barTimes.length - 1] });
+    } else {
+      chart.timeScale().fitContent();
+    }
+  }
+
+  // ---- Navigation buttons ------------------------------------------------
+
+  // How close to the bottom of the price pane the mouse has to be for the
+  // buttons to show, in pixels (at most the lower half of a short pane).
+  const navZone = 110;
+  const navSize = 32;
+  const navMargin = 12; // under the buttons
+  const navStepMs = 160;
+  const navIcons = {
+    left: '<path d="M14.5 6l-6 6 6 6"/>',
+    out: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7"/>',
+    reset:
+      '<g transform="translate(2.4 2.4) scale(0.8)"><path d="M21 12a9 9 0 1 1-9-9c2.5 0 4.9 1 6.7 2.7L21 8"/>' +
+      '<path d="M21 3v5h-5"/></g>',
+    in: '<circle cx="12" cy="12" r="8"/><path d="M8.5 12h7M12 8.5v7"/>',
+    right: '<path d="M9.5 6l6 6-6 6"/>',
+  };
+  const navTitles = {
+    left: 'Scroll left',
+    out: 'Zoom out',
+    reset: 'Reset the chart',
+    in: 'Zoom in',
+    right: 'Scroll right',
+  };
+
+  // Scroll, zoom and reset buttons over the bottom of the price pane, shown
+  // only while the mouse is near them, as on TradingView. Holding a scroll
+  // or zoom button repeats it.
+  class NavButtons {
+    constructor(el) {
+      this.el = el;
+      this.frame = null; // the animation under way
+      this.held = null; // the action of the button held down
+      for (const name of ['left', 'out', 'reset', 'in', 'right']) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.title = navTitles[name];
+        b.setAttribute('aria-label', navTitles[name]);
+        b.innerHTML =
+          '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
+          'stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">' + navIcons[name] + '</svg>';
+        b.addEventListener('pointerdown', (e) => {
+          if (e.button !== 0) return;
+          b.setPointerCapture(e.pointerId);
+          this.held = name;
+          this.run(name);
+        });
+        for (const type of ['pointerup', 'pointercancel', 'lostpointercapture']) {
+          b.addEventListener(type, () => (this.held = null));
+        }
+        // From the keyboard (a mouse click has already run on press).
+        b.addEventListener('click', (e) => {
+          if (e.detail === 0) this.run(name);
+        });
+        b.addEventListener('contextmenu', (e) => e.preventDefault());
+        el.appendChild(b);
+      }
+      // The wheel keeps zooming the chart with the mouse over a button.
+      el.addEventListener(
+        'wheel',
+        (e) => {
+          e.preventDefault();
+          const under = document.elementsFromPoint(e.clientX, e.clientY).find((n) => !el.contains(n));
+          if (under) under.dispatchEvent(new WheelEvent('wheel', e));
+        },
+        { passive: false },
+      );
+      document.addEventListener('pointermove', (e) => this.track(e));
+      document.documentElement.addEventListener('pointerleave', () => this.hide());
+    }
+    // Shows or hides the buttons for the mouse at event e.
+    track(e) {
+      if (this.held) return;
+      const box = document.getElementById('chart').getBoundingClientRect();
+      const width = chart.timeScale().width();
+      const height = chart.panes()[0].getHeight();
+      const x = e.clientX - box.left;
+      const y = e.clientY - box.top;
+      const near =
+        e.pointerType !== 'touch' &&
+        // Out of the way while panning, dragging or drawing.
+        e.buttons === 0 &&
+        draw.tool === 'cursor' &&
+        !draw.menu &&
+        !draw.dialog &&
+        x >= 0 &&
+        x <= width &&
+        y <= height &&
+        y >= height - Math.min(navZone, height / 2);
+      if (!near) {
+        this.hide();
+        return;
+      }
+      this.el.style.left = box.left + width / 2 + 'px';
+      this.el.style.top = box.top + height - navMargin - navSize + 'px';
+      this.el.classList.add('show');
+    }
+    hide() {
+      if (!this.held) this.el.classList.remove('show');
+    }
+    // The mouse left the chart, whatever was held down.
+    leave() {
+      this.held = null;
+      this.hide();
+    }
+    stop() {
+      if (this.frame) cancelAnimationFrame(this.frame);
+      this.frame = null;
+    }
+    run(name) {
+      this.stop();
+      if (name === 'reset') {
+        candles.priceScale().applyOptions({ autoScale: true });
+        showOpeningRange();
+        return;
+      }
+      const from = chart.timeScale().getVisibleLogicalRange();
+      if (!from) return;
+      const to = this.target(name, from);
+      const start = performance.now();
+      const tick = (now) => {
+        const k = Math.min(1, Math.max(0, (now - start) / navStepMs));
+        chart.timeScale().setVisibleLogicalRange({
+          from: from.from + (to.from - from.from) * k,
+          to: from.to + (to.to - from.to) * k,
+        });
+        this.frame = k < 1 ? requestAnimationFrame(tick) : null;
+        if (k === 1 && this.held === name) this.run(name);
+      };
+      this.frame = requestAnimationFrame(tick);
+    }
+    // The bars to show after one press.
+    target(name, r) {
+      const size = r.to - r.from;
+      if (name === 'left' || name === 'right') {
+        const by = size * 0.15 * (name === 'left' ? -1 : 1);
+        return { from: r.from + by, to: r.to + by };
+      }
+      // Zooming keeps the right edge, so the latest bar stays in view.
+      const most = Math.max(size, barTimes.length + 10);
+      const next = name === 'in' ? Math.max(Math.min(size, 5), size * 0.8) : Math.min(most, size * 1.25);
+      return { from: r.to - next, to: r.to };
+    }
+  }
+
   function render(payload) {
     if (!chart) create();
     const decimals = payload.decimals ?? 2;
@@ -1976,13 +2134,11 @@
 
     // Keep the user's zoom unless the range or symbol changed.
     const key = payload.key || '';
+    openFrom = payload.from || null;
     if (key !== lastKey) {
       lastKey = key;
-      if (payload.from) {
-        chart.timeScale().setVisibleRange({ from: payload.from, to: payload.bars[payload.bars.length - 1].t });
-      } else {
-        chart.timeScale().fitContent();
-      }
+      nav.stop();
+      showOpeningRange();
     }
     post({ type: 'rendered', bars: payload.bars.length });
   }
@@ -2056,6 +2212,11 @@
     post({ type: 'snapshot', action, png });
   }
 
-  window.haliaChart = { render, setDrawings, setMagnet, snapshot };
+  // The mouse left the chart: the app says so, as its WebView doesn't.
+  function pointerLeft() {
+    if (nav) nav.leave();
+  }
+
+  window.haliaChart = { render, setDrawings, setMagnet, snapshot, pointerLeft };
   post({ type: 'ready' });
 })();

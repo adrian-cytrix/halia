@@ -206,6 +206,13 @@ class _TradingViewChartState extends State<TradingViewChart> {
     );
   }
 
+  /// Lets the page hide its navigation buttons.
+  void _pointerLeft() {
+    final controller = _controller;
+    if (controller == null || !_ready) return;
+    unawaited(controller.executeScript('window.haliaChart.pointerLeft()'));
+  }
+
   @override
   void didUpdateWidget(TradingViewChart old) {
     super.didUpdateWidget(old);
@@ -231,7 +238,11 @@ class _TradingViewChartState extends State<TradingViewChart> {
         color: CandleInk.paper,
         child: controller == null
             ? const SizedBox.expand()
-            : Webview(controller),
+            // The WebView isn't told when the mouse leaves it.
+            : MouseRegion(
+                onExit: (_) => _pointerLeft(),
+                child: Webview(controller),
+              ),
       ),
     );
   }
