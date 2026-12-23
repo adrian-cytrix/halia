@@ -13,6 +13,25 @@ void main() {
     'style': style,
   };
 
+  test('a point keeps the time of an hourly bar, but nothing odd', () {
+    Map<String, Object?> at(String t) => {
+      'id': 'h',
+      'kind': 'horizontal',
+      'points': [
+        {'t': t, 'p': 3.1},
+      ],
+      'color': '#787B86',
+      'style': {
+        'hideOn': ['hour', 'fourHours', 'minute'],
+      },
+    };
+    final d = ChartDrawing.fromJson(at('2026-12-23T16:00'))!;
+    expect(d.points.single.day, '2026-12-23T16:00');
+    expect(d.style['hideOn'], ['hour', 'fourHours']);
+    expect(ChartDrawing.fromJson(d.toJson()), d);
+    expect(ChartDrawing.fromJson(at('2026-12-23T16')), isNull);
+  });
+
   test('keeps the settings dialog values and round-trips them', () {
     final style = {
       'width': 2,

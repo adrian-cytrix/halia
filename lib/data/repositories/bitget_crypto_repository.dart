@@ -4,6 +4,7 @@ import '../../domain/clock.dart';
 import '../../domain/models/crypto_board.dart';
 import '../../domain/models/price_bar.dart';
 import '../../domain/repositories/crypto_repository.dart';
+import '../../domain/stocks/weekly_bars.dart';
 import '../core/bitget_client.dart';
 
 @LazySingleton(as: CryptoRepository)
@@ -20,4 +21,8 @@ final class BitgetCryptoRepository implements CryptoRepository {
   @override
   Future<List<PriceBar>> getDailyBars(String symbol) =>
       _client.dailyBars(symbol);
+
+  @override
+  Future<List<PriceBar>> getIntradayBars(String symbol, BarSize size) =>
+      _client.intradayBars(symbol, hours: size.hours!);
 }

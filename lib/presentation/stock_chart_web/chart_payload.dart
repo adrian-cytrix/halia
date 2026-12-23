@@ -26,7 +26,8 @@ abstract final class ChartPayload {
   /// oldest first, so the user can scroll back; the chart opens on the bars
   /// from `history[start]`. [daily] is the daily series the TPO profiles are
   /// built from. [key] changes when the chart should reset its zoom (a new
-  /// range or bar size).
+  /// range or bar size). [utcOffset] is how far the user's clock is ahead of
+  /// UTC: bars shorter than a day are shown in local time.
   static Map<String, Object?> build({
     required List<PriceBar> history,
     required int start,
@@ -36,14 +37,16 @@ abstract final class ChartPayload {
     required String key,
     String title = '',
     ChartMarket market = ChartMarket.pse,
+    Duration utcOffset = Duration.zero,
   }) {
     if (history.isEmpty) return {'bars': const <Object>[]};
-    final times = [for (final b in history) day(b.day)];
+    String timeOf(DateTime d) => time(d, size, utcOffset);
+    final times = [for (final b in history) timeOf(b.day)];
     // Business days (or weeks, months, quarters) after the last bar, for
     // the Ichimoku cloud.
     List<String> ahead(int n) {
       final out = <String>[];
-      var d = size.startOf(history.last.day);
+      var d = size.intraday ? history.last.day : size.startOf(history.last.day);
       while (out.length < n) {
         d = size.next(d);
         if (size == BarSize.day &&
@@ -51,7 +54,7 @@ abstract final class ChartPayload {
             d.weekday > DateTime.friday) {
           continue;
         }
-        out.add(day(d));
+        out.add(timeOf(d));
       }
       return out;
     }
@@ -532,15 +535,32 @@ abstract final class ChartPayload {
         case IndicatorKind.tpo:
           // With weekly (monthly, quarterly) bars a profile spans the bars
           // of the periods its days fall in; each bar is dated on its
-          // period's first trading day.
+          // period's first trading day. With bars shorter than a day it
+          // spans every bar of its days, as far back as the bars go.
           final barOf = {
             for (final (i, b) in history.indexed) size.startOf(b.day): times[i],
           };
           String at(DateTime d) =>
               size == BarSize.day ? day(d) : barOf[size.startOf(d)] ?? day(d);
+          final firstOf = <DateTime, String>{};
+          final lastOf = <DateTime, String>{};
+          if (size.intraday) {
+            for (final (i, b) in history.indexed) {
+              final d = size.startOf(b.day);
+              firstOf.putIfAbsent(d, () => times[i]);
+              lastOf[d] = times[i];
+            }
+          }
           profiles = [
             for (final p in profilesFor(daily, c, market: market))
-              profile(p, at),
+              if (!size.intraday)
+                profile(p, at(p.days.first.day), at(p.days.last.day))
+              else if ([
+                    for (final b in p.days)
+                      if (firstOf.containsKey(b.day)) b.day,
+                  ]
+                  case [final first, ...] && [..., final last])
+                profile(p, firstOf[first]!, lastOf[last]!),
           ];
           tpo = {
             'mode': c.tpoStyle.name,
@@ -573,6 +593,12 @@ abstract final class ChartPayload {
       ],
       'weekly': size == BarSize.week,
       'step': size.name,
+      // Hours a bar covers, when shorter than a day; its times are then
+      // 'YYYY-MM-DDTHH:MM' on the user's clock.
+      'hours': size.hours,
+      'utcOffset': utcOffset.inMinutes,
+      // Whether the drawings' Visibility tab offers hourly timeframes.
+      'intraday': market.intraday,
       // Bars on weekends too, so dates past the last bar count them.
       'tradesDaily': market.tradesDaily,
       'decimals': decimals,
@@ -620,15 +646,11 @@ abstract final class ChartPayload {
     ];
   }
 
-  /// One profile for the page, from the bar time [at] gives its first day
-  /// to the one it gives its last day.
-  static Map<String, Object?> profile(
-    MarketProfile p,
-    String Function(DateTime day) at,
-  ) {
+  /// One profile for the page, over the bars at times [from] to [to].
+  static Map<String, Object?> profile(MarketProfile p, String from, String to) {
     return {
-      'from': at(p.days.first.day),
-      'to': at(p.days.last.day),
+      'from': from,
+      'to': to,
       'rowSize': p.rowSize.toDouble(),
       'rows': [
         for (final r in p.rows) [r.low.toDouble(), r.letters.join()],
@@ -641,6 +663,15 @@ abstract final class ChartPayload {
       'val': p.valueAreaLowPrice.toDouble(),
     };
   }
+
+  /// The page's time for a bar of [size] dated [d]: its day, or for bars
+  /// shorter than a day `YYYY-MM-DDTHH:MM`, [utcOffset] ahead of UTC. One
+  /// offset for every bar, so a daylight saving change never repeats an
+  /// hour.
+  static String time(DateTime d, BarSize size, Duration utcOffset) =>
+      size.intraday
+      ? d.toUtc().add(utcOffset).toIso8601String().substring(0, 16)
+      : day(d);
 
   /// `YYYY-MM-DD`, the business-day time Lightweight Charts takes.
   static String day(DateTime d) =>

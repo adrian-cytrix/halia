@@ -4,6 +4,7 @@ import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/repositories/crypto_repository.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
 import 'package:halia/domain/stocks/chart_market.dart';
+import 'package:halia/domain/stocks/weekly_bars.dart';
 import 'package:halia/presentation/bloc/stocks/stock_chart_cubit.dart';
 import 'package:mocktail/mocktail.dart';
 
@@ -63,6 +64,77 @@ void main() {
     ],
     verify: (_) => verifyNever(() => repo.getDailyBars(any())),
   );
+
+  group('hourly candles', () {
+    final hours = sampleBars(days: 5);
+    setUp(() {
+      when(() => crypto.getDailyBars(any())).thenAnswer((_) async => bars);
+      when(() => crypto.getIntradayBars('BTCUSDT', BarSize.hour))
+          .thenAnswer((_) async => hours);
+    });
+    Matcher has(IntradayBars? hour) => isA<StockChartLoaded>().having(
+      (s) => s.intraday[BarSize.hour],
+      'hourly bars',
+      hour,
+    );
+
+    blocTest<StockChartCubit, StockChartState>(
+      'are fetched once, and again when the prices reload',
+      build: build,
+      act: (c) async {
+        await c.load('BTCUSDT', market: ChartMarket.crypto);
+        await c.selectSize(BarSize.hour);
+        await c.selectSize(BarSize.hour);
+        await c.load('BTCUSDT', market: ChartMarket.crypto);
+      },
+      expect: () => [
+        for (var i = 0; i < 2; i++) ...[
+          const StockChartLoading(),
+          has(null),
+          has(const IntradayLoading()),
+          has(IntradayLoaded(hours)),
+        ],
+      ],
+    );
+
+    blocTest<StockChartCubit, StockChartState>(
+      'a failure keeps the daily bars and can be retried',
+      setUp: () {
+        var calls = 0;
+        when(() => crypto.getIntradayBars(any(), BarSize.hour)).thenAnswer(
+          (_) async => calls++ == 0 ? throw const NetworkFailure() : hours,
+        );
+      },
+      build: build,
+      act: (c) async {
+        await c.load('BTCUSDT', market: ChartMarket.crypto);
+        await c.selectSize(BarSize.hour);
+        await c.selectSize(BarSize.hour);
+      },
+      skip: 2,
+      expect: () => [
+        has(const IntradayLoading()),
+        has(const IntradayFailed(NetworkFailure())),
+        has(const IntradayLoading()),
+        has(IntradayLoaded(hours)),
+      ],
+    );
+
+    blocTest<StockChartCubit, StockChartState>(
+      'are never asked for on a stock or a daily timeframe',
+      setUp: () =>
+          when(() => repo.getDailyBars(any())).thenAnswer((_) async => bars),
+      build: build,
+      act: (c) async {
+        await c.load('BTCUSDT', market: ChartMarket.crypto);
+        await c.selectSize(BarSize.week);
+        await c.load('NIKL');
+        await c.selectSize(BarSize.hour);
+      },
+      verify: (_) =>
+          verifyNever(() => crypto.getIntradayBars(any(), BarSize.hour)),
+    );
+  });
 
   blocTest<StockChartCubit, StockChartState>(
     'no bars is empty',

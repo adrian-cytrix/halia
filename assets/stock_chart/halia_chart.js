@@ -33,6 +33,12 @@
   let step = 'day';
   // Whether the market trades on weekends too (crypto).
   let tradesDaily = false;
+  // Hours a bar covers when shorter than a day (0 otherwise), how many
+  // minutes the app's clock is ahead of UTC, and whether this market has
+  // such bars at all.
+  let hours = 0;
+  let utcOffset = 0;
+  let hourly = false;
 
   function post(message) {
     try {
@@ -187,6 +193,21 @@
 
   // ---- Time <-> x for drawings -------------------------------------------
 
+  // Bars shorter than a day have times like 'YYYY-MM-DDTHH:MM' on the user's
+  // clock. The chart library takes those as seconds, and shows them as is.
+  function libTime(t) {
+    return t.length > 10 ? Date.parse(t + ':00Z') / 1000 : t;
+  }
+  function addMinutes(t, n) {
+    return new Date(Date.parse(t + ':00Z') + n * 60000).toISOString().slice(0, 16);
+  }
+  // A drawing's time in the chart's own form: a day starts at midnight UTC
+  // on hourly bars, and an hour belongs to its UTC day on daily ones.
+  function chartForm(t) {
+    if (hours) return t.length > 10 ? t : addMinutes(t + 'T00:00', utcOffset);
+    return t.length > 10 ? addMinutes(t, -utcOffset).slice(0, 10) : t;
+  }
+
   // Dates are 'YYYY-MM-DD'. A drawing point maps to the bar on or before its
   // date (so a daily drawing sits on the right weekly bar), and past the last
   // bar to business days (or weeks) ahead.
@@ -196,8 +217,9 @@
     return d.toISOString().slice(0, 10);
   }
   // The next bar's date after [d]: a weekday, a week, a month or a quarter
-  // later, by the chart's bar size.
+  // later, by the chart's bar size (some hours on hourly bars).
   function nextBar(d) {
+    if (hours) return addMinutes(d, hours * 60);
     if (step === 'month' || step === 'quarter') {
       const x = new Date(d + 'T00:00:00Z');
       const months = step === 'month' ? 1 : 3;
@@ -224,6 +246,7 @@
   }
   function logicalOf(t) {
     if (!barTimes.length) return null;
+    t = chartForm(t);
     const last = barTimes.length - 1;
     if (t > barTimes[last]) return last + stepsAfterLast(t);
     let lo = 0;
@@ -1082,11 +1105,12 @@
             const parts = [price];
             if (d.kind !== 'horizontal') {
               const day = el('input');
-              day.type = 'date';
+              // To the minute when drawn on hourly bars.
+              day.type = q.t.length > 10 ? 'datetime-local' : 'date';
               day.value = q.t;
               day.setAttribute('aria-label', 'Date ' + label);
               day.addEventListener('change', () => {
-                if (!/^\d{4}-\d{2}-\d{2}$/.test(day.value)) return;
+                if (!/^\d{4}-\d{2}-\d{2}(T\d{2}:\d{2})?$/.test(day.value)) return;
                 d.points[i] = { t: day.value, p: d.points[i].p };
                 changedLook();
               });
@@ -1096,7 +1120,8 @@
           });
         },
         Visibility: () => {
-          const frames = [['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']];
+          const frames = hourly ? [['hour', '1 hour'], ['fourHours', '4 hours']] : [];
+          frames.push(['day', 'Days'], ['week', 'Weeks'], ['month', 'Months'], ['quarter', '3 months']);
           for (const [key, label] of frames) {
             body.appendChild(
               row(
@@ -1485,7 +1510,7 @@
     const lineStyle = dashes[s.dash] ?? 0;
     let series;
     let data = s.points.map((p) =>
-      p.color ? { time: p.t, value: p.v, color: p.color } : { time: p.t, value: p.v },
+      p.color ? { time: libTime(p.t), value: p.v, color: p.color } : { time: libTime(p.t), value: p.v },
     );
     if (s.type === 'histogram' || s.type === 'columns') {
       series = chart.addSeries(LWC.HistogramSeries, Object.assign(common, { color: s.color }), paneIndex);
@@ -1504,7 +1529,7 @@
         ),
         paneIndex,
       );
-      data = s.points.map((p) => ({ time: p.t, value: p.v }));
+      data = s.points.map((p) => ({ time: libTime(p.t), value: p.v }));
     } else {
       const circles = s.type === 'circles';
       series = chart.addSeries(
@@ -1556,7 +1581,7 @@
         const w = Math.max(1, spacing * 0.8);
         const gap = rowH > 6 ? 1.5 : 0.5;
         for (const bar of d.rows) {
-          const x = ts.timeToCoordinate(bar.t);
+          const x = ts.timeToCoordinate(libTime(bar.t));
           if (x === null || x < -w || x > mediaSize.width + w) continue;
           for (let r = 0; r < n; r++) {
             const v = bar.r[r];
@@ -1640,8 +1665,8 @@
     span(p) {
       const ts = this.chart.timeScale();
       const half = ts.options().barSpacing / 2;
-      const a = ts.timeToCoordinate(p.from);
-      const b = ts.timeToCoordinate(p.to);
+      const a = ts.timeToCoordinate(libTime(p.from));
+      const b = ts.timeToCoordinate(libTime(p.to));
       if (a === null || b === null) return null;
       return { left: a - half, right: b + half };
     }
@@ -1741,7 +1766,7 @@
     }
   }
 
-  // A crosshair time as 'YYYY-MM-DD' (the format the bars are sent in).
+  // A crosshair time in the format the bars are sent in.
   function timeKey(t) {
     if (t === undefined || t === null) return null;
     if (typeof t === 'string') return t;
@@ -1749,8 +1774,7 @@
       const pad = (n) => String(n).padStart(2, '0');
       return `${t.year}-${pad(t.month)}-${pad(t.day)}`;
     }
-    const d = new Date(t * 1000);
-    return d.toISOString().slice(0, 10);
+    return new Date(t * 1000).toISOString().slice(0, 16);
   }
 
   // ---- Oscillators (MACD, RSI, ...) -------------------------------------
@@ -1859,7 +1883,10 @@
   // The range the app opened the chart on.
   function showOpeningRange() {
     if (openFrom && barTimes.length) {
-      chart.timeScale().setVisibleRange({ from: openFrom, to: barTimes[barTimes.length - 1] });
+      chart.timeScale().setVisibleRange({
+        from: libTime(openFrom),
+        to: libTime(barTimes[barTimes.length - 1]),
+      });
     } else {
       chart.timeScale().fitContent();
     }
@@ -2022,11 +2049,15 @@
     };
     step = payload.step || (payload.weekly ? 'week' : 'day');
     tradesDaily = !!payload.tradesDaily;
+    hours = payload.hours || 0;
+    utcOffset = payload.utcOffset || 0;
+    hourly = !!payload.intraday;
+    chart.timeScale().applyOptions({ timeVisible: hours > 0, secondsVisible: false });
     candles.applyOptions({
       priceFormat: { type: 'price', precision: decimals, minMove: Math.pow(10, -decimals) },
     });
     candles.setData(
-      payload.bars.map((b) => ({ time: b.t, open: b.o, high: b.h, low: b.l, close: b.c })),
+      payload.bars.map((b) => ({ time: libTime(b.t), open: b.o, high: b.h, low: b.l, close: b.c })),
     );
 
     clearIndicators();
@@ -2041,8 +2072,8 @@
     }
     for (const b of payload.bands || []) {
       const band = new BandPrimitive(
-        b.upper.map((p) => ({ time: p.t, value: p.v })),
-        b.lower.map((p) => ({ time: p.t, value: p.v })),
+        b.upper.map((p) => ({ time: libTime(p.t), value: p.v })),
+        b.lower.map((p) => ({ time: libTime(p.t), value: p.v })),
         b.color,
         b.colorDown,
       );
@@ -2061,7 +2092,7 @@
         });
         bars.setData(
           payload.bars.map((b) => ({
-            time: b.t,
+            time: libTime(b.t),
             value: b.v,
             color: v.color || (b.c >= b.o ? 'rgba(107,114,128,0.45)' : 'rgba(17,24,39,0.75)'),
           })),
@@ -2097,7 +2128,7 @@
         },
         1,
       );
-      impulse.setData(payload.impulse.rows.map((r) => ({ time: r.t, value: 0 })));
+      impulse.setData(payload.impulse.rows.map((r) => ({ time: libTime(r.t), value: 0 })));
       impulse.attachPrimitive(new ImpulsePrimitive(payload.impulse));
       chart.panes()[1].setHeight(impulsePane);
     }
@@ -2125,7 +2156,7 @@
 
     // Candlestick patterns, as markers on the candles.
     const marks = (payload.markers || []).map((m) => ({
-      time: m.t,
+      time: libTime(m.t),
       position: m.position,
       shape: m.shape,
       color: m.color,
@@ -2198,7 +2229,7 @@
     const bar = barData[barData.length - 1];
     if (bar) {
       const d = shotInfo.decimals;
-      word(bar.t, '#6b7280', 12, '', 19);
+      word(bar.t.replace('T', ' '), '#6b7280', 12, '', 19);
       for (const [k, v] of [['O', bar.o], ['H', bar.h], ['L', bar.l], ['C', bar.c]]) {
         word(k + ' ' + v.toFixed(d), '#374151', 12, '', 19);
       }

@@ -105,6 +105,44 @@ void main() {
     expect(bars.last.volume, 1);
   });
 
+  test('hourly bars keep the time they open, and stop at the limit', () async {
+    // 3500 four-hour bars; the last one is still trading.
+    const length = Duration(hours: 4);
+    final last = DateTime.utc(2026, 12, 23, 12);
+    final starts = [for (var i = 3499; i >= 0; i--) last.subtract(length * i)];
+    final asked = <String>[];
+    final bars = await client((r) async {
+      final q = r.url.queryParameters;
+      asked.add(q['granularity']!);
+      final history = r.url.path.endsWith('history-candles');
+      final end = int.parse(q['endTime'] ?? '${last.millisecondsSinceEpoch}');
+      final until = [
+        for (final d in starts)
+          if (d.millisecondsSinceEpoch <= end && !(history && d == last)) d,
+      ];
+      final limit = math.min(int.parse(q['limit']!), history ? 200 : 1000);
+      return http.Response(
+        json.encode({
+          'code': '00000',
+          'data': [
+            for (final d in until.skip(math.max(0, until.length - limit)))
+              ['${d.millisecondsSinceEpoch}', '10', '12', '9', '11', '3', '33'],
+          ],
+        }),
+        200,
+      );
+    }).intradayBars('BTCUSDT', hours: 4);
+
+    expect(asked.toSet(), {'4h'});
+    expect(asked, hasLength(11));
+    // The latest 1000, then ten pages of 200 that overlap by one.
+    expect(bars, hasLength(1000 + 10 * 199));
+    expect(bars.last.day, last);
+    for (var i = 1; i < bars.length; i++) {
+      expect(bars[i].day.difference(bars[i - 1].day), length);
+    }
+  });
+
   test("the service's refusal is shown with its reason", () {
     expect(
       client(

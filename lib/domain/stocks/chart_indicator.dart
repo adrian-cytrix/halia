@@ -219,6 +219,7 @@ class IndicatorConfig extends Equatable {
     this.scaleLabels = true,
     this.onDaily = true,
     this.onWeekly = true,
+    this.onIntraday = true,
     this.onMonthly = true,
     this.onQuarterly = true,
   });
@@ -367,12 +368,16 @@ class IndicatorConfig extends Equatable {
   final bool onDaily;
   final bool onWeekly;
 
+  /// Shown on bars shorter than a day (crypto's 1 and 4 hours).
+  final bool onIntraday;
+
   /// Shown on monthly bars, and on 3-month bars.
   final bool onMonthly;
   final bool onQuarterly;
 
   /// Whether the indicator is drawn on bars of [size].
   bool shownOn(BarSize size) => switch (size) {
+    BarSize.hour || BarSize.fourHours => onIntraday,
     BarSize.day => onDaily,
     BarSize.week => onWeekly,
     BarSize.month => onMonthly,
@@ -483,7 +488,7 @@ class IndicatorConfig extends Equatable {
       }
     }
     if (precision < -1 || precision > 8) return 'Precision must be 0 to 8.';
-    if (!onDaily && !onWeekly && !onMonthly && !onQuarterly) {
+    if (!onIntraday && !onDaily && !onWeekly && !onMonthly && !onQuarterly) {
       return 'Show it on at least one timeframe, or remove it.';
     }
     if (kind == IndicatorKind.psar &&
@@ -528,6 +533,7 @@ class IndicatorConfig extends Equatable {
     bool? scaleLabels,
     bool? onDaily,
     bool? onWeekly,
+    bool? onIntraday,
     bool? onMonthly,
     bool? onQuarterly,
   }) => IndicatorConfig(
@@ -566,6 +572,7 @@ class IndicatorConfig extends Equatable {
     scaleLabels: scaleLabels ?? this.scaleLabels,
     onDaily: onDaily ?? this.onDaily,
     onWeekly: onWeekly ?? this.onWeekly,
+    onIntraday: onIntraday ?? this.onIntraday,
     onMonthly: onMonthly ?? this.onMonthly,
     onQuarterly: onQuarterly ?? this.onQuarterly,
   );
@@ -652,6 +659,7 @@ class IndicatorConfig extends Equatable {
     'scaleLabels': scaleLabels,
     'onDaily': onDaily,
     'onWeekly': onWeekly,
+    'onIntraday': onIntraday,
     'onMonthly': onMonthly,
     'onQuarterly': onQuarterly,
   };
@@ -711,6 +719,7 @@ class IndicatorConfig extends Equatable {
       scaleLabels: json['scaleLabels'] as bool? ?? true,
       onDaily: json['onDaily'] as bool? ?? true,
       onWeekly: json['onWeekly'] as bool? ?? true,
+      onIntraday: json['onIntraday'] as bool? ?? true,
       onMonthly: json['onMonthly'] as bool? ?? true,
       onQuarterly: json['onQuarterly'] as bool? ?? true,
     );
@@ -767,6 +776,7 @@ class IndicatorConfig extends Equatable {
     precision,
     scaleLabels,
     onDaily,
+    onIntraday,
     onWeekly,
     onMonthly,
     onQuarterly,

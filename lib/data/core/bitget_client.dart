@@ -23,18 +23,24 @@ class BitgetClient {
   /// the day in progress.
   static const _recentDays = 300;
 
-  /// The most days the history endpoint returns in one answer. It holds
-  /// finished days only.
-  static const _pageDays = 200;
+  /// The most 1 or 4-hour bars the candles endpoint returns.
+  static const _recentIntraday = 1000;
 
-  /// Days between pages: one less, so neighbours always overlap.
-  static const _pageStep = _pageDays - 1;
+  /// The most bars the history endpoint returns in one answer. It holds
+  /// finished bars only.
+  static const _pageBars = 200;
+
+  /// Bars between pages: one less, so neighbours always overlap.
+  static const _pageStep = _pageBars - 1;
 
   /// Pages asked for at once; the service allows 20 requests a second.
   static const _pagesAtOnce = 5;
 
   /// Stops after about 14 years, longer than Bitget has traded.
   static const _maxPages = 25;
+
+  /// Pages of older 1 or 4-hour bars: with the latest ones, about 3,000.
+  static const _intradayPages = 10;
 
   /// Every coin priced in USDT. Bitget lists thousands of tokenized US
   /// stocks as spot pairs too; those are left out.
@@ -48,38 +54,69 @@ class BitgetClient {
 
   /// Every day Bitget has for the pair [symbol], oldest first. The last
   /// bar is the day in progress.
-  Future<List<PriceBar>> dailyBars(String symbol) async {
+  Future<List<PriceBar>> dailyBars(String symbol) => _bars(
+    symbol,
     // Daily bars cut at midnight UTC.
-    final query = {'symbol': symbol, 'granularity': '1Dutc'};
-    final recent = parseBars(
+    granularity: '1Dutc',
+    length: const Duration(days: 1),
+    recent: _recentDays,
+    maxPages: _maxPages,
+  );
+
+  /// The latest bars of [hours] (1 or 4) for the pair [symbol], oldest
+  /// first. The last one is still trading.
+  Future<List<PriceBar>> intradayBars(String symbol, {required int hours}) =>
+      _bars(
+        symbol,
+        granularity: '${hours}h',
+        length: Duration(hours: hours),
+        recent: _recentIntraday,
+        maxPages: _intradayPages,
+      );
+
+  Future<List<PriceBar>> _bars(
+    String symbol, {
+    required String granularity,
+    required Duration length,
+    required int recent,
+    required int maxPages,
+  }) async {
+    final query = {'symbol': symbol, 'granularity': granularity};
+    final intraday = length < const Duration(days: 1);
+    final latest = parseBars(
       await _data('/api/v2/spot/market/candles', {
         ...query,
-        'limit': '$_recentDays',
+        'limit': '$recent',
       }),
+      intraday: intraday,
     );
-    final byDay = {for (final b in recent) b.day: b};
-    if (recent.isNotEmpty) {
-      final oldest = byDay.keys.reduce((a, b) => a.isBefore(b) ? a : b);
-      final end = DateTime.utc(oldest.year, oldest.month, oldest.day);
-      for (var page = 0; page < _maxPages; page += _pagesAtOnce) {
+    final byStart = {for (final b in latest) b.day: b};
+    if (latest.isNotEmpty) {
+      final oldest = byStart.keys.reduce((a, b) => a.isBefore(b) ? a : b);
+      final end = intraday
+          ? oldest
+          : DateTime.utc(oldest.year, oldest.month, oldest.day);
+      for (var page = 0; page < maxPages; page += _pagesAtOnce) {
         final answers = await Future.wait([
           for (var p = page; p < page + _pagesAtOnce; p++)
             _data('/api/v2/spot/market/history-candles', {
               ...query,
               'endTime':
-                  '${end.subtract(Duration(days: p * _pageStep)).millisecondsSinceEpoch}',
-              'limit': '$_pageDays',
+                  '${end.subtract(length * (p * _pageStep)).millisecondsSinceEpoch}',
+              'limit': '$_pageBars',
             }),
         ]);
-        final pages = [for (final a in answers) parseBars(a)];
+        final pages = [
+          for (final a in answers) parseBars(a, intraday: intraday),
+        ];
         for (final b in pages.expand((bars) => bars)) {
-          byDay.putIfAbsent(b.day, () => b);
+          byStart.putIfAbsent(b.day, () => b);
         }
         // Nothing older than the first page without bars.
         if (pages.any((bars) => bars.isEmpty)) break;
       }
     }
-    return byDay.values.toList()..sort((a, b) => a.day.compareTo(b.day));
+    return byStart.values.toList()..sort((a, b) => a.day.compareTo(b.day));
   }
 
   /// The `data` list of Bitget's answer to [path].
@@ -157,8 +194,9 @@ class BitgetClient {
   }
 
   /// Candle rows, `[start ms, open, high, low, close, coins traded, ...]`,
-  /// → daily bars. Rows that can't be read are skipped.
-  static List<PriceBar> parseBars(List<dynamic> rows) {
+  /// → bars: daily ones, or [intraday] ones that keep the time they open.
+  /// Rows that can't be read are skipped.
+  static List<PriceBar> parseBars(List<dynamic> rows, {bool intraday = false}) {
     final bars = <PriceBar>[];
     for (final row in rows) {
       if (row is! List || row.length < 6) continue;
@@ -169,11 +207,11 @@ class BitgetClient {
       if (ms == null || low <= Decimal.zero) continue;
       final at = DateTime.fromMillisecondsSinceEpoch(ms, isUtc: true);
       // Coins trade in fractions; a bar keeps whole ones, and at least one
-      // so a day with trades never looks like a day without.
+      // so a bar with trades never looks like one without.
       final coins = double.tryParse('${row[5]}') ?? 0;
       bars.add(
         PriceBar(
-          day: DateTime(at.year, at.month, at.day),
+          day: intraday ? at : DateTime(at.year, at.month, at.day),
           open: open,
           high: high,
           low: low,

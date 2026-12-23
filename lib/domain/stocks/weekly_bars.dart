@@ -3,12 +3,27 @@ import 'chart_market.dart';
 
 /// How much time one candle covers: the chart's timeframe.
 enum BarSize {
+  hour('1 hour', '1-hour', 'hours', hours: 1),
+  fourHours('4 hours', '4-hour', 'bars', hours: 4),
   day('1 day', 'Daily', 'days'),
   week('1 week', 'Weekly', 'weeks'),
   month('1 month', 'Monthly', 'months'),
   quarter('3 months', 'Quarterly', 'quarters');
 
-  const BarSize(this.label, this.adjective, this.plural);
+  const BarSize(this.label, this.adjective, this.plural, {this.hours});
+
+  /// Hours one candle covers; null for a day or longer.
+  final int? hours;
+
+  /// Shorter than a day: these bars come from the market as they are, not
+  /// folded from daily ones, and are dated on the moment they open in UTC.
+  bool get intraday => hours != null;
+
+  /// The timeframes [market] has candles for.
+  static List<BarSize> of(ChartMarket market) => [
+    for (final s in values)
+      if (market.intraday || !s.intraday) s,
+  ];
 
   /// "1 week", as in the timeframe picker.
   final String label;
@@ -19,8 +34,11 @@ enum BarSize {
   /// "weeks", as in "52 weeks".
   final String plural;
 
-  /// The first day of the period [day] falls in (itself for daily bars).
+  /// The first day of the period [day] falls in (itself for daily and
+  /// shorter bars).
   DateTime startOf(DateTime day) => switch (this) {
+    BarSize.hour ||
+    BarSize.fourHours ||
     BarSize.day => DateTime(day.year, day.month, day.day),
     BarSize.week => DateTime(day.year, day.month, day.day - (day.weekday - 1)),
     BarSize.month => DateTime(day.year, day.month),
@@ -29,6 +47,7 @@ enum BarSize {
 
   /// The start of the period after the one that starts on [start].
   DateTime next(DateTime start) => switch (this) {
+    BarSize.hour || BarSize.fourHours => start.add(Duration(hours: hours!)),
     BarSize.day => DateTime(start.year, start.month, start.day + 1),
     BarSize.week => DateTime(start.year, start.month, start.day + 7),
     BarSize.month => DateTime(start.year, start.month + 1),
@@ -36,10 +55,12 @@ enum BarSize {
   };
 
   /// Daily [bars] (oldest first) at this size; see [barsOf].
-  List<PriceBar> of(
+  List<PriceBar> fold(
     List<PriceBar> bars, {
     ChartMarket market = ChartMarket.pse,
-  }) => this == BarSize.day ? bars : barsOf(bars, this, market: market);
+  }) => this == BarSize.day || intraday
+      ? bars
+      : barsOf(bars, this, market: market);
 }
 
 /// Folds daily [bars] (oldest first) into weekly bars, Monday to Friday.

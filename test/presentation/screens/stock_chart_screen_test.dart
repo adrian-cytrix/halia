@@ -1,5 +1,5 @@
 import 'package:flutter/services.dart' show LogicalKeyboardKey;
-import 'package:flutter/widgets.dart' show Size, Text;
+import 'package:flutter/widgets.dart' show Size, SizedBox, Text;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/models/price_bar.dart';
@@ -91,13 +91,92 @@ void main() {
     );
     await Harness().pump(tester, location: '/crypto/PEPEUSDT/chart');
     expect(find.text('PEPE'), findsOneWidget);
-    expect(find.text('Daily prices in USDT · Bitget'), findsOneWidget);
+    expect(find.text('Prices in USDT · Bitget'), findsOneWidget);
     expect(find.text('LAST PRICE'), findsOneWidget);
     expect(find.textContaining('₱'), findsNothing);
     expect(find.bySemanticsLabel('New trade'), findsNothing);
     expect(find.byType(CandlestickPanel), findsOneWidget);
     expect(find.byType(TpoPanel), findsOneWidget);
     expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('a coin has 1 and 4-hour candles; a stock has none', (
+    tester,
+  ) async {
+    final daily = sampleBars(end: DateTime(2026, 12, 23));
+    // 40 days of bars [hours] long, up to noon UTC on the 23rd.
+    List<PriceBar> bars(int hours) => [
+      for (var i = 40 * 24 ~/ hours; i >= 0; i--)
+        PriceBar(
+          day: DateTime.utc(2026, 12, 23, 12 - i * hours),
+          open: Decimal.fromInt(4),
+          high: Decimal.fromInt(5),
+          low: Decimal.fromInt(3),
+          close: Decimal.fromInt(4),
+          volume: 9,
+        ),
+    ];
+    when(() => crypto.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => crypto.getIntradayBars(any(), BarSize.fourHours))
+        .thenAnswer((_) async => bars(4));
+    var calls = 0;
+    when(() => crypto.getIntradayBars(any(), BarSize.hour)).thenAnswer(
+      (_) async => calls++ == 0 ? throw const NetworkFailure() : bars(1),
+    );
+    final h = Harness();
+    await h.pump(
+      tester,
+      location: '/crypto/BTCUSDT/chart',
+      size: const Size(1500, 900),
+    );
+    CandlestickPanel panel() =>
+        tester.widget<CandlestickPanel>(find.byType(CandlestickPanel));
+    Future<void> tap(String label) async {
+      await tester.tap(find.bySemanticsLabel(label));
+      await tester.pumpAndSettle();
+    }
+
+    await tap('4-hour timeframe');
+    expect(find.text('4-HOUR CANDLES'), findsOneWidget);
+    expect(panel().size, BarSize.fourHours);
+    expect(panel().bars, hasLength(31 * 6 + 1));
+    // The month's TPO still sits on these candles.
+    expect(panel().profiles, isNotEmpty);
+    // A range the 4-hour candles cover keeps them.
+    await tap('Last 1W');
+    expect(panel().size, BarSize.fourHours);
+    expect(panel().bars, hasLength(7 * 6 + 1));
+
+    // A failure shows in the chart's place, and can be retried.
+    await tap('1-hour timeframe');
+    expect(find.text("Couldn't load the 1-hour candles"), findsOneWidget);
+    expect(find.byType(CandlestickPanel), findsNothing);
+    await tester.tap(find.text('Try again'));
+    await tester.pumpAndSettle();
+    expect(panel().size, BarSize.hour);
+    expect(panel().bars, hasLength(7 * 24 + 1));
+
+    // Reloading the prices keeps the timeframe.
+    await tap('Reload prices');
+    expect(panel().size, BarSize.hour);
+    expect(calls, 3);
+
+    // Back to days: a week of them would be a handful.
+    await tap('Daily timeframe');
+    expect(panel().size, BarSize.day);
+    expect(panel().bars.length, greaterThan(20));
+    await tap('Last 1W');
+    expect(panel().size, BarSize.hour);
+    await tap('Last 3Y');
+    expect(panel().size, BarSize.week);
+    expect(tester.takeException(), isNull);
+
+    await tester.pumpWidget(const SizedBox());
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => daily);
+    await Harness().pump(tester, location: '/stocks/NIKL/chart');
+    expect(find.bySemanticsLabel('Daily timeframe'), findsOneWidget);
+    expect(find.bySemanticsLabel('1-hour timeframe'), findsNothing);
+    expect(find.bySemanticsLabel('Last 1W'), findsNothing);
   });
 
   testWidgets('the chart icon on a holding opens its charts', (tester) async {
