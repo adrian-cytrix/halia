@@ -53,6 +53,35 @@ void main() {
     expect(IndicatorPlots.look(c, 'nope'), isNull);
   });
 
+  test('levels go where the user puts them, within the scale', () {
+    PlotStyle at(double v) => PlotStyle(level: v);
+    double? level(IndicatorConfig c, String id) =>
+        IndicatorPlots.of(c).firstWhere((p) => p.id == id).level;
+    final ravi = d(IndicatorKind.ravi);
+    for (final k in [IndicatorKind.ravi, IndicatorKind.raviTk]) {
+      expect(level(d(k), 'threshold'), 1);
+      expect(level(d(k), 'thresholdDown'), -1);
+    }
+    final moved = ravi
+        .withStyle('threshold', at(5))
+        .withStyle('thresholdDown', at(-1.5));
+    expect(level(moved, 'threshold'), 5);
+    expect(level(moved, 'thresholdDown'), -1.5);
+    expect(moved.problem, isNull);
+    expect(IndicatorConfig.fromJson(moved.toJson()), moved);
+    expect(moved.withDefaultStyle(), ravi);
+
+    expect(ravi.withStyle('threshold', at(-4)).problem, isNotNull);
+    expect(ravi.withStyle('threshold', at(double.nan)).problem, isNotNull);
+    final rsi = d(IndicatorKind.rsi);
+    expect(rsi.withStyle('upperBand', at(80)).problem, isNull);
+    expect(rsi.withStyle('upperBand', at(101)).problem, isNotNull);
+    expect(rsi.withStyle('upperBand', at(30)).problem, isNotNull);
+    for (final k in IndicatorKind.values) {
+      expect(d(k).problem, isNull, reason: k.name);
+    }
+  });
+
   test("the legend's colour follows the main line's style", () {
     final c = d(IndicatorKind.sma);
     expect(IndicatorPlots.mainColor(c), 0xFF2563EB);

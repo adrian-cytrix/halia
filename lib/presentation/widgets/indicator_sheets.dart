@@ -315,6 +315,8 @@ class _IndicatorSettings extends HookWidget {
     );
     final error = useState<String?>(null);
     final tab = useState(0);
+    // Counts presses of Defaults, which start the number fields over.
+    final resets = useState(0);
     if (config == null) {
       return const MinimalEmptyState(
         icon: LucideIcons.chartLine,
@@ -652,7 +654,7 @@ class _IndicatorSettings extends HookWidget {
     final List<Widget> style = [
       for (final p in plots)
         _PlotStyleRow(
-          key: ValueKey('plot-${p.id}'),
+          key: ValueKey('plot-${p.id}-${resets.value}'),
           plot: p,
           style: config.styles[p.id] ?? const PlotStyle(),
           onChanged: (st) => apply(config.withStyle(p.id, st)),
@@ -807,6 +809,7 @@ class _IndicatorSettings extends HookWidget {
                 variant: MinimalButtonVariant.ghost,
                 onPressed: () {
                   error.value = null;
+                  resets.value++;
                   cubit.update(config.withDefaultStyle());
                 },
               ),
@@ -834,7 +837,8 @@ class _IndicatorSettings extends HookWidget {
 }
 
 /// One plot in the Style tab, as on TradingView: shown or not, its colour,
-/// width and line style, how it is drawn, and its price line.
+/// width and line style, how it is drawn, its price line, and where a level
+/// sits.
 class _PlotStyleRow extends HookWidget {
   const _PlotStyleRow({
     super.key,
@@ -852,10 +856,7 @@ class _PlotStyleRow extends HookWidget {
     final t = context.minimalTheme;
     final open = useState(false);
     final look = plot.look(style);
-    final name = switch (plot.level) {
-      final v? => '${plot.name} ${_level(v)}',
-      null => plot.name,
-    };
+    final name = plot.name;
     final lined =
         plot.role != PlotRole.fill &&
         (plot.role == PlotRole.level ||
@@ -885,6 +886,20 @@ class _PlotStyleRow extends HookWidget {
                   ),
                 ),
               ),
+              if (plot.level case final v?) ...[
+                SizedBox(
+                  width: 88,
+                  child: _NumberField(
+                    label: 'Value of $name',
+                    hideLabel: true,
+                    start: v,
+                    decimal: true,
+                    onChanged: (v) =>
+                        onChanged(style.copyWith(level: v.toDouble())),
+                  ),
+                ),
+                const MinimalGap(MinimalSpacing.s8),
+              ],
               Semantics(
                 container: true,
                 button: true,
@@ -976,9 +991,6 @@ class _PlotStyleRow extends HookWidget {
       ),
     );
   }
-
-  static String _level(double v) =>
-      v == v.roundToDouble() ? v.toStringAsFixed(0) : '$v';
 }
 
 class _NumberField extends HookWidget {
@@ -987,23 +999,32 @@ class _NumberField extends HookWidget {
     required this.start,
     required this.onChanged,
     this.decimal = false,
+    this.hideLabel = false,
   });
 
   final String label;
   final num start;
   final bool decimal;
+
+  /// Only screen readers get the label: the row already says it.
+  final bool hideLabel;
   final ValueChanged<num> onChanged;
 
   @override
   Widget build(BuildContext context) {
     final controller = useTextEditingController(
-      text: decimal ? '$start' : '${start.toInt()}',
+      text: decimal && start != start.roundToDouble()
+          ? '$start'
+          : '${start.toInt()}',
     );
     final bad = useState(false);
-    return MinimalTextField(
-      label: label,
+    final field = MinimalTextField(
+      label: hideLabel ? null : label,
       controller: controller,
-      keyboardType: TextInputType.numberWithOptions(decimal: decimal),
+      keyboardType: TextInputType.numberWithOptions(
+        decimal: decimal,
+        signed: hideLabel,
+      ),
       invalid: bad.value,
       onChanged: (text) {
         final v = decimal ? double.tryParse(text) : int.tryParse(text);
@@ -1011,6 +1032,7 @@ class _NumberField extends HookWidget {
         if (v != null) onChanged(v);
       },
     );
+    return hideLabel ? Semantics(label: label, child: field) : field;
   }
 }
 

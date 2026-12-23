@@ -92,7 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.0.2:** fixes crypto charts freezing. Each live
+            **New in 3.0.3:** set your own band levels and thresholds,
+            such as 80 and 20 on RSI or ±5 on RAVI. Open an indicator's
+            settings and type them on the Style tab. RAVI and RAVI TK/KL
+            now start at ±1 instead of ±3.
+
+            **3.0.2:** fixes crypto charts freezing. Each live
             price redid every study and redrew the whole chart; now it only
             moves the last candle, and the studies catch up every 30
             seconds.

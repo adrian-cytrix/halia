@@ -74,8 +74,8 @@ Other platforms can be built from source (see *Getting started* below).
       below zero while the fast SMA is under the slow one. **RAVI TK/KL**
       does the same on the Ichimoku lines: 100 × (Tenkan − Kijun) ÷
       |Kijun|. Both draw columns in the Squeeze Momentum colours (green
-      above zero, red below, bright while moving away from zero), ±3 trend
-      lines, and Squeeze Pro dots on the zero line: yellow, red or orange
+      above zero, red below, bright while moving away from zero), ±1 trend
+      lines (±3 before 3.0.3), and Squeeze Pro dots on zero: yellow, red or orange
       for a tight, normal or loose squeeze, green once it fires, blue
       otherwise.
     - Volume, OBV, MFI and CMF; 13 candlestick patterns marked on the
@@ -95,6 +95,8 @@ Other platforms can be built from source (see *Getting started* below).
     set the precision and the labels on the price scale. Visibility picks
     the timeframes it shows on (daily, weekly, monthly, 3-month; 2.8.3, and
     crypto's 1 and 4 hours; 3.0.0).
+    Band levels and thresholds, such as RSI's 70 and 30 or RAVI's ±1, can
+    be changed on Style (3.0.3).
     Defaults, Cancel and Ok work as you'd expect. RAVI draws as columns by
     default (2.8.2).
   - **Drawing tools** (2.7.0): trend lines, horizontal lines, rectangles,

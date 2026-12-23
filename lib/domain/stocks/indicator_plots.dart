@@ -12,7 +12,8 @@ abstract final class IndicatorPlots {
   static const down = 0xFFFF5252;
   static const rsiMa = 0xFFFDD835;
 
-  /// The plots of [c], in the Style tab's order.
+  /// The plots of [c], in the Style tab's order, with its levels where the
+  /// user put them.
   static List<PlotDef> of(IndicatorConfig c) {
     final main = c.color;
     PlotDef lvl(String id, String name, double v) => PlotDef(
@@ -22,7 +23,7 @@ abstract final class IndicatorPlots {
       role: PlotRole.level,
       dash: LineDash.dashed,
       width: 1,
-      level: v,
+      level: c.styles[id]?.level ?? v,
     );
     PlotDef fill(String name, int color) =>
         PlotDef('background', name, color: color, role: PlotRole.fill);
@@ -149,8 +150,8 @@ abstract final class IndicatorPlots {
           width: 2,
           perBarColors: true,
         ),
-        lvl('threshold', 'Trend threshold', 3),
-        lvl('thresholdDown', 'Downtrend threshold', -3),
+        lvl('threshold', 'Trend threshold', 1),
+        lvl('thresholdDown', 'Downtrend threshold', -1),
       ],
       IndicatorKind.adx => [
         PlotDef('main', 'ADX', color: main, width: c.width),

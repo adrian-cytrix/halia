@@ -1,5 +1,6 @@
 import 'package:equatable/equatable.dart';
 
+import 'indicator_plots.dart';
 import 'market_profile.dart';
 import 'plot_style.dart';
 import 'weekly_bars.dart';
@@ -487,6 +488,7 @@ class IndicatorConfig extends Equatable {
         return 'Smoothing must be 1 to 500.';
       }
     }
+    if (_levelProblem case final p?) return p;
     if (precision < -1 || precision > 8) return 'Precision must be 0 to 8.';
     if (!onIntraday && !onDaily && !onWeekly && !onMonthly && !onQuarterly) {
       return 'Show it on at least one timeframe, or remove it.';
@@ -495,6 +497,34 @@ class IndicatorConfig extends Equatable {
         (step <= 0 || step > 1 || maxStep < step || maxStep > 1)) {
       return 'Step must be above 0, and the maximum at least the step and '
           'at most 1.';
+    }
+    return null;
+  }
+
+  /// What's wrong with the levels (RSI's bands, RAVI's thresholds), or null.
+  String? get _levelProblem {
+    final levels = {for (final p in IndicatorPlots.of(this)) p.id: ?p.level};
+    // The scales these are always between.
+    final (min, max) = switch (kind) {
+      IndicatorKind.rsi ||
+      IndicatorKind.stoch ||
+      IndicatorKind.stochRsi ||
+      IndicatorKind.mfi ||
+      IndicatorKind.adx => (0, 100),
+      IndicatorKind.williamsR => (-100, 0),
+      _ => (-1000000, 1000000),
+    };
+    if (levels.values.any((v) => !(v >= min && v <= max))) {
+      return 'Levels must be $min to $max.';
+    }
+    for (final (upper, lower) in [
+      ('upperBand', 'lowerBand'),
+      ('threshold', 'thresholdDown'),
+    ]) {
+      if ((levels[upper], levels[lower]) case (final hi?, final lo?)
+          when hi <= lo) {
+        return 'The upper level must be above the lower one.';
+      }
     }
     return null;
   }
