@@ -1,13 +1,18 @@
 import 'package:equatable/equatable.dart';
 
 /// The drawing tools on the stock chart. `fibExt` is TradingView's
-/// trend-based Fibonacci extension (three points).
+/// trend-based Fibonacci extension (three points). The ranges measure the
+/// price, the time, or both between two points; the page's ruler does too,
+/// but is never saved.
 enum DrawingKind {
   trend,
   horizontal,
   rectangle,
   fib,
-  fibExt;
+  fibExt,
+  priceRange,
+  dateRange,
+  datePriceRange;
 
   /// The points it is drawn from.
   int get points => switch (this) {
@@ -137,8 +142,8 @@ class ChartDrawing extends Equatable {
   ///   Fibonacci drawing).
   /// * `text` (up to 500 characters), `textColor`, `fontSize` 8-40, `bold`,
   ///   `italic`, `vAlign` top/middle/bottom, `hAlign` left/center/right.
-  /// * `label`: a horizontal line's price; `labels`: Fibonacci prices.
-  /// * `fill`, `fillOn`, `fillAlpha` 0-100: a rectangle's background.
+  /// * `label`: a horizontal line's price, a range's measurements; `labels`: Fibonacci prices.
+  /// * `fill`, `fillOn`, `fillAlpha` 0-100: a rectangle's or range's background.
   /// * `trendline`, `trendColor`, `trendDash`: a Fibonacci drawing's
   ///   dashed trend line.
   /// * `levels`: Fibonacci levels, up to 24 of `{v, on, c}`.

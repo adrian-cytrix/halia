@@ -92,7 +92,13 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.2.2:** lock drawings on the chart. Right-click one and
+            **New in 3.2.2:** measure tools on the chart. The ruler button
+            in the drawing toolbar has Measure (or hold Shift and click), and
+            price, date, and date and price ranges that stay on the chart.
+            They show the price change and percent, the bars and time, and
+            the volume.
+
+            You can also lock drawings on the chart. Right-click one and
             choose Locked, or use the padlock in the drawing toolbar for all
             of them. A locked drawing can't be moved, reshaped or deleted by
             accident, and dragging over it moves the chart instead.

@@ -114,7 +114,12 @@ Other platforms can be built from source (see *Getting started* below).
     their own values and colours), Text, Coordinates and Visibility per
     timeframe. Lock one from its right-click menu, or all of them with the
     padlock button, and they can't be moved, reshaped or deleted by
-    accident (3.2.2). The magnet button (2.8.6) snaps points to a bar's open,
+    accident (3.2.2).
+  - **Measure tools** (3.2.2): the ruler button has Measure, a quick look
+    that the next click puts away (Shift and click starts it too), and
+    price, date, and date and price ranges that are saved like the other
+    drawings. They show the price change and percent, the bars and time,
+    and the volume. The magnet button (2.8.6) snaps points to a bar's open,
     high, low or close (weak or strong).
   - **Navigation buttons** (2.8.11): move the mouse near the bottom of the
     price pane for scroll left, zoom out, reset, zoom in and scroll right.

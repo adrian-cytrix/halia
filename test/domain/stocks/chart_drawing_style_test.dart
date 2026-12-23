@@ -32,6 +32,19 @@ void main() {
     expect(ChartDrawing.fromJson(at('2026-12-23T16')), isNull);
   });
 
+  test('ranges are saved from two points; the ruler never is', () {
+    for (final kind in ['priceRange', 'dateRange', 'datePriceRange']) {
+      final d = ChartDrawing.fromJson({
+        ...drawing({'label': false, 'fillOn': false}),
+        'kind': kind,
+      })!;
+      expect(d.kind.name, kind);
+      expect(d.style, {'label': false, 'fillOn': false});
+      expect(ChartDrawing.fromJson(d.toJson()), d);
+    }
+    expect(ChartDrawing.fromJson({...drawing(null), 'kind': 'ruler'}), isNull);
+  });
+
   test('a lock is saved, and only a real one is read', () {
     final open = ChartDrawing.fromJson(drawing(null))!;
     expect(open.locked, isFalse);

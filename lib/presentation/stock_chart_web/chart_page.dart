@@ -24,8 +24,9 @@ abstract final class ChartPage {
   #chart { position: absolute; top: 0; right: 0; bottom: 16px; left: 38px; }
   #tools { position: absolute; top: 0; bottom: 0; left: 0; width: 37px;
     border-right: 1px solid #eef0f3; display: flex; flex-direction: column;
-    align-items: center; gap: 2px; padding-top: 6px; box-sizing: border-box; }
-  #tools button { width: 30px; height: 30px; border: 0; border-radius: 6px;
+    align-items: center; gap: 2px; padding-top: 6px; box-sizing: border-box;
+    overflow-y: auto; scrollbar-width: none; }
+  #tools button { flex: none; width: 30px; height: 30px; border: 0; border-radius: 6px;
     background: transparent; color: #374151; display: grid; place-items: center;
     cursor: pointer; padding: 0; }
   #tools button:hover { background: #f3f4f6; }
