@@ -25,9 +25,12 @@ import '../widgets/private_amounts.dart';
 /// balance, tick the records that are on it (by hand, or matched from the
 /// statement's file), and finish when the two agree.
 class ReconcileScreen extends HookWidget {
-  const ReconcileScreen({super.key, required this.accountId});
+  const ReconcileScreen({super.key, required this.accountId, this.endingDate});
 
   final String accountId;
+
+  /// The ending date to start with; the oldest unfinished month's if null.
+  final DateTime? endingDate;
 
   @override
   Widget build(BuildContext context) {
@@ -63,7 +66,10 @@ class ReconcileScreen extends HookWidget {
             LedgerLoaded(:final sheet) when sheet.open != null => _Working(
               sheet: sheet,
             ),
-            LedgerLoaded(:final sheet) => _Start(sheet: sheet),
+            LedgerLoaded(:final sheet) => _Start(
+              sheet: sheet,
+              endingDate: endingDate,
+            ),
             _ => MinimalScaffold(
               topBar: const MinimalAppBar(title: 'Reconcile'),
               body: switch (state) {
@@ -107,16 +113,24 @@ class ReconcileScreen extends HookWidget {
 /// Asks for the statement's ending date and balance; a statement file can
 /// fill them in.
 class _Start extends HookWidget {
-  const _Start({required this.sheet});
+  const _Start({required this.sheet, required this.endingDate});
 
   final ReconcileSheet sheet;
+  final DateTime? endingDate;
 
   @override
   Widget build(BuildContext context) {
     final account = sheet.ledger.account;
     final last = sheet.last;
     final now = DateTime.now();
-    final date = useState(DateTime(now.year, now.month, 0));
+    final date = useState(
+      endingDate ??
+          sheet.nextMonth?.ending ??
+          // Up to date, or nothing recorded yet.
+          (sheet.months.isEmpty
+              ? DateTime(now.year, now.month, 0)
+              : DateTime(now.year, now.month, now.day)),
+    );
     final balance = useTextEditingController();
     final error = useState<String?>(null);
 

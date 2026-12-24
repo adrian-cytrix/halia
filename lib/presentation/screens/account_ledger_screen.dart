@@ -6,6 +6,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/ledger/account_ledger.dart';
 import '../../domain/ledger/reconcile_sheet.dart';
+import '../../domain/ledger/statement_months.dart';
 import '../../domain/models/reconciliation.dart';
 import '../bloc/ledger/ledger_bloc.dart';
 import '../icons.dart';
@@ -66,9 +67,12 @@ class AccountLedgerScreen extends StatelessWidget {
         },
         footer: state is LedgerLoaded
             ? MinimalButton(
-                state.sheet.open == null
-                    ? 'Reconcile with a statement'
-                    : 'Continue reconciling',
+                switch (state.sheet) {
+                  ReconcileSheet(open: _?) => 'Continue reconciling',
+                  ReconcileSheet(nextMonth: final m?) =>
+                    'Reconcile ${formatMonth(m.month)}',
+                  _ => 'Reconcile with a statement',
+                },
                 expand: true,
                 onPressed: () => go(Routes.reconcile),
               )
@@ -126,7 +130,7 @@ class _Ledger extends HookWidget {
                   'Edited ones say "Changed" below.',
             ),
           ),
-        if (sheet.finished.isNotEmpty) _Finished(sheet: sheet),
+        if (sheet.months.isNotEmpty) _Months(sheet: sheet),
         if (ledger.rows.isEmpty)
           const MinimalEmptyState(
             icon: LucideIcons.receipt,
@@ -283,15 +287,21 @@ class _List extends StatelessWidget {
   }
 }
 
-/// Past reconciliations, folded away; the latest can be reopened.
-class _Finished extends HookWidget {
-  const _Finished({required this.sheet});
+/// Each month and whether it is reconciled, newest first. Tapping one that
+/// isn't starts it; the latest finished one can be reopened.
+class _Months extends HookWidget {
+  const _Months({required this.sheet});
 
   final ReconcileSheet sheet;
 
+  /// How many show before "Show all".
+  static const _recent = 3;
+
   @override
   Widget build(BuildContext context) {
-    final shown = useState(false);
+    final showAll = useState(false);
+    final months = sheet.months.reversed.toList();
+    final left = months.where((m) => m.status != MonthStatus.reconciled).length;
 
     Future<void> reopen(Reconciliation r) async {
       final sure = await showMinimalDialog<bool>(
@@ -311,36 +321,80 @@ class _Finished extends HookWidget {
       }
     }
 
+    void reconcile([DateTime? ending]) => context.pushNamed(
+      Routes.reconcile.name,
+      pathParameters: {'accountId': sheet.ledger.account.id},
+      queryParameters: {
+        if (ending != null) 'date': ending.toIso8601String().split('T').first,
+      },
+    );
+
+    Widget tile(StatementMonth m) {
+      final s = m.statement;
+      final canReopen =
+          m.status == MonthStatus.reconciled &&
+          !m.isIncluded &&
+          s == sheet.last &&
+          sheet.open == null;
+      return MinimalListTile(
+        title: formatMonth(m.month),
+        subtitle: [
+          switch (m.status) {
+            MonthStatus.notDone => 'Not done',
+            MonthStatus.inProgress when m.isIncluded => 'In progress',
+            MonthStatus.inProgress =>
+              'In progress to ${formatDay(s!.statementDate)}',
+            MonthStatus.reconciled when m.isIncluded => 'Reconciled',
+            MonthStatus.reconciled =>
+              'Reconciled to ${formatDay(s!.statementDate)}',
+          },
+          if (m.isIncluded) 'With the ${formatDay(s!.statementDate)} statement',
+          if (!m.isIncluded && s != null && !s.adjustment.isZero)
+            'Adjusted by ${context.amount(s.adjustment, signed: true)}',
+        ].join(' · '),
+        below: canReopen ? const Text('Tap to reopen') : null,
+        icon: switch (m.status) {
+          MonthStatus.notDone => LucideIcons.circleDashed,
+          MonthStatus.inProgress => LucideIcons.circleDot,
+          MonthStatus.reconciled => LucideIcons.circleCheck,
+        },
+        meta: m.isIncluded || s == null
+            ? null
+            : context.amount(s.endingBalance),
+        onTap: switch (m.status) {
+          MonthStatus.inProgress => reconcile,
+          MonthStatus.notDone when sheet.open == null => () => reconcile(
+            m.ending,
+          ),
+          MonthStatus.reconciled when canReopen => () => reopen(s!),
+          _ => null,
+        },
+      );
+    }
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         MinimalSectionHeader(
-          'Finished statements',
-          count: '${sheet.finished.length}',
-          expanded: shown.value,
-          onExpansionChanged: (v) => shown.value = v,
+          'Months',
+          count: left == 0 ? 'All reconciled' : '$left to do',
         ),
-        if (shown.value)
-          MinimalListSection(
-            children: [
-              for (final r in sheet.finished)
-                MinimalListTile(
-                  title: formatDay(r.statementDate),
-                  subtitle: [
-                    if (r.adjustment.isZero)
-                      'Agreed'
-                    else
-                      'Adjusted by ${context.amount(r.adjustment, signed: true)}',
-                    if (r == sheet.last && sheet.open == null) 'Tap to reopen',
-                  ].join(' · '),
-                  icon: LucideIcons.fileCheck,
-                  meta: context.amount(r.endingBalance),
-                  onTap: r == sheet.last && sheet.open == null
-                      ? () => reopen(r)
-                      : null,
-                ),
-            ],
-          ),
+        MinimalListSection(
+          children: [
+            for (final m in showAll.value ? months : months.take(_recent))
+              tile(m),
+            if (months.length > _recent)
+              MinimalListTile(
+                title: showAll.value
+                    ? 'Show fewer'
+                    : 'Show all ${months.length} months',
+                icon: showAll.value
+                    ? LucideIcons.chevronUp
+                    : LucideIcons.chevronDown,
+                onTap: () => showAll.value = !showAll.value,
+              ),
+          ],
+        ),
       ],
     );
   }

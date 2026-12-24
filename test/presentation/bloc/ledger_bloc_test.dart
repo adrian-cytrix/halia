@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/domain/clock.dart';
 import 'package:halia/domain/failures.dart';
 import 'package:halia/domain/ledger/account_ledger.dart';
 import 'package:halia/domain/ledger/reconcile_sheet.dart';
@@ -98,8 +99,15 @@ void main() {
     when(() => recons.watchCleared('a1')).thenAnswer((_) => Stream.value(c));
   }
 
-  LedgerBloc build() =>
-      LedgerBloc(accounts, expenses, incomes, loans, stocks, recons);
+  LedgerBloc build() => LedgerBloc(
+    accounts,
+    expenses,
+    incomes,
+    loans,
+    stocks,
+    recons,
+    const Clock(),
+  );
 
   Future<LedgerBloc> loaded() async {
     final b = build()..add(const LoadLedger('a1'));

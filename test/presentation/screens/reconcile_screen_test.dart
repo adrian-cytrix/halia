@@ -91,7 +91,12 @@ void main() {
     List<Reconciliation> r = const [],
     List<ClearedEntry> c = const [],
   ]) => LedgerLoaded(
-    ReconcileSheet.build(ledger: sheetLedger, reconciliations: r, cleared: c),
+    ReconcileSheet.build(
+      ledger: sheetLedger,
+      reconciliations: r,
+      cleared: c,
+      today: DateTime(2027, 1, 5),
+    ),
   );
   final everything = [
     tick('transfer:t1', '300'),
@@ -147,7 +152,7 @@ void main() {
       expect(find.text('Balance ₱310.50'), findsOneWidget);
       expect(find.text('Starting balance'), findsOneWidget);
       expect(find.text('₱110.50'), findsOneWidget);
-      expect(find.text('Reconcile with a statement'), findsOneWidget);
+      expect(find.text('Reconcile Nov 2026'), findsOneWidget);
     });
 
     testWidgets('is a table on a wide window, with status', (tester) async {
@@ -175,13 +180,42 @@ void main() {
         page: 'ledger',
       );
       expect(find.text('Reconciled records have changed'), findsNothing);
-      await tester.tap(find.textContaining('FINISHED STATEMENTS'));
-      await tester.pumpAndSettle();
       await tester.tap(find.textContaining('Tap to reopen'));
       await tester.pumpAndSettle();
       await tester.tap(find.text('Reopen'));
       await tester.pumpAndSettle();
       verify(() => ledger.add(const ReopenReconciliation('r1'))).called(1);
+    });
+
+    testWidgets('lists the months, and starts the one tapped', (tester) async {
+      final h = await open(tester, state(), page: 'ledger');
+      expect(find.text('Nov 2026'), findsOneWidget);
+      expect(find.text('Not done'), findsNWidgets(2));
+      await tester.tap(find.text('Dec 2026'));
+      await tester.pumpAndSettle();
+      expect(h.router.state.name, Routes.reconcile.name);
+      expect(h.router.state.uri.queryParameters, {'date': '2026-12-31'});
+      await tester.enterText(find.byType(MinimalTextField).first, '300');
+      await tester.tap(find.text('Start reconciling'));
+      verify(
+        () => ledger.add(
+          StartReconciling(
+            statementDate: DateTime(2026, 12, 31),
+            endingBalance: php('300'),
+          ),
+        ),
+      ).called(1);
+    });
+
+    testWidgets('a month in progress is the only one to open', (tester) async {
+      final h = await open(tester, state([recon('300')]), page: 'ledger');
+      expect(find.text('Continue reconciling'), findsOneWidget);
+      await tester.tap(find.text('Dec 2026'));
+      await tester.pumpAndSettle();
+      expect(h.router.state.name, Routes.accountLedger.name);
+      await tester.tap(find.text('Nov 2026'));
+      await tester.pumpAndSettle();
+      expect(h.router.state.name, Routes.reconcile.name);
     });
 
     testWidgets('shows that it is loading', (tester) async {
@@ -213,6 +247,8 @@ void main() {
           verify(() => ledger.add(captureAny())).captured.last
               as StartReconciling;
       expect(event.endingBalance, php('-1300.50'));
+      // The oldest month that isn't done, not the last one.
+      expect(event.statementDate, DateTime(2026, 11, 30));
     });
 
     testWidgets('a read statement fills in its date and balance', (
