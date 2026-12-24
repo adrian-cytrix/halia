@@ -914,26 +914,35 @@
       settings.innerHTML = '<span class="tick">⚙</span>Settings…';
       settings.addEventListener('click', () => this.openSettings(id));
       m.appendChild(settings);
-      const toggle = (key, label) => {
+      const item = (label, on, onPick) => {
         const b = document.createElement('button');
         b.type = 'button';
         b.setAttribute('role', 'menuitemcheckbox');
-        const on = !!(d.opts && d.opts[key]);
         b.setAttribute('aria-checked', String(on));
         b.innerHTML = '<span class="tick">' + (on ? '✓' : '') + '</span>' + label;
         b.addEventListener('click', () => {
-          d.opts = Object.assign({}, d.opts, { [key]: !on });
-          if (!d.opts[key]) delete d.opts[key];
+          onPick(!on);
           this.closeMenu();
           this.changed();
         });
         m.appendChild(b);
       };
+      const toggle = (key, label) =>
+        item(label, !!(d.opts && d.opts[key]), (on) => {
+          d.opts = Object.assign({}, d.opts, { [key]: on });
+          if (!on) delete d.opts[key];
+        });
       if (d.kind === 'trend') {
         toggle('extendLeft', 'Extend left');
         toggle('extendRight', 'Extend right');
       } else if (d.kind === 'rectangle') {
         toggle('middle', 'Show 50% line');
+        if (d.opts && d.opts.middle) {
+          item('Show 50% label', this.st(d).label !== false, (on) => {
+            d.style = Object.assign({}, d.style, { label: on });
+            if (on) delete d.style.label;
+          });
+        }
         toggle('extendLeft', 'Extend left');
         toggle('extendRight', 'Extend right');
       } else if (d.kind === 'fib' || d.kind === 'fibExt') {
@@ -1121,7 +1130,11 @@
                 alpha,
                 pct,
               ),
-              row('', check('Middle line (50%)', !!(d.opts && d.opts.middle), (v) => opt('middle', v))),
+              row(
+                '',
+                check('Middle line (50%)', !!(d.opts && d.opts.middle), (v) => opt('middle', v)),
+                check('Label', s.label !== false, (v) => style('label', v, true)),
+              ),
               row('Extend', extendSelect()),
             );
           } else if (isRange(d.kind)) {
@@ -1618,7 +1631,7 @@
             }
             ctx.strokeRect(l, t, w, h);
             if (o.middle) {
-              // The 50% line, with its price.
+              // The 50% line, with its price unless the label is hidden.
               const mid = (d.points[0].p + d.points[1].p) / 2;
               const y = this.series.priceToCoordinate(mid);
               if (y !== null) {
@@ -1628,12 +1641,14 @@
                 ctx.lineTo(l + w, y);
                 ctx.stroke();
                 ctx.setLineDash([]);
-                ctx.font = small;
-                // Inside the box, at its right end, so it never runs off
-                // the chart.
-                ctx.textAlign = 'right';
-                ctx.textBaseline = 'bottom';
-                ctx.fillText('50% (' + mid.toFixed(decimals) + ')', l + w - 4, y - 2);
+                if (s.label !== false) {
+                  ctx.font = small;
+                  // Inside the box, at its right end, so it never runs off
+                  // the chart.
+                  ctx.textAlign = 'right';
+                  ctx.textBaseline = 'bottom';
+                  ctx.fillText('50% (' + mid.toFixed(decimals) + ')', l + w - 4, y - 2);
+                }
               }
             }
             this.text(ctx, d, null, null, { l, r, t, b: t + h });

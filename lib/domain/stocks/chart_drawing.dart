@@ -142,7 +142,8 @@ class ChartDrawing extends Equatable {
   ///   Fibonacci drawing).
   /// * `text` (up to 500 characters), `textColor`, `fontSize` 8-40, `bold`,
   ///   `italic`, `vAlign` top/middle/bottom, `hAlign` left/center/right.
-  /// * `label`: a horizontal line's price, a range's measurements; `labels`: Fibonacci prices.
+  /// * `label`: a horizontal line's price, a range's measurements, a
+  ///   rectangle's 50% price; `labels`: Fibonacci prices.
   /// * `fill`, `fillOn`, `fillAlpha` 0-100: a rectangle's or range's background.
   /// * `trendline`, `trendColor`, `trendDash`: a Fibonacci drawing's
   ///   dashed trend line.
