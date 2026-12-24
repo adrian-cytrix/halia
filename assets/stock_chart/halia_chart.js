@@ -448,6 +448,8 @@
     magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
+    eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
+    eyeOff: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20L20 4"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
   };
   const titles = {
@@ -462,6 +464,7 @@
     camera: 'Take a snapshot',
     remove: 'Delete the selected drawing (Del), or all if none is selected',
     lock: 'Lock all drawings',
+    hide: 'Hide all drawings',
   };
   const svg = (name) =>
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
@@ -469,7 +472,7 @@
 
   class Drawings {
     constructor() {
-      this.items = []; // {id, kind, points: [{t, p}], color, opts, locked}
+      this.items = []; // {id, kind, points: [{t, p}], color, opts, locked, hidden}
       this.tool = 'cursor';
       this.magnet = 'off';
       this.pending = []; // the points clicked so far for a new drawing
@@ -491,12 +494,12 @@
     }
 
     toolbar(el) {
-      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'measure', 'magnet', 'lock', 'camera', 'remove']) {
+      for (const name of ['cursor', 'trend', 'horizontal', 'rectangle', 'fib', 'fibExt', 'measure', 'magnet', 'lock', 'hide', 'camera', 'remove']) {
         const b = document.createElement('button');
         b.type = 'button';
         b.title = titles[name];
         b.setAttribute('aria-label', titles[name]);
-        b.innerHTML = svg(name);
+        b.innerHTML = svg(name === 'hide' ? 'eye' : name);
         b.addEventListener('click', () =>
           name === 'remove'
             ? this.removeSelected(true)
@@ -504,11 +507,13 @@
               ? this.nextMagnet()
               : name === 'lock'
                 ? this.lockAll()
-                : name === 'camera'
-                  ? this.snapshotMenu(b)
-                  : name === 'measure'
-                    ? this.measureMenu(b)
-                    : this.use(name),
+                : name === 'hide'
+                  ? this.hideAll()
+                  : name === 'camera'
+                    ? this.snapshotMenu(b)
+                    : name === 'measure'
+                      ? this.measureMenu(b)
+                      : this.use(name),
         );
         if (name === 'magnet') el.appendChild(document.createElement('hr'));
         el.appendChild(b);
@@ -516,7 +521,7 @@
       }
       this.use('cursor');
       this.setMagnet(this.magnet);
-      this.showLocks();
+      this.showStates();
     }
     // Locked drawings stay where they are: they can't be moved, reshaped or
     // deleted until they are unlocked. Their look can still be changed.
@@ -534,6 +539,36 @@
       if (on) d.locked = true;
       else delete d.locked;
     }
+    // Hides every drawing on this chart. While any is hidden it brings them
+    // all back instead, so a drawing hidden on its own is never lost.
+    hideAll() {
+      if (!this.items.length) return;
+      const on = !this.items.some((d) => d.hidden);
+      for (const d of this.items) this.setHidden(d, on);
+      this.changed();
+    }
+    setHidden(d, on) {
+      if (on) d.hidden = true;
+      else delete d.hidden;
+      if (on && this.selected === d.id) this.selected = null;
+    }
+    showStates() {
+      this.showLocks();
+      this.showHidden();
+    }
+    // The toolbar's eye: crossed out and lit while a drawing is hidden.
+    showHidden() {
+      const b = this.buttons.hide;
+      if (!b) return;
+      const n = this.items.filter((d) => d.hidden).length;
+      const label = !n ? titles.hide : `Show ${n} hidden drawing${n === 1 ? '' : 's'}`;
+      b.innerHTML = svg(n ? 'eyeOff' : 'eye');
+      b.title = label;
+      b.setAttribute('aria-label', label);
+      b.setAttribute('aria-pressed', String(n > 0));
+      b.classList.toggle('on', n > 0);
+      b.disabled = !this.items.length;
+    }
     // The toolbar's padlock: closed and lit when every drawing is locked.
     showLocks() {
       const b = this.buttons.lock;
@@ -547,15 +582,16 @@
       b.classList.toggle('on', on);
       b.disabled = !this.items.length;
     }
-    // Lights up the padlock when a lock is why nothing was deleted.
-    flashLock() {
-      const b = this.buttons.lock;
+    // Lights up the padlock or the eye when it is why nothing was deleted.
+    flash(name, why) {
+      const b = this.buttons[name];
       b.classList.add('armed');
-      b.title = 'Locked. Right-click the drawing to unlock it.';
+      b.title = why;
       clearTimeout(this.flashing);
       this.flashing = setTimeout(() => {
-        b.classList.remove('armed');
-        this.showLocks();
+        this.buttons.lock.classList.remove('armed');
+        this.buttons.hide.classList.remove('armed');
+        this.showStates();
       }, 1500);
     }
     // Magnet, as on TradingView: weak snaps a point to the bar's open, high,
@@ -629,7 +665,7 @@
       this.ruler = null;
       this.closeMenu();
       for (const [name, b] of Object.entries(this.buttons)) {
-        // The magnet and the padlock are lit by their own state.
+        // The magnet, the padlock and the eye are lit by their own state.
         if (name === 'cursor' || clicks[name]) b.classList.toggle('on', name === tool);
       }
       this.buttons.measure.classList.toggle('on', isRange(tool));
@@ -660,37 +696,40 @@
       this.items = Array.isArray(items) ? items : [];
       this.selected = null;
       this.ruler = null;
-      this.showLocks();
+      this.showStates();
       this.update();
     }
     changed() {
       post({ type: 'drawings', items: this.items });
-      this.showLocks();
+      this.showStates();
       this.update();
     }
     removeSelected(allIfNone) {
-      const locked = (d) => d.locked;
+      // Deleting everything leaves out what is locked, or can't be seen.
+      const kept = (d) => d.locked || d.hidden;
       if (this.selected ? this.items.some((d) => d.id === this.selected && d.locked) : allIfNone && this.allLocked) {
-        this.flashLock();
+        this.flash('lock', 'Locked. Right-click the drawing to unlock it.');
+      } else if (!this.selected && allIfNone && this.items.length && this.items.every(kept)) {
+        this.flash('hide', 'The rest are hidden. Show them to delete them.');
       } else if (this.selected) {
         this.items = this.items.filter((d) => d.id !== this.selected);
         this.selected = null;
         this.changed();
       } else if (allIfNone && this.items.length) {
         // Nothing selected: a second press within 3 s deletes them all
-        // (but the locked ones).
+        // (but the kept ones).
         const b = this.buttons.remove;
         if (this.armed) {
           clearTimeout(this.armed);
           this.armed = null;
           b.classList.remove('armed');
           b.title = titles.remove;
-          this.items = this.items.filter(locked);
+          this.items = this.items.filter(kept);
           this.changed();
         } else {
           b.classList.add('armed');
-          b.title = this.items.some(locked)
-            ? 'Press again to delete every unlocked drawing on this chart'
+          b.title = this.items.some(kept)
+            ? 'Press again to delete every drawing on this chart that is not locked or hidden'
             : 'Press again to delete every drawing on this chart';
           this.armed = setTimeout(() => {
             this.armed = null;
@@ -980,6 +1019,16 @@
         this.changed();
       });
       m.appendChild(lock);
+      const hide = document.createElement('button');
+      hide.type = 'button';
+      hide.setAttribute('role', 'menuitem');
+      hide.innerHTML = '<span class="tick"></span>Hide';
+      hide.addEventListener('click', () => {
+        this.setHidden(d, true);
+        this.closeMenu();
+        this.changed();
+      });
+      m.appendChild(hide);
       const del = document.createElement('button');
       del.type = 'button';
       del.disabled = !!d.locked;
@@ -1387,8 +1436,9 @@
     st(d) {
       return d.style || {};
     }
-    // Hidden on this timeframe (Visibility tab)?
+    // Not hidden, by the eye or on this timeframe (Visibility tab)?
     shown(d) {
+      if (d.hidden) return false;
       const h = this.st(d).hideOn;
       return !(Array.isArray(h) && h.includes(frameOf()));
     }
