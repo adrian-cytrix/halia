@@ -12,57 +12,33 @@ import 'weekly_bars.dart';
 /// up and as selling when it closed down. Display-only doubles: volumes and
 /// chart geometry, never money.
 
-/// The candles order flow can be read from: the ones Bitget sends, and the
-/// daily ones both markets have.
+/// The one timeframe in each market whose charts show order flow (the
+/// owner's choice): its candles hold enough shorter ones to read, and those
+/// go back far enough.
+BarSize flowSizeOf(ChartMarket market) => switch (market) {
+  ChartMarket.crypto => BarSize.hour,
+  ChartMarket.pse => BarSize.week,
+};
+
+/// The shorter candles a coin's order flow can be read from. Stocks have
+/// daily ones only.
 const lowerTimeframes = [
-  BarSize.second,
   BarSize.minute,
   BarSize.threeMinutes,
   BarSize.fiveMinutes,
   BarSize.fifteenMinutes,
   BarSize.thirtyMinutes,
-  BarSize.hour,
-  BarSize.fourHours,
-  BarSize.sixHours,
-  BarSize.twelveHours,
-  BarSize.day,
 ];
 
-/// The shorter candles a [chart] timeframe's order flow is read from:
-/// [choice] when the [market] has it and it fits evenly in the chart's
-/// candles, else one that gives each candle about 12 to 90 parts while
-/// going back far enough to be useful. Null when there is none.
+/// The shorter candles order flow is read from on a [chart] timeframe: for a
+/// coin [choice], or 5-minute ones. Null where the [market] doesn't show it.
 BarSize? lowerSizeFor(BarSize chart, ChartMarket market, [BarSize? choice]) {
-  bool fits(BarSize lower) {
-    if (!lowerTimeframes.contains(lower) || lower == chart) return false;
-    if (lower.intraday && !market.intraday) return false;
-    final length = chart.seconds;
-    if (length == null) return lower.index < chart.index;
-    return lower.seconds != null &&
-        lower.seconds! < length &&
-        length % lower.seconds! == 0;
-  }
-
-  if (choice != null && fits(choice)) return choice;
-  final auto = switch (chart) {
-    BarSize.second => null,
-    BarSize.line || BarSize.minute => BarSize.second,
-    BarSize.twoMinutes ||
-    BarSize.threeMinutes ||
-    BarSize.fiveMinutes ||
-    BarSize.fifteenMinutes ||
-    BarSize.thirtyMinutes => BarSize.minute,
-    BarSize.hour || BarSize.twoHours => BarSize.fiveMinutes,
-    BarSize.fourHours || BarSize.sixHours => BarSize.fifteenMinutes,
-    BarSize.eightHours || BarSize.twelveHours => BarSize.thirtyMinutes,
-    BarSize.day => BarSize.hour,
-    BarSize.threeDays || BarSize.week => BarSize.fourHours,
-    BarSize.month => BarSize.twelveHours,
-    BarSize.quarter => BarSize.day,
+  if (chart != flowSizeOf(market)) return null;
+  return switch (market) {
+    ChartMarket.crypto =>
+      lowerTimeframes.contains(choice) ? choice : BarSize.fiveMinutes,
+    ChartMarket.pse => BarSize.day,
   };
-  if (auto != null && fits(auto)) return auto;
-  // Stocks have daily candles at the shortest.
-  return fits(BarSize.day) ? BarSize.day : null;
 }
 
 /// The shorter candles [indicators] need on a [chart] timeframe.

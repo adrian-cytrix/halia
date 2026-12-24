@@ -86,7 +86,7 @@ class ChartReadout {
           superTrend(highs, lows, closes, n: c.length, factor: c.kcWidth).value,
         ],
         // Each candle's delta, then its volume.
-        IndicatorKind.footprint when size != BarSize.line => () {
+        IndicatorKind.footprint => () {
           final parts = ChartPayload.flowOf(c, history, size, lower, market);
           return [
             [

@@ -548,10 +548,7 @@ abstract final class ChartPayload {
           );
           pane(c, {'main': delta}, decimals: _volumeDecimals(most));
         case IndicatorKind.footprint:
-          // The Time chart has no candles to draw it on.
-          final parts = size == BarSize.line
-              ? null
-              : flowOf(c, history, size, lower, market);
+          final parts = flowOf(c, history, size, lower, market);
           if (parts == null || parts.every((p) => p == null)) break;
           final f = _footprint(c, history, parts, market);
           footprint = {

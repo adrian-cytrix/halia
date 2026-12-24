@@ -380,7 +380,7 @@ class IndicatorConfig extends Equatable {
   final double maxStep;
 
   /// Footprint and cumulative delta: the shorter candles they are read
-  /// from; null picks them by the chart's timeframe (see `lowerSizeFor`).
+  /// from on a coin's chart; null is automatic (see `lowerSizeFor`).
   final BarSize? lower;
 
   /// Cumulative delta: when it starts from zero again.

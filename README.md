@@ -92,11 +92,11 @@ Other platforms can be built from source (see *Getting started* below).
     Orderflow): the footprint shows selling and buying at each price inside
     every candle, its most traded price, imbalances, delta and volume; zoom
     in to read it. Cumulative delta adds up buying less selling, and can
-    start over each day, week or month. Both are estimates read from shorter
-    candles (picked automatically or by you): one that closed up counts as
-    buying, one that closed down as selling. They go back as far as those
-    candles do. Stocks only have daily candles, so there they need a weekly
-    or longer timeframe.
+    start over each day, week or month. They show on a coin's 1-hour chart
+    and a stock's weekly chart. Both are estimates read from shorter
+    candles (5-minute ones for coins, unless you pick others, and daily
+    ones for stocks): one that closed up counts as buying, one that closed
+    down as selling. They go back as far as those candles do.
   - **Values on hover** (2.8.0): the legend shows the open, high, low and
     close of the bar under the pointer, with each indicator's values beside
     its name, as on TradingView, in the colours their lines are drawn in

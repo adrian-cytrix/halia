@@ -646,11 +646,11 @@ class _IndicatorSettings extends HookWidget {
         ),
         const MinimalGap(MinimalSpacing.s4),
         Text(
-          'An estimate: each shorter candle counts as buying when it closed '
+          "Shows on a coin's 1-hour chart and a stock's weekly chart. An "
+          'estimate: each shorter candle counts as buying when it closed '
           'up, and as selling when it closed down. Shorter ones are more '
-          'exact but go back less far. Automatic is used where your choice '
-          "doesn't fit the chart's timeframe. Stocks only have daily "
-          'candles, so there it works on weekly and longer charts.',
+          'exact but go back less far. Automatic is 5-minute candles. '
+          'Stocks always use daily ones.',
           style: t.text.caption.copyWith(color: t.mutedForeground),
         ),
         const MinimalGap(MinimalSpacing.s12),

@@ -30,33 +30,28 @@ void main() {
   DateTime at(int minutes) => noon.add(Duration(minutes: minutes));
 
   group('the shorter candles', () {
-    test('every timeframe of a coin has some, but a second', () {
-      for (final size in BarSize.of(ChartMarket.crypto)) {
-        final lower = lowerSizeFor(size, ChartMarket.crypto);
-        if (size == BarSize.second) {
-          expect(lower, isNull);
-          continue;
-        }
-        expect(lower!.index < size.index || size == BarSize.line, isTrue);
-        if (size.seconds case final s?) expect(s % lower.seconds!, 0);
+    test("are there on a coin's 1-hour and a stock's weekly chart only", () {
+      for (final market in ChartMarket.values) {
+        expect(
+          [
+            for (final s in BarSize.of(market))
+              if (lowerSizeFor(s, market) != null) s,
+          ],
+          [market == ChartMarket.crypto ? BarSize.hour : BarSize.week],
+        );
       }
     });
 
-    test('a stock has daily ones, from a week up', () {
-      BarSize? of(BarSize s) => lowerSizeFor(s, ChartMarket.pse, BarSize.hour);
-      expect(of(BarSize.day), isNull);
-      expect(of(BarSize.week), BarSize.day);
-      expect(of(BarSize.quarter), BarSize.day);
-    });
-
-    test('the choice is used only where it fits', () {
-      BarSize? of(BarSize s, BarSize choice) =>
-          lowerSizeFor(s, ChartMarket.crypto, choice);
-      expect(of(BarSize.hour, BarSize.minute), BarSize.minute);
-      expect(of(BarSize.fiveMinutes, BarSize.hour), BarSize.minute);
-      // Three minutes don't go into five, nor four hours into six.
-      expect(of(BarSize.fiveMinutes, BarSize.threeMinutes), BarSize.minute);
-      expect(of(BarSize.sixHours, BarSize.fourHours), BarSize.fifteenMinutes);
+    test('a coin takes the choice that fits in an hour, a stock days', () {
+      BarSize? coin([BarSize? choice]) =>
+          lowerSizeFor(BarSize.hour, ChartMarket.crypto, choice);
+      expect(coin(), BarSize.fiveMinutes);
+      expect(coin(BarSize.minute), BarSize.minute);
+      expect(coin(BarSize.fourHours), BarSize.fiveMinutes);
+      expect(
+        lowerSizeFor(BarSize.week, ChartMarket.pse, BarSize.minute),
+        BarSize.day,
+      );
     });
   });
 

@@ -586,14 +586,10 @@ String _flowNote(
   BarSize size,
   Map<BarSize, List<PriceBar>> lower,
 ) {
-  if (c.kind == IndicatorKind.footprint && size == BarSize.line) {
-    return 'needs candles, not the Time line';
-  }
   final from = lowerSizeFor(size, state.market, c.lower);
   if (from == null) {
-    return state.market.intraday
-        ? 'needs a longer timeframe'
-        : 'needs weekly or longer candles';
+    final on = flowSizeOf(state.market).adjective.toLowerCase();
+    return 'shows on the $on chart';
   }
   final candles = '${from.adjective.toLowerCase()} candles';
   if (lower.containsKey(from)) return 'from $candles';
