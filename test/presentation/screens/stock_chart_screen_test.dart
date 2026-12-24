@@ -200,6 +200,63 @@ void main() {
     }
   });
 
+  testWidgets('a footprint reads shorter candles, and says which', (
+    tester,
+  ) async {
+    when(() => settings.getChartIndicators()).thenAnswer(
+      (_) async => [
+        IndicatorConfig.defaults(IndicatorKind.footprint, 1, 0xFF2563EB),
+        IndicatorConfig.defaults(IndicatorKind.cvd, 2, 0xFF2563EB),
+      ],
+    );
+    final daily = sampleBars();
+    final last = daily.last.day;
+    when(() => crypto.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => crypto.getIntradayBars(any(), any())).thenAnswer((i) async {
+      final size = i.positionalArguments[1] as BarSize;
+      final open = DateTime.utc(last.year, last.month, last.day, 5);
+      return [
+        for (var n = 0; n < (size == BarSize.hour ? 1 : 3); n++)
+          PriceBar(
+            day: open.add(Duration(seconds: n * size.seconds!)),
+            open: Decimal.fromInt(4),
+            high: Decimal.fromInt(5),
+            low: Decimal.fromInt(3),
+            // Up, up, down.
+            close: Decimal.fromInt(n == 2 ? 3 : 5),
+            volume: 10,
+          ),
+      ];
+    });
+    TradingViewChart chart() => tester.widget(find.byType(TradingViewChart));
+
+    // Nothing shorter is fetched where they don't show.
+    await Harness().pump(tester, location: '/crypto/BTCUSDT/chart');
+    expect(chart().payload['footprint'], isNull);
+    expect(find.text('shows on the 1-hour chart'), findsNWidgets(2));
+    verifyNever(() => crypto.getIntradayBars(any(), any()));
+
+    await tester.tap(find.bySemanticsLabel('1-hour timeframe'));
+    await tester.pumpAndSettle();
+    verify(() => crypto.getIntradayBars('BTCUSDT', BarSize.fiveMinutes))
+        .called(1);
+    final bar = ((chart().payload['footprint']! as Map)['bars'] as List).single;
+    expect((bar as Map)['delta'], 10);
+    expect(bar['vol'], 30);
+    expect(find.text('Δ +10'), findsOneWidget);
+    expect(find.text('from 5-minute candles'), findsNWidgets(2));
+
+    await Harness().pump(tester, location: '/stocks/NIKL/chart');
+    expect(chart().payload['footprint'], isNull);
+    expect(find.text('shows on the weekly chart'), findsNWidgets(2));
+    await tester.tap(find.bySemanticsLabel('Weekly timeframe'));
+    await tester.pumpAndSettle();
+    expect(chart().payload['footprint'], isNotNull);
+    expect(find.text('from daily candles'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a coin has every interval, and the starred ones at hand', (
     tester,
   ) async {

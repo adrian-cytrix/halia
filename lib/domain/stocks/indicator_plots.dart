@@ -193,8 +193,15 @@ abstract final class IndicatorPlots {
           perBarColors: true,
         ),
       ],
+      IndicatorKind.cvd => [
+        PlotDef('main', 'Cumulative delta', color: main, width: c.width),
+        // A line that never starts over can be far from zero, which would
+        // flatten it.
+        if (c.deltaReset != DeltaReset.never) lvl('zero', 'Zero line', 0),
+      ],
       IndicatorKind.impulse ||
       IndicatorKind.tpo ||
+      IndicatorKind.footprint ||
       IndicatorKind.patterns => const [],
     };
   }

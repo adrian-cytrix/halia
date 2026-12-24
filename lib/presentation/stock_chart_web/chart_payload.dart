@@ -6,6 +6,7 @@ import '../../domain/stocks/chart_market.dart';
 import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/order_flow.dart';
 import '../../domain/stocks/plot_style.dart';
 import '../../domain/stocks/weekly_bars.dart';
 
@@ -26,7 +27,8 @@ abstract final class ChartPayload {
   /// from `history[start]`. [profiles] are the TPO's, from [profilesFor].
   /// [key] changes when the chart should reset its zoom (a new
   /// range or bar size). [utcOffset] is how far the user's clock is ahead of
-  /// UTC: bars shorter than a day are shown in local time.
+  /// UTC: bars shorter than a day are shown in local time. [lower] are the
+  /// shorter candles that are here, for the footprint and cumulative delta.
   static Map<String, Object?> build({
     required List<PriceBar> history,
     required int start,
@@ -37,6 +39,7 @@ abstract final class ChartPayload {
     String title = '',
     ChartMarket market = ChartMarket.pse,
     Duration utcOffset = Duration.zero,
+    Map<BarSize, List<PriceBar>> lower = const {},
   }) {
     if (history.isEmpty) return {'bars': const <Object>[]};
     String timeOf(DateTime d) => time(d, size, utcOffset);
@@ -79,6 +82,7 @@ abstract final class ChartPayload {
     Map<String, Object?>? volume;
     Map<String, Object?>? tpo;
     Map<String, Object?>? impulse;
+    Map<String, Object?>? footprint;
     var tpoProfiles = <Map<String, Object?>>[];
     final panes = <Map<String, Object?>>[];
     final markers = <Map<String, Object?>>[];
@@ -531,6 +535,45 @@ abstract final class ChartPayload {
               'title': found.map((p) => p.title).join(', '),
             });
           }
+        case IndicatorKind.cvd:
+          final delta = cumulativeDelta(
+            history,
+            flowOf(c, history, size, lower, market) ??
+                List.filled(history.length, null),
+            c.deltaReset,
+          );
+          final most = delta.fold<double>(
+            0,
+            (m, v) => math.max(m, v?.abs() ?? 0),
+          );
+          pane(c, {'main': delta}, decimals: _volumeDecimals(most));
+        case IndicatorKind.footprint:
+          final parts = flowOf(c, history, size, lower, market);
+          if (parts == null || parts.every((p) => p == null)) break;
+          final f = _footprint(c, history, parts, market);
+          footprint = {
+            // The page zooms in when this changes, not on every update.
+            'key': '$title-${c.id}',
+            'rowSize': f.rowSize,
+            'buyColor': css(c.insideColor, alpha: 1),
+            'sellColor': css(c.outsideColor, alpha: 1),
+            'poc': c.showLevels,
+            'bars': [
+              for (final (i, b) in f.bars.indexed)
+                if (b != null)
+                  {
+                    't': times[i],
+                    'first': b.first,
+                    's': [for (final v in b.sells) _short(v)],
+                    'b': [for (final v in b.buys) _short(v)],
+                    'poc': b.poc,
+                    'si': b.sellImbalances,
+                    'bi': b.buyImbalances,
+                    'delta': _short(b.delta),
+                    'vol': _short(b.volume),
+                  },
+            ],
+          };
         case IndicatorKind.tpo:
           // With weekly (monthly, quarterly) bars a profile spans the bars
           // of the periods its days fall in; each bar is dated on its
@@ -613,10 +656,51 @@ abstract final class ChartPayload {
       'profiles': tpoProfiles,
       'tpo': tpo,
       'impulse': impulse,
+      'footprint': footprint,
       'panes': panes,
       'markers': markers,
     };
   }
+
+  /// The shorter candles inside each bar for [c]; null while they aren't in
+  /// [lower], or when there are none for this timeframe.
+  static List<List<SidedBar>?>? flowOf(
+    IndicatorConfig c,
+    List<PriceBar> history,
+    BarSize size,
+    Map<BarSize, List<PriceBar>> lower,
+    ChartMarket market,
+  ) {
+    final from = lowerSizeFor(size, market, c.lower);
+    final bars = lower[from];
+    return from == null || bars == null
+        ? null
+        : partsOf(history, size, bars, from);
+  }
+
+  static Footprint _footprint(
+    IndicatorConfig c,
+    List<PriceBar> history,
+    List<List<SidedBar>?> parts,
+    ChartMarket market,
+  ) => Footprint.build(
+    history,
+    parts,
+    market,
+    ticksPerRow: c.rowTicks,
+    imbalance: c.imbalance / 100,
+  );
+
+  /// Four digits are all a footprint shows.
+  static double _short(double v) =>
+      v == 0 ? 0 : double.parse(v.toStringAsPrecision(4));
+
+  /// Decimals for volumes up to [most]: coins trade in fractions.
+  static int _volumeDecimals(double most) => most >= 1000
+      ? 0
+      : most >= 10
+      ? 2
+      : 4;
 
   static Map<String, Object?> _bar(PriceBar b, String time) => {
     't': time,

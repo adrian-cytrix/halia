@@ -127,6 +127,10 @@ List<(String, Color)> indicatorLegend(IndicatorConfig c) => switch (c.kind) {
     ('Down', CandleInk.impulseDown),
     ('Squeeze on', CandleInk.ink),
   ],
+  IndicatorKind.footprint => [
+    ('Buying', Color(c.insideColor)),
+    ('Selling', Color(c.outsideColor)),
+  ],
   _ => [(c.label, Color(IndicatorPlots.mainColor(c)))],
 };
 
@@ -785,7 +789,9 @@ class _IndicatorLines {
             IndicatorKind.ravi ||
             IndicatorKind.raviTk ||
             IndicatorKind.bbPercent ||
-            IndicatorKind.squeeze:
+            IndicatorKind.squeeze ||
+            IndicatorKind.footprint ||
+            IndicatorKind.cvd:
           // Oscillators are drawn by the TradingView chart only.
           break;
       }

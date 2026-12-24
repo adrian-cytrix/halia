@@ -23,6 +23,8 @@
   let lines = [];
   let bands = [];
   let tpo = null;
+  let footprint = null;
+  let lastFootprint = null; // the footprint the chart last zoomed in on
   // The latest payload's title and overlay legend, for snapshots.
   let shotInfo = { title: '', legend: [], decimals: 2 };
   let lastKey = null;
@@ -103,6 +105,8 @@
     });
     tpo = new TpoPrimitive();
     candles.attachPrimitive(tpo);
+    footprint = new FootprintPrimitive();
+    candles.attachPrimitive(footprint);
     draw = new Drawings();
     candles.attachPrimitive(draw);
     draw.toolbar(document.getElementById('tools'));
@@ -2126,6 +2130,185 @@
     }
   }
 
+  // ---- Footprint (volume by price in each candle) ------------------------
+
+  // 1250000 as "1.25M", in at most four digits.
+  function shortVolume(v) {
+    const a = Math.abs(v);
+    for (const [size, unit] of [[1e9, 'B'], [1e6, 'M'], [1e3, 'K']]) {
+      if (a >= size) return digits(v / size) + unit;
+    }
+    return digits(v);
+  }
+  function digits(v) {
+    const a = Math.abs(v);
+    if (a === 0) return '0';
+    if (a >= 100) return v.toFixed(0);
+    if (a >= 10) return v.toFixed(1);
+    return a >= 0.01 ? v.toFixed(2) : a >= 0.0001 ? v.toFixed(4) : '~0';
+  }
+
+  // Each candle's selling (left) and buying (right) at every price, from
+  // the app: {rowSize, buyColor, sellColor, poc, bars: [{t, first, s, b,
+  // poc, si, bi, delta, vol}]}. Row i starts at (first + i) * rowSize.
+  class FootprintPrimitive {
+    constructor() {
+      this.data = null;
+      this.byTime = new Map();
+      this._views = [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => this.draw(t) }) }];
+    }
+    attached(p) {
+      this.chart = p.chart;
+      this.series = p.series;
+      this.requestUpdate = p.requestUpdate;
+    }
+    set(data) {
+      this.data = data;
+      this.byTime = new Map(((data && data.bars) || []).map((b) => [b.t, b]));
+      if (this.requestUpdate) this.requestUpdate();
+    }
+    paneViews() {
+      return this.data ? this._views : [];
+    }
+    autoscaleInfo() {
+      return null;
+    }
+
+    // The latest candles, each wide enough to read.
+    zoomIn() {
+      const width = this.chart.timeScale().width() || 600;
+      const last = barTimes.length - 1;
+      const shown = Math.max(3, width / 96);
+      this.chart.timeScale().setVisibleLogicalRange({ from: last + 1.6 - shown, to: last + 0.6 });
+    }
+
+    draw(target) {
+      const range = this.chart.timeScale().getVisibleLogicalRange();
+      if (!range) return;
+      const spacing = this.chart.timeScale().options().barSpacing;
+      target.useMediaCoordinateSpace(({ context: ctx, mediaSize }) => {
+        if (spacing < 28) {
+          this.hint(ctx, mediaSize);
+          return;
+        }
+        const to = Math.min(barTimes.length - 1, Math.ceil(range.to));
+        for (let i = Math.max(0, Math.floor(range.from)); i <= to; i++) {
+          const b = this.byTime.get(barTimes[i]);
+          if (b) this.bar(ctx, b, barData[i], this.chart.timeScale().logicalToCoordinate(i), spacing);
+        }
+      });
+    }
+
+    hint(ctx, size) {
+      const text = 'Zoom in to see the footprint';
+      ctx.font = '12px Geist, "Segoe UI", sans-serif';
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      const w = ctx.measureText(text).width + 20;
+      const x = size.width / 2;
+      const y = size.height * 0.7;
+      ctx.fillStyle = 'rgba(17,24,39,0.78)';
+      ctx.beginPath();
+      ctx.roundRect(x - w / 2, y - 12, w, 24, 12);
+      ctx.fill();
+      ctx.fillStyle = paper;
+      ctx.fillText(text, x, y);
+    }
+
+    bar(ctx, b, candle, x, spacing) {
+      const d = this.data;
+      const y = (p) => this.series.priceToCoordinate(p);
+      const rows = b.s.length;
+      const top = y((b.first + rows) * d.rowSize);
+      const bottom = y(b.first * d.rowSize);
+      if (x === null || top === null || bottom === null) return;
+      const rowH = (bottom - top) / rows;
+      const width = spacing * 0.94;
+      const left = x - width / 2;
+      // The candle moves to a strip on the left, so the numbers are clear.
+      const strip = Math.min(10, width * 0.14);
+      const cells = left + strip + 2;
+      const half = (left + width - cells) / 2;
+      const high = y(candle.h);
+      const low = y(candle.l);
+      ctx.fillStyle = paper;
+      const from = Math.min(top, high) - 1;
+      ctx.fillRect(left, from, width, Math.max(bottom, low) + 1 - from);
+
+      const mid = left + strip / 2;
+      const color = candle.c >= candle.o ? d.buyColor : d.sellColor;
+      ctx.strokeStyle = color;
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.moveTo(mid, high);
+      ctx.lineTo(mid, low);
+      ctx.stroke();
+      ctx.fillStyle = color;
+      const open = y(candle.o);
+      const close = y(candle.c);
+      ctx.fillRect(mid - strip * 0.35, Math.min(open, close), strip * 0.7, Math.max(1, Math.abs(open - close)));
+
+      let most = 0;
+      for (let i = 0; i < rows; i++) most = Math.max(most, b.s[i], b.b[i]);
+      const gap = rowH >= 4 ? 0.5 : 0;
+      const side = (values, x0, tint) => {
+        ctx.fillStyle = tint;
+        for (let i = 0; i < rows; i++) {
+          if (!values[i]) continue;
+          ctx.globalAlpha = 0.08 + 0.5 * (values[i] / most);
+          ctx.fillRect(x0 + gap, bottom - (i + 1) * rowH + gap, half - 2 * gap, rowH - 2 * gap);
+        }
+        ctx.globalAlpha = 1;
+      };
+      side(b.s, cells, d.sellColor);
+      side(b.b, cells + half, d.buyColor);
+
+      // Numbers, where they can be read.
+      const size = Math.min(11, rowH * 0.85);
+      ctx.textBaseline = 'middle';
+      ctx.textAlign = 'center';
+      if (size >= 7 && half >= 20) {
+        const write = (values, x0, marked) => {
+          for (let i = 0; i < rows; i++) {
+            if (!values[i]) continue;
+            ctx.font = `${marked.includes(i) ? '700' : '400'} ${size}px Geist, "Segoe UI", sans-serif`;
+            ctx.fillStyle = marked.includes(i) ? ink : 'rgba(17,24,39,0.72)';
+            ctx.fillText(shortVolume(values[i]), x0 + half / 2, bottom - (i + 0.5) * rowH, half - 2);
+          }
+        };
+        write(b.s, cells, b.si);
+        write(b.b, cells + half, b.bi);
+      }
+      // Imbalances have a line on their side too, for when the numbers are
+      // too small.
+      const edge = (marked, at, tint) => {
+        ctx.fillStyle = tint;
+        for (const i of marked) ctx.fillRect(at, bottom - (i + 1) * rowH + gap, 2, rowH - 2 * gap);
+      };
+      edge(b.si, cells, d.sellColor);
+      edge(b.bi, cells + 2 * half - 2, d.buyColor);
+      if (d.poc) {
+        ctx.strokeStyle = ink;
+        ctx.lineWidth = 1;
+        ctx.strokeRect(cells + 0.5, bottom - (b.poc + 1) * rowH + 0.5, 2 * half - 1, Math.max(1, rowH - 1));
+      }
+
+      // Under it: buying less selling, and the volume.
+      if (width < 44) return;
+      const under = Math.max(bottom, low) + 10;
+      const label = (text, at, tint, weight) => {
+        ctx.font = `${weight} 11px Geist, "Segoe UI", sans-serif`;
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = paper;
+        ctx.strokeText(text, x, at, width);
+        ctx.fillStyle = tint;
+        ctx.fillText(text, x, at, width);
+      };
+      label('Δ ' + (b.delta > 0 ? '+' : '') + shortVolume(b.delta), under, b.delta < 0 ? d.sellColor : d.buyColor, '600');
+      label(shortVolume(b.vol), under + 13, '#6b7280', '400');
+    }
+  }
+
   // A crosshair time in the format the bars are sent in.
   function timeKey(t) {
     if (t === undefined || t === null) return null;
@@ -2532,6 +2715,7 @@
     else markers.setMarkers(marks);
 
     tpo.set(payload.profiles || [], Object.assign({ decimals }, payload.tpo || {}));
+    footprint.set(payload.footprint || null);
 
     // Keep the user's zoom unless the range or symbol changed.
     const key = payload.key || '';
@@ -2541,6 +2725,11 @@
       nav.stop();
       showOpeningRange();
     }
+    // A footprint needs room for its numbers, so the chart opens on the
+    // latest candles when one is turned on or its timeframe changes.
+    const fp = payload.footprint ? payload.footprint.key : null;
+    if (fp && fp !== lastFootprint) footprint.zoomIn();
+    lastFootprint = fp;
     post({ type: 'rendered', bars: payload.bars.length });
   }
 

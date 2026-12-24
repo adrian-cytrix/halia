@@ -246,7 +246,7 @@ void main() {
         for (var i = 0; i < 4; i++) at(hour.add(Duration(hours: i)), 5 + i),
       ]);
       expect(loaded().barsOf(BarSize.hour), hasLength(4));
-      verify(() => crypto.watch('BTCUSDT', intraday: BarSize.hour)).called(1);
+      verify(() => crypto.watch('BTCUSDT', intraday: {BarSize.hour})).called(1);
 
       feed.add(const CryptoLiveStatus(connected: false));
       await pumpEventQueue();
@@ -284,7 +284,7 @@ void main() {
         (_) async => [for (var i = -4; i <= 1; i++) at(hours(i), 4)],
       );
       await cubit.selectSize(BarSize.twoHours);
-      verify(() => crypto.watch('BTCUSDT', intraday: BarSize.hour)).called(1);
+      verify(() => crypto.watch('BTCUSDT', intraday: {BarSize.hour})).called(1);
       expect(loaded().barsOf(BarSize.hour), hasLength(6));
       await send(BarSize.hour, [at(hours(1), 5)]);
       await send(BarSize.hour, [at(hours(1), 6)]);
@@ -295,6 +295,37 @@ void main() {
       // The 1-hour chart uses the same candles, without asking again.
       await cubit.selectSize(BarSize.hour);
       verify(() => crypto.getIntradayBars(any(), BarSize.hour)).called(1);
+    });
+
+    test("follow a study's shorter candles too, redrawing seldom", () async {
+      final noon = DateTime.utc(2026, 12, 17, 12);
+      DateTime s(int n) => noon.add(Duration(seconds: n));
+      when(() => crypto.getIntradayBars(any(), BarSize.minute))
+          .thenAnswer((_) async => [at(noon, 4)]);
+      when(() => crypto.getIntradayBars(any(), BarSize.second))
+          .thenAnswer((_) async => [at(noon, 4)]);
+      await cubit.selectSize(BarSize.minute, lower: {BarSize.second});
+      // The same ones again change nothing.
+      await cubit.selectLower({BarSize.second});
+      verify(
+        () =>
+            crypto.watch('BTCUSDT', intraday: {BarSize.minute, BarSize.second}),
+      ).called(1);
+      await send(BarSize.second, [at(s(1), 5)]);
+      final settled = loaded().barsOf(BarSize.second)!;
+      expect(settled, hasLength(2));
+      clock.time = clock.time.add(StockChartCubit.settleSecondsEvery);
+      await send(BarSize.second, [at(s(6), 6)]);
+      expect(loaded().barsOf(BarSize.second), same(settled));
+      // The minute's own candle isn't moved by them.
+      expect(loaded().tailOf(BarSize.minute), isEmpty);
+      clock.time = clock.time.add(StockChartCubit.settleEvery);
+      await send(BarSize.second, [at(s(36), 7)]);
+      expect(loaded().barsOf(BarSize.second), hasLength(4));
+
+      await cubit.selectLower({});
+      verify(() => crypto.watch('BTCUSDT', intraday: {BarSize.minute}))
+          .called(1);
     });
 
     test('add 1-second candles without a redraw, then settle them', () async {

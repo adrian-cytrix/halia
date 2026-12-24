@@ -1,6 +1,8 @@
 import '../../domain/models/price_bar.dart';
 import '../../domain/stocks/chart_indicator.dart';
+import '../../domain/stocks/chart_market.dart';
 import '../../domain/stocks/indicators.dart';
+import '../../domain/stocks/order_flow.dart';
 import '../../domain/stocks/weekly_bars.dart';
 import 'chart_payload.dart';
 
@@ -20,6 +22,8 @@ class ChartReadout {
     List<IndicatorConfig> indicators, {
     BarSize size = BarSize.day,
     Duration utcOffset = Duration.zero,
+    ChartMarket market = ChartMarket.pse,
+    Map<BarSize, List<PriceBar>> lower = const {},
   }) {
     final indexOf = {
       for (final (i, b) in history.indexed)
@@ -81,6 +85,20 @@ class ChartReadout {
         IndicatorKind.supertrend => [
           superTrend(highs, lows, closes, n: c.length, factor: c.kcWidth).value,
         ],
+        // Each candle's delta, then its volume.
+        IndicatorKind.footprint => () {
+          final parts = ChartPayload.flowOf(c, history, size, lower, market);
+          return [
+            [
+              for (final p in parts ?? const <List<SidedBar>?>[])
+                p == null ? null : deltaOf(p),
+            ],
+            [
+              for (final p in parts ?? const <List<SidedBar>?>[])
+                p?.fold<double>(0, (sum, s) => sum + s.bar.volume),
+            ],
+          ];
+        }(),
         _ => const <List<double?>>[],
       };
     }

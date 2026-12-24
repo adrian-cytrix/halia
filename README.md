@@ -88,6 +88,15 @@ Other platforms can be built from source (see *Getting started* below).
       candles; and **Ichimoku Impulse**: five rows of blocks under the
       volume (Tenkan, Kijun, Chikou, Kumo, TK Mom), lime for up, red for
       down and blue for neither.
+  - **Volume Footprint** and **Cumulative Volume Delta** (3.3.1, under
+    Orderflow): the footprint shows selling and buying at each price inside
+    every candle, its most traded price, imbalances, delta and volume; zoom
+    in to read it. Cumulative delta adds up buying less selling, and can
+    start over each day, week or month. They show on a coin's 1-hour chart
+    and a stock's weekly chart. Both are estimates read from shorter
+    candles (5-minute ones for coins, unless you pick others, and daily
+    ones for stocks): one that closed up counts as buying, one that closed
+    down as selling. They go back as far as those candles do.
   - **Values on hover** (2.8.0): the legend shows the open, high, low and
     close of the bar under the pointer, with each indicator's values beside
     its name, as on TradingView, in the colours their lines are drawn in

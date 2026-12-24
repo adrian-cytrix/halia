@@ -33,10 +33,10 @@ class BitgetStream {
 
   static const _connectTimeout = Duration(seconds: 15);
 
-  /// The daily candle of [symbol], and its [intraday] one when given.
+  /// The daily candle of [symbol], and its [intraday] ones.
   /// Every time it connects, the latest candles are fetched too, so none
   /// is missing after a dropped connection or a sleeping computer.
-  Stream<CryptoLive> watch(String symbol, {BarSize? intraday}) {
+  Stream<CryptoLive> watch(String symbol, {Set<BarSize> intraday = const {}}) {
     late final StreamController<CryptoLive> out;
     var stopped = false;
     // Ends the current connection, or the wait for the next one.
@@ -47,7 +47,7 @@ class BitgetStream {
       while (!stopped) {
         final worked = await _connection(
           symbol,
-          [BarSize.day, ?intraday],
+          [BarSize.day, ...intraday],
           (e) => stopped ? null : out.add(e),
           (stop) => interrupt = stop,
         );
