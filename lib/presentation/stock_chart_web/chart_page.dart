@@ -21,12 +21,19 @@ abstract final class ChartPage {
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:">
 <style>
   html, body { margin: 0; height: 100%; background: #ffffff; overflow: hidden; }
-  #chart { position: absolute; top: 0; right: 0; bottom: 16px; left: 38px; }
+  /* Its own layer, so the handles between its panes stay under the menus and
+     the settings dialog. */
+  #chart { position: absolute; top: 0; right: 0; bottom: 16px; left: 38px; isolation: isolate; }
   #tools { position: absolute; top: 0; bottom: 0; left: 0; width: 37px;
     border-right: 1px solid #eef0f3; display: flex; flex-direction: column;
     align-items: center; gap: 2px; padding-top: 6px; box-sizing: border-box;
     overflow-y: auto; scrollbar-width: none; }
-  #tools button { flex: none; width: 30px; height: 30px; border: 0; border-radius: 6px;
+  /* The buttons shrink on a short chart, so none is cut off. */
+  #tools > button, #tools .pair { flex: 0 1 30px; min-height: 19px; }
+  #tools .pair { display: flex; width: 34px; }
+  #tools .pair button { width: 17px; height: 100%; }
+  #tools .pair svg { width: 15px; height: 15px; }
+  #tools button { width: 30px; border: 0; border-radius: 6px;
     background: transparent; color: #374151; display: grid; place-items: center;
     cursor: pointer; padding: 0; }
   #tools button:hover { background: #f3f4f6; }
@@ -34,7 +41,11 @@ abstract final class ChartPage {
   #tools button:disabled { color: #d1d5db; cursor: default; background: transparent; }
   #tools button.strong { background: #2962ff; color: #ffffff; }
   #tools button.armed { background: #fde8e8; color: #dc2626; }
-  #tools hr { width: 20px; border: 0; border-top: 1px solid #e5e7eb; margin: 4px 0; }
+  #tools hr { flex: none; width: 20px; border: 0; border-top: 1px solid #e5e7eb; margin: 4px 0; }
+  @media (max-height: 440px) {
+    #tools { gap: 0; padding-top: 2px; }
+    #tools hr { margin: 2px 0; }
+  }
   #credit { position: absolute; right: 8px; bottom: 2px; line-height: 12px;
     font: 10px Geist, "Segoe UI", system-ui, sans-serif; color: #9ca3af;
     text-decoration: none; }
@@ -50,6 +61,7 @@ abstract final class ChartPage {
   #nav button:hover { background: #f3f4f6; }
   #nav button:active { background: #e5e7eb; }
   .menu { position: fixed; z-index: 10; min-width: 190px; padding: 4px;
+    max-height: calc(100% - 8px); overflow-y: auto; box-sizing: border-box;
     background: #ffffff; border: 1px solid #e5e7eb; border-radius: 8px;
     box-shadow: 0 6px 20px rgba(17,24,39,0.12);
     font: 13px Geist, "Segoe UI", system-ui, sans-serif; color: #111827; }
@@ -67,7 +79,7 @@ abstract final class ChartPage {
   .menu .swatches button.on { outline: 2px solid #2962ff; outline-offset: 1px; }
   .scrim { position: fixed; inset: 0; z-index: 20; background: rgba(17,24,39,0.18);
     display: grid; place-items: center; }
-  .dlg { width: 380px; max-width: calc(100% - 16px); max-height: calc(100% - 16px);
+  .dlg { width: 380px; max-width: calc(100% - 16px); max-height: calc(100vh - 16px);
     display: flex; flex-direction: column; background: #ffffff; border-radius: 10px;
     box-shadow: 0 12px 40px rgba(17,24,39,0.25); color: #111827;
     font: 13px Geist, "Segoe UI", system-ui, sans-serif; }

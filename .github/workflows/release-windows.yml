@@ -92,7 +92,13 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.3.3:** an eye button in the chart's drawing toolbar
+            **New in 3.3.4:** undo and redo for chart drawings (buttons,
+            Ctrl+Z and Ctrl+Y), and Copy, Paste and Duplicate (right-click,
+            or Ctrl+C and Ctrl+V). The drawing toolbar now fits short charts,
+            where the eye button was cut off, and right-clicking the chart
+            offers to show hidden drawings.
+
+            **3.3.3:** an eye button in the chart's drawing toolbar
             hides all drawings and shows them again. To hide just one,
             right-click it and pick Hide.
 
