@@ -206,10 +206,20 @@
     window.addEventListener('keydown', (e) => {
       if (e.key === 'Escape') {
         if (!draw.escape()) post({ type: 'escape' });
-      } else if (e.key === 'Delete' || e.key === 'Backspace') {
-        // Not while typing in the settings dialog.
-        if (draw.dialog || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+        return;
+      }
+      // Not while typing in the settings dialog, or halfway through a drag.
+      if (drag || draw.dialog || /^(INPUT|TEXTAREA|SELECT)$/.test(e.target.tagName)) return;
+      if (e.key === 'Delete' || e.key === 'Backspace') {
         draw.removeSelected();
+      } else if ((e.ctrlKey || e.metaKey) && !e.altKey) {
+        const key = e.key.toLowerCase();
+        if (key === 'z') draw.step(!e.shiftKey);
+        else if (key === 'y') draw.step(false);
+        else if (key === 'c' && draw.selected) draw.copy(draw.selected);
+        else if (key === 'v') draw.paste();
+        else return;
+        e.preventDefault();
       }
     });
   }
@@ -448,6 +458,8 @@
     magnet: '<path d="M6 4v8a6 6 0 0 0 12 0V4h-4v8a2 2 0 0 1-4 0V4z"/><path d="M6 8h4M14 8h4"/>',
     lock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
     unlock: '<rect x="5" y="11" width="14" height="9" rx="1.5"/><path d="M8 11V8a4 4 0 0 1 7.6-1.8"/>',
+    undo: '<path d="M9 6L4 11l5 5"/><path d="M4 11h10a5 5 0 0 1 0 10h-3"/>',
+    redo: '<path d="M15 6l5 5-5 5"/><path d="M20 11H10a5 5 0 0 0 0 10h3"/>',
     eye: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/>',
     eyeOff: '<path d="M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"/><circle cx="12" cy="12" r="2.8"/><path d="M4 20L20 4"/>',
     remove: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
@@ -465,10 +477,14 @@
     remove: 'Delete the selected drawing (Del), or all if none is selected',
     lock: 'Lock all drawings',
     hide: 'Hide all drawings',
+    undo: 'Undo (Ctrl+Z)',
+    redo: 'Redo (Ctrl+Y)',
   };
   const svg = (name) =>
     '<svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" ' +
     'stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">' + icons[name] + '</svg>';
+
+  const newId = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
 
   class Drawings {
     constructor() {
@@ -480,6 +496,12 @@
       this.selected = null;
       this.ruler = null; // the finished ruler, until the next click
       this.buttons = {};
+      // What was drawn before each change, and what an undo took back, as
+      // JSON; `saved` is what is drawn now.
+      this.undos = [];
+      this.redos = [];
+      this.saved = '[]';
+      this.copied = null; // the last drawing copied, for this chart
       this._views = [{ zOrder: () => 'top', renderer: () => ({ draw: (t) => this.draw(t) }) }];
     }
     attached(p) {
@@ -500,7 +522,7 @@
         b.title = titles[name];
         b.setAttribute('aria-label', titles[name]);
         b.innerHTML = svg(name === 'hide' ? 'eye' : name);
-        b.addEventListener('click', () =>
+        b.addEventListener('click', (e) =>
           name === 'remove'
             ? this.removeSelected(true)
             : name === 'magnet'
@@ -508,7 +530,7 @@
               : name === 'lock'
                 ? this.lockAll()
                 : name === 'hide'
-                  ? this.hideAll()
+                  ? e.detail < 2 && this.hideAll() // not twice for a double click
                   : name === 'camera'
                     ? this.snapshotMenu(b)
                     : name === 'measure'
@@ -519,6 +541,20 @@
         el.appendChild(b);
         this.buttons[name] = b;
       }
+      // Undo and redo share a row, so the toolbar stays short.
+      const pair = document.createElement('div');
+      pair.className = 'pair';
+      for (const name of ['undo', 'redo']) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.title = titles[name];
+        b.setAttribute('aria-label', titles[name]);
+        b.innerHTML = svg(name);
+        b.addEventListener('click', () => this.step(name === 'undo'));
+        pair.appendChild(b);
+        this.buttons[name] = b;
+      }
+      el.insertBefore(pair, this.buttons.magnet);
       this.use('cursor');
       this.setMagnet(this.magnet);
       this.showStates();
@@ -555,13 +591,23 @@
     showStates() {
       this.showLocks();
       this.showHidden();
+      if (!this.buttons.undo) return;
+      this.buttons.undo.disabled = !this.undos.length;
+      this.buttons.redo.disabled = !this.redos.length;
+    }
+    get hiddenCount() {
+      return this.items.filter((d) => d.hidden).length;
+    }
+    get showLabel() {
+      const n = this.hiddenCount;
+      return `Show ${n} hidden drawing${n === 1 ? '' : 's'}`;
     }
     // The toolbar's eye: crossed out and lit while a drawing is hidden.
     showHidden() {
       const b = this.buttons.hide;
       if (!b) return;
-      const n = this.items.filter((d) => d.hidden).length;
-      const label = !n ? titles.hide : `Show ${n} hidden drawing${n === 1 ? '' : 's'}`;
+      const n = this.hiddenCount;
+      const label = n ? this.showLabel : titles.hide;
       b.innerHTML = svg(n ? 'eyeOff' : 'eye');
       b.title = label;
       b.setAttribute('aria-label', label);
@@ -655,8 +701,13 @@
       }
       document.body.appendChild(m);
       const r = button.getBoundingClientRect();
-      m.style.left = r.right + 4 + 'px';
-      m.style.top = Math.min(r.top, window.innerHeight - m.getBoundingClientRect().height - 4) + 'px';
+      this.placeMenu(m, r.right + 4, r.top);
+    }
+    // Shows a menu at (x, y), kept inside the window.
+    placeMenu(m, x, y) {
+      const r = m.getBoundingClientRect();
+      m.style.left = Math.max(4, Math.min(x, window.innerWidth - r.width - 4)) + 'px';
+      m.style.top = Math.max(4, Math.min(y, window.innerHeight - r.height - 4)) + 'px';
       this.menu = m;
     }
     use(tool) {
@@ -694,12 +745,108 @@
         this.dialog = null;
       }
       this.items = Array.isArray(items) ? items : [];
+      this.saved = JSON.stringify(this.items);
+      this.undos = [];
+      this.redos = [];
       this.selected = null;
       this.ruler = null;
       this.showStates();
       this.update();
     }
     changed() {
+      const now = JSON.stringify(this.items);
+      if (now !== this.saved) {
+        this.undos.push(this.saved);
+        if (this.undos.length > 100) this.undos.shift();
+        this.redos = [];
+        this.saved = now;
+      }
+      this.report();
+    }
+    // Takes the last change back (undo), or makes it again.
+    step(back) {
+      this.closeMenu();
+      if (back && this.pending.length) {
+        // Halfway through a drawing: its last point.
+        this.pending.pop();
+        this.update();
+        return;
+      }
+      const [from, to] = back ? [this.undos, this.redos] : [this.redos, this.undos];
+      if (!from.length) return;
+      to.push(this.saved);
+      this.saved = from.pop();
+      this.items = JSON.parse(this.saved);
+      if (!this.items.some((d) => d.id === this.selected && !d.hidden)) this.selected = null;
+      this.report();
+    }
+    copy(id) {
+      const d = this.items.find((i) => i.id === id && !i.hidden);
+      if (d) this.copied = JSON.stringify(d);
+    }
+    // Adds a copy of the copied drawing: with its middle at (x, y), or a
+    // little below and to the right of the last one.
+    paste(x, y) {
+      if (!this.copied || !barTimes.length) return;
+      const d = JSON.parse(this.copied);
+      const scale = chart.timeScale();
+      const ls = d.points.map((q) => logicalOf(q.t));
+      const ps = d.points.map((q) => q.p);
+      const mid = (v) => (Math.min(...v) + Math.max(...v)) / 2;
+      let dl = Math.max(1, Math.round(20 / scale.options().barSpacing));
+      let dp = 0;
+      if (x !== undefined) {
+        const l = scale.coordinateToLogical(x);
+        const p = this.series.coordinateToPrice(y);
+        if (l === null || p === null) return;
+        dl = Math.round(l - mid(ls));
+        dp = p - mid(ps);
+      } else {
+        const at = this.series.priceToCoordinate(ps[0]);
+        const below = at === null ? null : this.series.coordinateToPrice(at + 20);
+        if (below !== null) dp = below - ps[0];
+      }
+      d.points = d.points.map((q, i) => {
+        const t = d.kind === 'horizontal' ? q.t : timeOf(ls[i] + dl);
+        return { t: t === null ? q.t : t, p: q.p + dp };
+      });
+      d.id = newId();
+      delete d.locked;
+      this.items.push(d);
+      this.use('cursor');
+      this.selected = d.id;
+      this.copied = JSON.stringify(d); // the next one goes below this one
+      this.changed();
+    }
+    // A right-click beside the drawings: what can't be reached by clicking
+    // a drawing.
+    chartMenu(x, y, clientX, clientY) {
+      const actions = [];
+      if (this.hiddenCount) actions.push([this.showLabel, () => this.hideAll()]);
+      if (this.copied) actions.push(['Paste drawing', () => this.paste(x, y)]);
+      if (this.undos.length) actions.push(['Undo', () => this.step(true)]);
+      if (this.redos.length) actions.push(['Redo', () => this.step(false)]);
+      if (!actions.length) return;
+      const m = document.createElement('div');
+      m.className = 'menu';
+      m.setAttribute('role', 'menu');
+      for (const [label, onPick] of actions) m.appendChild(this.menuItem(label, onPick));
+      document.body.appendChild(m);
+      this.placeMenu(m, clientX, clientY);
+    }
+    menuItem(label, onPick) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.setAttribute('role', 'menuitem');
+      b.innerHTML = '<span class="tick"></span>' + label;
+      b.addEventListener('click', () => {
+        this.closeMenu();
+        onPick();
+      });
+      return b;
+    }
+    // Tells the app what is drawn now, to be saved.
+    report() {
       post({ type: 'drawings', items: this.items });
       this.showStates();
       this.update();
@@ -768,7 +915,6 @@
       }
       const at = this.pointAt(param);
       if (!at) return;
-      const id = Date.now().toString(36) + Math.random().toString(36).slice(2, 6);
       this.pending.push(at);
       if (this.pending.length < (clicks[this.tool] || 2)) {
         this.update();
@@ -781,6 +927,7 @@
         this.update();
         return;
       }
+      const id = newId();
       const color = defaultColor(this.tool);
       this.items.push({ id, kind: this.tool, points: this.pending, color });
       this.pending = [];
@@ -939,13 +1086,16 @@
         this.menu = null;
       }
     }
-    // Opens the menu of the drawing at (x, y) in the chart; false when
-    // there is none (the page then shows nothing either).
+    // Opens the menu of the drawing at (x, y) in the chart, or the chart's
+    // own menu when there is none.
     openMenu(x, y, clientX, clientY) {
       this.closeMenu();
       const id = this.hit(x, y);
       const d = id && this.items.find((i) => i.id === id);
-      if (!d) return false;
+      if (!d) {
+        this.chartMenu(x, y, clientX, clientY);
+        return;
+      }
       this.selected = id;
       this.update();
       const m = document.createElement('div');
@@ -1019,16 +1169,20 @@
         this.changed();
       });
       m.appendChild(lock);
-      const hide = document.createElement('button');
-      hide.type = 'button';
-      hide.setAttribute('role', 'menuitem');
-      hide.innerHTML = '<span class="tick"></span>Hide';
-      hide.addEventListener('click', () => {
-        this.setHidden(d, true);
-        this.closeMenu();
-        this.changed();
-      });
-      m.appendChild(hide);
+      m.appendChild(
+        this.menuItem('Hide', () => {
+          this.setHidden(d, true);
+          this.changed();
+        }),
+      );
+      if (this.hiddenCount) m.appendChild(this.menuItem(this.showLabel, () => this.hideAll()));
+      m.appendChild(this.menuItem('Copy', () => this.copy(id)));
+      m.appendChild(
+        this.menuItem('Duplicate', () => {
+          this.copy(id);
+          this.paste();
+        }),
+      );
       const del = document.createElement('button');
       del.type = 'button';
       del.disabled = !!d.locked;
@@ -1043,11 +1197,7 @@
       m.appendChild(del);
       document.body.appendChild(m);
       // Keep it inside the window.
-      const r = m.getBoundingClientRect();
-      m.style.left = Math.min(clientX, window.innerWidth - r.width - 4) + 'px';
-      m.style.top = Math.min(clientY, window.innerHeight - r.height - 4) + 'px';
-      this.menu = m;
-      return true;
+      this.placeMenu(m, clientX, clientY);
     }
 
     // ---- Settings dialog (TradingView's: Style, Text, Coordinates,
