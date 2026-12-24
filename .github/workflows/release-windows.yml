@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.2.2:** measure tools on the chart. The ruler button
+            **New in 3.2.3:** a rectangle's 50% label can be hidden while its
+            line stays. Right-click the rectangle and untick Show 50% label,
+            or untick Label in its settings.
+
+            **3.2.2:** measure tools on the chart. The ruler button
             in the drawing toolbar has Measure (or hold Shift and click), and
             price, date, and date and price ranges that stay on the chart.
             They show the price change and percent, the bars and time, and

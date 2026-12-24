@@ -107,8 +107,8 @@ Other platforms can be built from source (see *Getting started* below).
     Fibonacci retracements and trend-based Fibonacci extensions (2.8.5),
     saved for each stock. Drag a drawing to move it, or its handles to
     reshape it (2.7.5). Right-click a drawing (2.8.5) to extend a trend
-    line, show a rectangle's 50% line, draw Fibonacci levels in one colour,
-    change its colour or delete it. Double-click a drawing, or pick
+    line, show a rectangle's 50% line with or without its label (3.2.3),
+    draw Fibonacci levels in one colour, change its colour or delete it. Double-click a drawing, or pick
     Settings in that menu, for TradingView-style settings (2.8.5): Style
     (colour, width, line style, extend, background, Fibonacci levels with
     their own values and colours), Text, Coordinates and Visibility per
