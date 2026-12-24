@@ -327,6 +327,7 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i1073.LoanRepository>(),
             gh<_i729.StockRepository>(),
             gh<_i16.ReconciliationRepository>(),
+            gh<_i302.Clock>(),
           ),
         );
         gh.factory<_i502.McpServerCubit>(

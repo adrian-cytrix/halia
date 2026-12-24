@@ -95,7 +95,10 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
             ),
             BlocProvider(create: (_) => getIt<StatementImportCubit>()),
           ],
-          child: ReconcileScreen(accountId: id),
+          child: ReconcileScreen(
+            accountId: id,
+            endingDate: DateTime.tryParse(s.uri.queryParameters['date'] ?? ''),
+          ),
         );
       }),
       page(

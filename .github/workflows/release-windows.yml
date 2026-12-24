@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.2.3:** a rectangle's 50% label can be hidden while its
+            **New in 3.3.0:** a bank account's ledger lists its months as
+            reconciled, in progress or not done. Reconcile starts at the
+            oldest month left, or tap a month to start there.
+
+            **3.2.3:** a rectangle's 50% label can be hidden while its
             line stays. Right-click the rectangle and untick Show 50% label,
             or untick Label in its settings.
 

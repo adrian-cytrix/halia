@@ -163,6 +163,7 @@ void main() {
         ledger: l,
         reconciliations: [recon('r1', 10, '1010', open: true)],
         cleared: cleared,
+        today: DateTime(2026, 12, 5),
       );
       final before = sheet(const []);
       expect(before.beginning, m('1130'));
@@ -181,6 +182,7 @@ void main() {
         ),
         reconciliations: [recon('r1', 10, '1020', adjustment: '-5')],
         cleared: [tick('r1', 'e1', '-100')],
+        today: DateTime(2026, 12, 5),
       );
       expect(s.ledger.opening, m('1125'));
       expect(s.beginning, m('1020'));
@@ -198,6 +200,7 @@ void main() {
         ledger: ledger(expenses: [out('e1', 1, '90')]),
         reconciliations: [recon('r1', 10, '990')],
         cleared: [tick('r1', 'e1', '-100')],
+        today: DateTime(2026, 12, 5),
       );
       expect(s.statusOf(s.ledger.rows.single.entry), EntryStatus.changed);
       expect(s.drift, m('10'));

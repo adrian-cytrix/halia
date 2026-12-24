@@ -80,6 +80,7 @@ void main() {
       CocoonLoanRepository(t.db, clock),
       CocoonStockRepository(t.db, clock, _Market(), _Board()),
       CocoonReconciliationRepository(t.db, clock),
+      clock,
     )..add(const LoadLedger('bank'));
     addTearDown(bloc.close);
     Future<LedgerLoaded> until(bool Function(LedgerLoaded s) ok) async {

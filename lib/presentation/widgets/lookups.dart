@@ -55,7 +55,10 @@ Currency watchDefaultCurrency(BuildContext context) =>
     context.select<SettingsBloc, Currency>((b) => b.state.defaultCurrency);
 
 /// "22 Nov 2026".
-String formatDay(DateTime d) {
+String formatDay(DateTime d) => '${d.day} ${formatMonth(d)}';
+
+/// "Nov 2026".
+String formatMonth(DateTime d) {
   const months = [
     'Jan',
     'Feb',
@@ -70,7 +73,7 @@ String formatDay(DateTime d) {
     'Nov',
     'Dec',
   ];
-  return '${d.day} ${months[d.month - 1]} ${d.year}';
+  return '${months[d.month - 1]} ${d.year}';
 }
 
 /// The user's category for loans, if they made one (by name), for presets.

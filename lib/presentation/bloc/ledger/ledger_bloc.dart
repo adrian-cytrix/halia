@@ -6,6 +6,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
 import '../../../data/core/combine_latest.dart';
+import '../../../domain/clock.dart';
 import '../../../domain/failures.dart';
 import '../../../domain/ledger/account_ledger.dart';
 import '../../../domain/ledger/reconcile_sheet.dart';
@@ -39,6 +40,7 @@ class LedgerBloc extends Bloc<LedgerEvent, LedgerState> {
     this._loans,
     this._stocks,
     this._reconciliations,
+    this._clock,
   ) : super(const LedgerLoading()) {
     on<LoadLedger>(_onLoad, transformer: restartable());
     // One queue, so a tick can't land after the finish it belongs to.
@@ -51,6 +53,7 @@ class LedgerBloc extends Bloc<LedgerEvent, LedgerState> {
   final LoanRepository _loans;
   final StockRepository _stocks;
   final ReconciliationRepository _reconciliations;
+  final Clock _clock;
   int _failureSeq = 0;
 
   Future<void> _onLoad(LoadLedger event, Emitter<LedgerState> emit) async {
@@ -108,6 +111,7 @@ class LedgerBloc extends Bloc<LedgerEvent, LedgerState> {
             ledger: ledger,
             reconciliations: t.$1,
             cleared: t.$2,
+            today: _clock.now(),
           ),
         );
       }),

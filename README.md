@@ -35,7 +35,9 @@ Other platforms can be built from source (see *Getting started* below).
 - **Bank ledger and reconciliation**: open a bank account for its ledger with
   a running balance, then check it against your statement. Tick records by
   hand, or let Halia match them from a CSV, PDF (locked ones too), photo or
-  pasted text, read on your device (3.2.0).
+  pasted text, read on your device (3.2.0). The ledger lists every month as
+  reconciled, in progress or not done, and Reconcile starts at the oldest
+  one left (3.3.0).
 - **Receipts and payslips**: attach photos or PDFs to any expense or income
   (or take a photo on a phone), open them from the record, and spot them in
   History by the paperclip.

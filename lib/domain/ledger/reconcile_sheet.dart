@@ -1,6 +1,7 @@
 import '../models/reconciliation.dart';
 import '../money/money.dart';
 import 'account_ledger.dart';
+import 'statement_months.dart';
 
 enum EntryStatus {
   /// On no statement yet.
@@ -24,6 +25,7 @@ class ReconcileSheet {
     required this.open,
     required this.finished,
     required this.beginning,
+    required this.months,
     required this._status,
   });
 
@@ -31,6 +33,7 @@ class ReconcileSheet {
     required AccountLedger ledger,
     required List<Reconciliation> reconciliations,
     required List<ClearedEntry> cleared,
+    required DateTime today,
   }) {
     final open = reconciliations.where((r) => r.isOpen).firstOrNull;
     final finished = reconciliations.where((r) => !r.isOpen).toList()
@@ -68,6 +71,11 @@ class ReconcileSheet {
               )
               .map((e) => e.amount)
               .sum(currency),
+      months: statementMonths(
+        ledger: ledger,
+        reconciliations: reconciliations,
+        today: today,
+      ),
       status: status,
     );
   }
@@ -86,10 +94,17 @@ class ReconcileSheet {
 
   /// What the account held after everything reconciled so far.
   final Money beginning;
+
+  /// Each month from the first record on, oldest first.
+  final List<StatementMonth> months;
   final Map<String, EntryStatus> _status;
 
   EntryStatus statusOf(LedgerEntry e) =>
       _status[e.key] ?? EntryStatus.uncleared;
+
+  /// The oldest month that still needs a statement; null when up to date.
+  StatementMonth? get nextMonth =>
+      months.where((m) => m.status == MonthStatus.notDone).firstOrNull;
 
   Reconciliation? get last => finished.firstOrNull;
 
