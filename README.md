@@ -2,7 +2,9 @@
 
 Halia is a personal finance app for desktop and mobile, built with Flutter.
 It tracks where your money comes from and where it goes, what you owe, what
-you own and how your PSE stocks are doing. Everything stays on your device.
+you own and how your PSE stocks are doing. It also checks your bank accounts
+against their statements and charts PSE stocks and crypto. Your records stay
+on your device.
 
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/dreitoledana)
 
@@ -35,7 +37,8 @@ Other platforms can be built from source (see *Getting started* below).
 - **Bank ledger and reconciliation**: open a bank account for its ledger with
   a running balance, then check it against your statement. Tick records by
   hand, or let Halia match them from a CSV, PDF (locked ones too), photo or
-  pasted text, read on your device (3.2.0). The ledger lists every month as
+  pasted text, read on your device (3.2.0). With an Ask AI key saved, your AI
+  service can read a PDF or photo instead. The ledger lists every month as
   reconciled, in progress or not done, and Reconcile starts at the oldest
   one left (3.3.0).
 - **Receipts and payslips**: attach photos or PDFs to any expense or income
@@ -121,11 +124,11 @@ Other platforms can be built from source (see *Getting started* below).
     saved for each stock. Drag a drawing to move it, or its handles to
     reshape it (2.7.5). Right-click a drawing (2.8.5) to extend a trend
     line, show a rectangle's 50% line with or without its label (3.2.3),
-    draw Fibonacci levels in one colour, change its colour or delete it. Double-click a drawing, or pick
-    Settings in that menu, for TradingView-style settings (2.8.5): Style
-    (colour, width, line style, extend, background, Fibonacci levels with
-    their own values and colours), Text, Coordinates and Visibility per
-    timeframe. Lock one from its right-click menu, or all of them with the
+    draw Fibonacci levels in one colour, change its colour or delete it.
+    Double-click a drawing, or pick Settings in that menu, for
+    TradingView-style settings (2.8.5): Style (colour, width, line style,
+    extend, background, Fibonacci levels with their own values and
+    colours), Text, Coordinates and Visibility per timeframe. Lock one from its right-click menu, or all of them with the
     padlock button, and they can't be moved, reshaped or deleted by
     accident (3.2.2). The eye button hides all drawings and brings them
     back, and Hide in the right-click menu hides just one (3.3.3).
@@ -142,11 +145,11 @@ Other platforms can be built from source (see *Getting started* below).
     **Copy image** and **Download image** (a PNG). The picture has
     every pane, the TPO and your drawings, under a header with the stock,
     timeframe, the latest prices and the overlays.
-- **Market heatmap** (2.8.12, Invest > Heatmap): every PSE stock that traded today,
-  sized by pesos traded, coloured by price change and grouped by sector,
-  with the advance, decline and unchanged counts. Filter it to the PSEi or
+- **Market heatmap** (2.8.12, Invest > Heatmap): every PSE stock that
+  traded today, sized by pesos traded, coloured by price change and grouped
+  by sector, with the advance, decline and unchanged counts. Filter it to the PSEi or
   one sector, and click a stock to open its chart.
-- **Crypto** (Invest > Crypto): every coin with a USDT pair on Bitget, with
+- **Crypto** (2.8.13, Invest > Crypto): every coin with a USDT pair on Bitget, with
   its price and 24-hour change. Sort by most traded, gainers or losers, or
   search, and click a coin to open it in the same chart as the stocks, with
   the same studies, TPO and drawings. Its chart has every interval
@@ -156,11 +159,12 @@ Other platforms can be built from source (see *Getting started* below).
   **Edit** there picks the favourites. Intervals under a day go back about
   3,000 candles, or 15 minutes on 1-second ones. A weekly or monthly TPO
   there has a letter per candle, or per half hour when they are shorter
-  (3.1.1). While a coin's
-  chart is open its price and last candle are live, and the studies catch
-  up every 30 seconds (3.0.0), or 5 on 1-second candles. Switch from List to Heatmap (3.1.0) to see
-  the 100 most traded coins as tiles, sized by USDT traded and coloured by
-  the 24-hour change, with or without BTC and ETH. Prices only: it needs no Bitget account and places no trades.
+  (3.1.1). While a coin's chart is open its price and last candle are live,
+  and the studies catch up every 30 seconds (3.0.0), or 5 on 1-second
+  candles. Switch from List to Heatmap (3.1.0) to see the 100 most traded
+  coins as tiles, sized by USDT traded and coloured by the 24-hour change,
+  with or without BTC and ETH. Prices only: it needs no Bitget account and
+  places no trades.
 - **Analytics**:
   - A Spending tab with daily or monthly bars, top categories, a category
     donut, weeks by category and the weekday you spend most.
@@ -187,6 +191,19 @@ Other platforms can be built from source (see *Getting started* below).
 | --- | --- |
 | ![Income and expenses](docs/screenshots/desktop-analytics-income-expenses.png) | ![Cobalt dark](docs/screenshots/analytics-cobalt-dark.png) |
 
+**Reconciling a bank account** (3.2.0): a PDF statement set against the
+records in Halia, with what matches, what is missing and the difference left
+to explain (sample data).
+
+<img src="docs/screenshots/bank-reconcile.png" alt="Reconcile page with a PDF statement matched to records" width="620">
+
+**Heatmaps**: the PSE by sector (2.8.12) and the most traded coins on Bitget
+(3.1.0).
+
+| PSE | Crypto |
+| --- | --- |
+| ![PSE market heatmap](docs/screenshots/market-heatmap.png) | ![Crypto heatmap](docs/screenshots/crypto-heatmap.png) |
+
 **Stock chart** (2.7.2): NIKL's last three monthly TPO profiles at 0.30
 opacity, a Fibonacci retracement and a trend line, with volume and the
 Ichimoku Impulse below.
@@ -201,6 +218,11 @@ RSI's Style tab.
 | Chart | Style tab |
 | --- | --- |
 | <img src="docs/screenshots/stock-chart-indicators.png" alt="Stock chart with Bollinger Bands, volume, RSI and MACD" width="620"> | <img src="docs/screenshots/indicator-settings-style.png" alt="RSI settings, Style tab" width="240"> |
+
+**Volume Footprint and Cumulative Volume Delta** (3.3.2): estimated selling
+and buying at each price beside black and white 1-hour candles.
+
+![Volume footprint with cumulative delta below](docs/screenshots/footprint.png)
 
 **Drawing settings** (2.8.5): a Fibonacci retracement's Style tab, with
 each level switched on or off, given its own value and colour.
@@ -235,10 +257,11 @@ fields and save. With an AI key saved, **Read with Claude** sits right below.
 There is no account and no sign-in, and Halia uses no Firebase or other cloud
 service. All data lives in one local database file (`halia.cocoon`), with
 attached receipts and payslips in a `halia-attachments` folder next to it.
-Stock prices are the only thing fetched from the internet, unless you turn on
-the AI assistant (below) or choose **Read with Claude/ChatGPT/Gemini** on a
-receipt, which sends that one file to the service with your key. The
-ordinary **Read a receipt** runs on your device.
+Market prices, for PSE stocks and for crypto (from Bitget), are the only thing
+fetched from the internet, unless you use the AI features (below) or have your
+AI service read a receipt or bank statement, which sends that one file to the
+service with your key. The ordinary **Read a receipt** and statement matching
+run on your device. A locked statement's password is never saved.
 
 ## Ask an AI about your money
 
@@ -276,8 +299,8 @@ assistant's AI provider, like anything else you share in a chat.
 - BLoC and flutter_hooks for state, go_router for navigation, get_it and
   injectable for dependency injection
 - [minimal_ui](https://pub.dev/packages/minimal_ui) components, Lucide icons
-  and fl_chart charts; the stock chart on Windows is TradingView Lightweight
-  Charts in a WebView2
+  and fl_chart charts; the stock and crypto chart on Windows is
+  TradingView Lightweight Charts in a WebView2
 - On-device OCR through [flutter_ocr_native](https://pub.dev/packages/flutter_ocr_native)
   (Windows.Media.Ocr, ML Kit, Apple Vision, Tesseract on Linux)
 - Money is stored as integer minor units and handled with `Decimal`. Stock
@@ -323,7 +346,7 @@ Halia is released under the [MIT License](LICENSE).
 
 ## Credits
 
-The stock chart on Windows is drawn with
+The stock and crypto chart on Windows is drawn with
 [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/)
 (Apache 2.0), Copyright (c) 2025 TradingView, Inc.
 <https://www.tradingview.com/>. Its licence and notice are in
