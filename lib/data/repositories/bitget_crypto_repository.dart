@@ -30,6 +30,6 @@ final class BitgetCryptoRepository implements CryptoRepository {
       _client.intradayBars(symbol, size.source);
 
   @override
-  Stream<CryptoLive> watch(String symbol, {BarSize? intraday}) =>
-      _stream.watch(symbol, intraday: intraday?.source);
+  Stream<CryptoLive> watch(String symbol, {Set<BarSize> intraday = const {}}) =>
+      _stream.watch(symbol, intraday: {for (final s in intraday) s.source});
 }

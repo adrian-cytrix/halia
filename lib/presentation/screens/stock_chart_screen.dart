@@ -11,6 +11,7 @@ import '../../domain/models/crypto_board.dart';
 import '../../domain/models/price_bar.dart';
 import '../../domain/stocks/chart_market.dart';
 import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/order_flow.dart';
 import '../../domain/stocks/weekly_bars.dart';
 import '../../domain/stocks/chart_indicator.dart';
 import '../bloc/stocks/chart_drawings_cubit.dart';
@@ -211,7 +212,14 @@ class _Charts extends HookWidget {
     void pick(_Range r, BarSize s) {
       range.value = r;
       size.value = s;
-      context.read<StockChartCubit>().selectSize(s);
+      context.read<StockChartCubit>().selectSize(
+        s,
+        lower: lowerSizesFor(
+          indicatorState.visible.where((i) => i.shownOn(s)),
+          s,
+          market,
+        ),
+      );
     }
 
     // Candles shorter than a day come on their own; until they are here
@@ -262,6 +270,22 @@ class _Charts extends HookWidget {
             ),
       [bars, tpo, barSize.intraday ? history : null, market],
     );
+    // The shorter candles the footprint and cumulative delta are read from.
+    final lowerSizes = lowerSizesFor(onChart, barSize, market);
+    useEffect(() {
+      context.read<StockChartCubit>().selectLower(lowerSizes);
+      return null;
+    }, [lowerSizes.map((s) => s.name).join(' ')]);
+    final lower = useMemoized(
+      () => {for (final s in lowerSizes) s: ?state.barsOf(s)},
+      [
+        for (final s in lowerSizes) ...[s, state.barsOf(s)],
+      ],
+    );
+    final notes = {
+      for (final c in onChart)
+        if (c.kind.usesLower) c.id: _flowNote(c, state, barSize, lower),
+    };
     // What the TradingView chart draws: the whole history, opened on the
     // range.
     final payload = useMemoized(
@@ -275,8 +299,10 @@ class _Charts extends HookWidget {
         title: '$symbol · ${barSize.adjective}',
         market: market,
         utcOffset: utcOffset,
+        lower: lower,
       ),
       [
+        lower,
         market,
         history,
         start,
@@ -294,8 +320,10 @@ class _Charts extends HookWidget {
         onChart,
         size: barSize,
         utcOffset: utcOffset,
+        market: market,
+        lower: lower,
       ),
-      [history, onChart, barSize, utcOffset],
+      [history, onChart, barSize, utcOffset, market, lower],
     );
     // The candle still trading, between the bars' own updates.
     final tail = history.isEmpty ? const <PriceBar>[] : state.tailOf(barSize);
@@ -463,6 +491,7 @@ class _Charts extends HookWidget {
                     builder: (context, t, _) => ChartIndicatorLegend(
                       items: indicatorState.items,
                       readout: latest,
+                      notes: notes,
                       index: latest.indexAt(t),
                       decimals: decimals,
                       collapsed: legendFolded.value,
@@ -547,6 +576,30 @@ class _Charts extends HookWidget {
       },
     );
   }
+}
+
+/// Beside the footprint or cumulative delta [c] in the legend: which candles
+/// it is made from, or why there is nothing to see.
+String _flowNote(
+  IndicatorConfig c,
+  StockChartLoaded state,
+  BarSize size,
+  Map<BarSize, List<PriceBar>> lower,
+) {
+  if (c.kind == IndicatorKind.footprint && size == BarSize.line) {
+    return 'needs candles, not the Time line';
+  }
+  final from = lowerSizeFor(size, state.market, c.lower);
+  if (from == null) {
+    return state.market.intraday
+        ? 'needs a longer timeframe'
+        : 'needs weekly or longer candles';
+  }
+  final candles = '${from.adjective.toLowerCase()} candles';
+  if (lower.containsKey(from)) return 'from $candles';
+  return state.intraday[from] is IntradayFailed
+      ? "couldn't load the $candles"
+      : 'loading $candles…';
 }
 
 /// The candle chart filling the window; Escape closes it.

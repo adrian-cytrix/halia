@@ -200,6 +200,54 @@ void main() {
     }
   });
 
+  testWidgets('a footprint reads shorter candles, and says which', (
+    tester,
+  ) async {
+    when(() => settings.getChartIndicators()).thenAnswer(
+      (_) async => [
+        IndicatorConfig.defaults(IndicatorKind.footprint, 1, 0xFF2563EB),
+        IndicatorConfig.defaults(IndicatorKind.cvd, 2, 0xFF2563EB),
+      ],
+    );
+    final daily = sampleBars();
+    final last = daily.last.day;
+    when(() => crypto.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => repo.getDailyBars(any())).thenAnswer((_) async => daily);
+    when(() => crypto.getIntradayBars(any(), BarSize.hour)).thenAnswer(
+      (_) async => [
+        for (var h = 0; h < 3; h++)
+          PriceBar(
+            day: DateTime.utc(last.year, last.month, last.day, h),
+            open: Decimal.fromInt(4),
+            high: Decimal.fromInt(5),
+            low: Decimal.fromInt(3),
+            // Up, up, down.
+            close: Decimal.fromInt(h == 2 ? 3 : 5),
+            volume: 10,
+          ),
+      ],
+    );
+    TradingViewChart chart() => tester.widget(find.byType(TradingViewChart));
+
+    await Harness().pump(tester, location: '/crypto/BTCUSDT/chart');
+    verify(() => crypto.getIntradayBars('BTCUSDT', BarSize.hour)).called(1);
+    final bar = ((chart().payload['footprint']! as Map)['bars'] as List).single;
+    expect((bar as Map)['delta'], 10);
+    expect(bar['vol'], 30);
+    expect(find.text('Δ +10'), findsOneWidget);
+    expect(find.text('from 1-hour candles'), findsNWidgets(2));
+
+    // Stocks have nothing shorter than a day.
+    await Harness().pump(tester, location: '/stocks/NIKL/chart');
+    expect(chart().payload['footprint'], isNull);
+    expect(find.text('needs weekly or longer candles'), findsNWidgets(2));
+    await tester.tap(find.bySemanticsLabel('Weekly timeframe'));
+    await tester.pumpAndSettle();
+    expect(chart().payload['footprint'], isNotNull);
+    expect(find.text('from daily candles'), findsNWidgets(2));
+    expect(tester.takeException(), isNull);
+  });
+
   testWidgets('a coin has every interval, and the starred ones at hand', (
     tester,
   ) async {

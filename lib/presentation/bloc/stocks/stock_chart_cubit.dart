@@ -1,6 +1,7 @@
 import 'dart:async';
 
 import 'package:equatable/equatable.dart';
+import 'package:flutter/foundation.dart' show setEquals;
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
@@ -39,13 +40,16 @@ class StockChartCubit extends Cubit<StockChartState> {
   static const _maxSeconds = 30 * 60;
 
   StreamSubscription<CryptoLive>? _live;
-  BarSize? _liveIntraday;
+  Set<BarSize> _liveIntraday = const {};
   final Map<BarSize, DateTime> _settled = {};
 
   String _symbol = '';
 
   /// The timeframe on the chart, reloaded with the daily bars.
   BarSize _size = BarSize.day;
+
+  /// Shorter candles the footprint and cumulative delta are read from.
+  Set<BarSize> _lower = const {};
 
   /// Counts loads, so an answer to an earlier one is dropped.
   int _load = 0;
@@ -80,13 +84,36 @@ class StockChartCubit extends Cubit<StockChartState> {
 
   /// Switches to [size] candles. Daily and longer ones are already here;
   /// shorter ones are fetched the first time, and again after a failure.
-  Future<void> selectSize(BarSize size) async {
+  /// [lower] is what [selectLower] would be told on that timeframe.
+  Future<void> selectSize(BarSize size, {Set<BarSize>? lower}) {
     _size = size;
+    if (lower != null) _lower = lower;
+    return _follow();
+  }
+
+  /// Fetches and follows the [lower] candles that studies on the chart are
+  /// read from, besides the chart's own.
+  Future<void> selectLower(Set<BarSize> lower) async {
+    if (setEquals(lower, _lower)) return;
+    _lower = lower;
+    await _follow();
+  }
+
+  /// Fetches the candles that aren't here yet, and keeps them live.
+  Future<void> _follow() async {
     final s = state;
     if (s is! StockChartLoaded || !s.market.intraday) return;
-    final source = size.source;
-    _goLive(source.intraday ? source : null);
-    if (!source.intraday) return;
+    final wanted = {
+      for (final size in [_size.source, ..._lower])
+        if (size.intraday) size,
+    };
+    _goLive(wanted);
+    await Future.wait([for (final source in wanted) _fetch(source)]);
+  }
+
+  Future<void> _fetch(BarSize source) async {
+    final s = state;
+    if (s is! StockChartLoaded) return;
     if (s.intraday[source] case IntradayLoading() || IntradayLoaded()) return;
     final id = _load;
     void put(IntradayBars bars) {
@@ -104,9 +131,9 @@ class StockChartCubit extends Cubit<StockChartState> {
     }
   }
 
-  /// Follows the live daily candle, and the [intraday] one on the chart.
-  void _goLive(BarSize? intraday) {
-    if (_live != null && _liveIntraday == intraday) return;
+  /// Follows the live daily candle, and the [intraday] ones in use.
+  void _goLive(Set<BarSize> intraday) {
+    if (_live != null && setEquals(_liveIntraday, intraday)) return;
     _stopLive();
     _liveIntraday = intraday;
     _live = _crypto.watch(_symbol, intraday: intraday).listen(_onLive);
@@ -141,7 +168,10 @@ class StockChartCubit extends Cubit<StockChartState> {
           }
           return;
         }
-        final every = seconds ? settleSecondsEvery : settleEvery;
+        // Under other candles, seconds needn't redraw the chart so often.
+        final every = seconds && _size == size
+            ? settleSecondsEvery
+            : settleEvery;
         if (settled != null &&
             now.difference(settled) < every &&
             // There is a new 1-second candle in every message: those are

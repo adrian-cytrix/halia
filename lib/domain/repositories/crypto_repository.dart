@@ -18,7 +18,7 @@ abstract class CryptoRepository {
   Future<List<PriceBar>> getIntradayBars(String symbol, BarSize size);
 
   /// Live candles of [symbol] while listened to: its daily one, and its
-  /// [intraday] one when given. Never ends or fails by itself: a dropped
+  /// [intraday] ones when given. Never ends or fails by itself: a dropped
   /// connection is reported as a [CryptoLiveStatus] and tried again.
-  Stream<CryptoLive> watch(String symbol, {BarSize? intraday});
+  Stream<CryptoLive> watch(String symbol, {Set<BarSize> intraday = const {}});
 }

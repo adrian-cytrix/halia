@@ -37,7 +37,9 @@ enum IndicatorKind {
   obv('On Balance Volume', 'OBV'),
   mfi('Money Flow Index', 'MFI'),
   cmf('Chaikin Money Flow', 'CMF'),
-  patterns('Candlestick patterns', 'Patterns');
+  patterns('Candlestick patterns', 'Patterns'),
+  footprint('Volume Footprint', 'Footprint'),
+  cvd('Cumulative Volume Delta', 'CVD');
 
   const IndicatorKind(this.title, this.short);
 
@@ -54,7 +56,11 @@ enum IndicatorKind {
       this == tpo ||
       this == impulse ||
       this == patterns ||
-      this == obv;
+      this == obv ||
+      this == footprint;
+
+  /// Reads buying and selling from candles shorter than the chart's.
+  bool get usesLower => this == footprint || this == cvd;
 
   /// Has the Ichimoku periods to set.
   bool get hasIchimokuPeriods => this == ichimoku || this == impulse;
@@ -73,6 +79,7 @@ enum IndicatorKind {
   bool get oscillator => switch (group) {
     StudyGroup.momentum || StudyGroup.oscillators => this != impulse,
     StudyGroup.volume => this != volume,
+    StudyGroup.orderflow => this == cvd,
     _ => false,
   };
 
@@ -130,7 +137,7 @@ enum IndicatorKind {
     bbPercent => StudyGroup.oscillators,
     volume || obv || mfi || cmf => StudyGroup.volume,
     patterns => StudyGroup.candlePatterns,
-    tpo => StudyGroup.orderflow,
+    tpo || footprint || cvd => StudyGroup.orderflow,
   };
 }
 
@@ -161,6 +168,18 @@ enum TpoStyle {
   histogram('Bars');
 
   const TpoStyle(this.label);
+
+  final String label;
+}
+
+/// When cumulative delta starts from zero again.
+enum DeltaReset {
+  never('Never'),
+  day('Each day'),
+  week('Each week'),
+  month('Each month');
+
+  const DeltaReset(this.label);
 
   final String label;
 }
@@ -215,6 +234,9 @@ class IndicatorConfig extends Equatable {
     this.kcWidth = 1.5,
     this.step = 0.02,
     this.maxStep = 0.2,
+    this.lower,
+    this.deltaReset = DeltaReset.never,
+    this.imbalance = 300,
     this.styles = const {},
     this.precision = -1,
     this.scaleLabels = true,
@@ -273,9 +295,11 @@ class IndicatorConfig extends Equatable {
           IndicatorKind.bbPercent => 0xFF0891B2,
           IndicatorKind.adx => 0xFFFF6D00,
           IndicatorKind.cci || IndicatorKind.mfi => 0xFF7E57C2,
-          IndicatorKind.stochRsi => 0xFF2962FF,
+          IndicatorKind.stochRsi || IndicatorKind.cvd => 0xFF2962FF,
           _ => color,
         },
+        insideColor: kind == IndicatorKind.footprint ? 0xFF26A69A : 0xE64A7EC2,
+        outsideColor: kind == IndicatorKind.footprint ? 0xFFEF5350 : 0xE67CB342,
       );
 
   final int id;
@@ -312,8 +336,8 @@ class IndicatorConfig extends Equatable {
   /// TPO: the value area's share of all letters, in percent (usually 70).
   final int valueArea;
 
-  /// TPO: PSE ticks per price row; 0 picks a size so a profile has at most
-  /// 40 rows.
+  /// TPO and footprint: ticks per price row; 0 picks a size (a TPO profile
+  /// then has at most 40 rows).
   final int rowTicks;
 
   /// TPO: drawn as coloured letter blocks, plain letters or bars.
@@ -324,7 +348,7 @@ class IndicatorConfig extends Equatable {
   final bool showLevels;
 
   /// TPO colours (0xAARRGGBB): rows outside the value area, inside it, and
-  /// the point of control row.
+  /// the point of control row. Footprint: selling and buying.
   final int outsideColor;
   final int insideColor;
   final int pocColor;
@@ -354,6 +378,17 @@ class IndicatorConfig extends Equatable {
   /// Parabolic SAR: the acceleration step and its cap.
   final double step;
   final double maxStep;
+
+  /// Footprint and cumulative delta: the shorter candles they are read
+  /// from; null picks them by the chart's timeframe (see `lowerSizeFor`).
+  final BarSize? lower;
+
+  /// Cumulative delta: when it starts from zero again.
+  final DeltaReset deltaReset;
+
+  /// Footprint: how much of the other side, in percent, a side has to be to
+  /// be marked; 0 marks none.
+  final int imbalance;
 
   /// The user's changes to each plot's look, by plot id (see
   /// `IndicatorPlots`); a plot not here keeps its defaults.
@@ -423,6 +458,9 @@ class IndicatorConfig extends Equatable {
     IndicatorKind.stochRsi => 'Stoch RSI $length $fast $smooth $signal',
     IndicatorKind.obv => 'OBV',
     IndicatorKind.patterns => 'Candle patterns',
+    IndicatorKind.footprint => 'Footprint',
+    IndicatorKind.cvd =>
+      deltaReset == DeltaReset.never ? 'CVD' : 'CVD ${deltaReset.name}',
   };
 
   static String _trim(double v) =>
@@ -451,8 +489,14 @@ class IndicatorConfig extends Equatable {
     if (kind == IndicatorKind.tpo && (valueArea < 50 || valueArea > 95)) {
       return 'Value area must be 50% to 95%.';
     }
-    if (kind == IndicatorKind.tpo && (rowTicks < 0 || rowTicks > 100)) {
+    if ((kind == IndicatorKind.tpo || kind == IndicatorKind.footprint) &&
+        (rowTicks < 0 || rowTicks > 100)) {
       return 'Ticks per row must be 0 (auto) to 100.';
+    }
+    if (kind == IndicatorKind.footprint &&
+        imbalance != 0 &&
+        (imbalance < 110 || imbalance > 2000)) {
+      return 'Imbalance must be 110% to 2000%, or 0 for none.';
     }
     if (kind == IndicatorKind.tpo && (tpoOpacity < 5 || tpoOpacity > 100)) {
       return 'Opacity must be 0.05 to 1.';
@@ -558,6 +602,9 @@ class IndicatorConfig extends Equatable {
     double? kcWidth,
     double? step,
     double? maxStep,
+    BarSize? Function()? lower,
+    DeltaReset? deltaReset,
+    int? imbalance,
     Map<String, PlotStyle>? styles,
     int? precision,
     bool? scaleLabels,
@@ -597,6 +644,9 @@ class IndicatorConfig extends Equatable {
     kcWidth: kcWidth ?? this.kcWidth,
     step: step ?? this.step,
     maxStep: maxStep ?? this.maxStep,
+    lower: lower == null ? this.lower : lower(),
+    deltaReset: deltaReset ?? this.deltaReset,
+    imbalance: imbalance ?? this.imbalance,
     styles: styles ?? this.styles,
     precision: precision ?? this.precision,
     scaleLabels: scaleLabels ?? this.scaleLabels,
@@ -650,6 +700,9 @@ class IndicatorConfig extends Equatable {
     kcWidth: kcWidth,
     step: step,
     maxStep: maxStep,
+    lower: lower,
+    deltaReset: deltaReset,
+    imbalance: imbalance,
   );
 
   Map<String, Object> toJson() => {
@@ -683,6 +736,9 @@ class IndicatorConfig extends Equatable {
     'kcWidth': kcWidth,
     'step': step,
     'maxStep': maxStep,
+    'lower': ?lower?.name,
+    'deltaReset': deltaReset.name,
+    'imbalance': imbalance,
     if (styles.isNotEmpty)
       'styles': {for (final e in styles.entries) e.key: e.value.toJson()},
     'precision': precision,
@@ -738,6 +794,10 @@ class IndicatorConfig extends Equatable {
       kcWidth: f('kcWidth', 1.5),
       step: f('step', 0.02),
       maxStep: f('maxStep', 0.2),
+      lower: BarSize.values.asNameMap()[json['lower']],
+      deltaReset:
+          DeltaReset.values.asNameMap()[json['deltaReset']] ?? DeltaReset.never,
+      imbalance: i('imbalance', 300),
       styles: switch (json['styles']) {
         final Map m => {
           for (final e in m.entries)
@@ -802,6 +862,9 @@ class IndicatorConfig extends Equatable {
     kcWidth,
     step,
     maxStep,
+    lower,
+    deltaReset,
+    imbalance,
     styles,
     precision,
     scaleLabels,

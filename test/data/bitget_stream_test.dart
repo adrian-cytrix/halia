@@ -114,7 +114,7 @@ void main() {
   test('subscribes to the day and the hour, and reads the candles', () {
     fakeAsync((async) {
       final sub = build()
-          .watch('BTCUSDT', intraday: BarSize.hour)
+          .watch('BTCUSDT', intraday: {BarSize.hour})
           .listen(events.add);
       async.flushMicrotasks();
       final socket = sockets.opened.single;

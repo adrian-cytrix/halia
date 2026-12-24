@@ -92,7 +92,14 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.3.0:** a bank account's ledger lists its months as
+            **New in 3.3.1:** Volume Footprint and Cumulative Volume Delta,
+            under Indicators > Orderflow. The footprint shows selling and
+            buying at each price inside every candle, with its delta and
+            volume. Both are estimates read from shorter candles, picked
+            automatically or by you. On stocks they need weekly or longer
+            candles, as there is nothing shorter than a day.
+
+            **3.3.0:** a bank account's ledger lists its months as
             reconciled, in progress or not done. Reconcile starts at the
             oldest month left, or tap a month to start there.
 

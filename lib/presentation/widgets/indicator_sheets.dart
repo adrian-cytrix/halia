@@ -7,7 +7,9 @@ import '../../domain/stocks/chart_indicator.dart';
 import '../../domain/stocks/indicator_plots.dart';
 import '../../domain/stocks/indicators.dart';
 import '../../domain/stocks/market_profile.dart';
+import '../../domain/stocks/order_flow.dart';
 import '../../domain/stocks/plot_style.dart';
+import '../../domain/stocks/weekly_bars.dart';
 import '../bloc/stocks/chart_indicators_cubit.dart';
 import '../icons.dart';
 import '../stock_chart_web/chart_readout.dart';
@@ -631,6 +633,59 @@ class _IndicatorSettings extends HookWidget {
         ),
         const MinimalGap(MinimalSpacing.s12),
       ],
+      if (kind.usesLower) ...[
+        MinimalSelect<BarSize?>(
+          label: 'Made from',
+          value: config.lower,
+          options: [
+            const MinimalSelectOption(null, 'Automatic'),
+            for (final s in lowerTimeframes)
+              MinimalSelectOption(s, '${s.adjective} candles'),
+          ],
+          onChanged: (s) => apply(config.copyWith(lower: () => s)),
+        ),
+        const MinimalGap(MinimalSpacing.s4),
+        Text(
+          'An estimate: each shorter candle counts as buying when it closed '
+          'up, and as selling when it closed down. Shorter ones are more '
+          'exact but go back less far. Automatic is used where your choice '
+          "doesn't fit the chart's timeframe. Stocks only have daily "
+          'candles, so there it works on weekly and longer charts.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.cvd) ...[
+        MinimalSelect<DeltaReset>(
+          label: 'Starts from zero again',
+          value: config.deltaReset,
+          options: [
+            for (final r in DeltaReset.values) MinimalSelectOption(r, r.label),
+          ],
+          onChanged: (r) => apply(config.copyWith(deltaReset: r)),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
+      if (kind == IndicatorKind.footprint) ...[
+        number(
+          'Ticks per row (0 = auto)',
+          config.rowTicks,
+          (v) => config.copyWith(rowTicks: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+        number(
+          'Imbalance (%, 0 = off)',
+          config.imbalance,
+          (v) => config.copyWith(imbalance: v.toInt()),
+        ),
+        const MinimalGap(MinimalSpacing.s4),
+        Text(
+          'Marks a row in bold where one side is at least this much of the '
+          'other side, compared diagonally.',
+          style: t.text.caption.copyWith(color: t.mutedForeground),
+        ),
+        const MinimalGap(MinimalSpacing.s12),
+      ],
       if (kind == IndicatorKind.impulse) ...[
         Text(
           'Five rows of blocks under the candles, with the volume: Tenkan '
@@ -729,7 +784,40 @@ class _IndicatorSettings extends HookWidget {
           const MinimalGap(MinimalSpacing.s12),
         ],
       ],
-      if (plots.isEmpty && kind != IndicatorKind.tpo)
+      if (kind == IndicatorKind.footprint) ...[
+        check(
+          'Outline the point of control',
+          config.showLevels,
+          (v) => apply(config.copyWith(showLevels: v)),
+        ),
+        const MinimalGap(MinimalSpacing.s16),
+        for (final (label, value, change)
+            in <(String, int, IndicatorConfig Function(int))>[
+              (
+                'Buying',
+                config.insideColor,
+                (c) => config.copyWith(insideColor: c),
+              ),
+              (
+                'Selling',
+                config.outsideColor,
+                (c) => config.copyWith(outsideColor: c),
+              ),
+            ]) ...[
+          Text(label, style: t.text.label),
+          const MinimalGap(MinimalSpacing.s8),
+          MinimalColorPicker(
+            value: Color(value),
+            swatches: [for (final c in IndicatorConfig.palette) Color(c)],
+            areaHeight: 80,
+            onChanged: (c) => apply(change(c.toARGB32())),
+          ),
+          const MinimalGap(MinimalSpacing.s12),
+        ],
+      ],
+      if (plots.isEmpty &&
+          kind != IndicatorKind.tpo &&
+          kind != IndicatorKind.footprint)
         Text(
           'This indicator has no lines to style.',
           style: t.text.caption.copyWith(color: t.mutedForeground),
@@ -1055,6 +1143,7 @@ class ChartIndicatorLegend extends StatelessWidget {
     super.key,
     required this.items,
     this.readout,
+    this.notes = const {},
     this.index,
     this.decimals = 2,
     this.collapsed = false,
@@ -1063,6 +1152,9 @@ class ChartIndicatorLegend extends StatelessWidget {
 
   final List<IndicatorConfig> items;
   final ChartReadout? readout;
+
+  /// What to say after an indicator's values, by its id.
+  final Map<int, String> notes;
   final int? index;
 
   /// Whether the indicator lines are folded away.
@@ -1198,12 +1290,26 @@ class ChartIndicatorLegend extends StatelessWidget {
                           Padding(
                             padding: const EdgeInsets.only(left: 6),
                             child: Text(
-                              c.kind == IndicatorKind.volume
-                                  ? compact(v)
-                                  : price(v),
-                              style: values.copyWith(color: _valueColor(c, j)),
+                              switch (c.kind) {
+                                IndicatorKind.volume => compact(v),
+                                IndicatorKind.footprint when j == 0 =>
+                                  'Δ ${v > 0 ? '+' : ''}${compact(v)}',
+                                IndicatorKind.footprint => 'Vol ${compact(v)}',
+                                _ => price(v),
+                              },
+                              style: values.copyWith(
+                                color: _valueColor(c, j, v),
+                              ),
                             ),
                           ),
+                    if (notes[c.id] case final note? when c.visible)
+                      Padding(
+                        padding: const EdgeInsets.only(left: 6),
+                        child: Text(
+                          note,
+                          style: text.copyWith(color: CandleInk.muted),
+                        ),
+                      ),
                     const SizedBox(width: 2),
                     tap(
                       c.visible ? LucideIcons.eye : LucideIcons.eyeOff,
@@ -1229,8 +1335,13 @@ class ChartIndicatorLegend extends StatelessWidget {
     );
   }
 
-  /// The colour of an indicator's [j]th value: its line's colour.
-  static Color _valueColor(IndicatorConfig c, int j) {
+  /// The colour of an indicator's [j]th value, [v]: its line's colour.
+  static Color _valueColor(IndicatorConfig c, int j, double v) {
+    if (c.kind == IndicatorKind.footprint) {
+      return j > 0
+          ? CandleInk.muted
+          : Color(v < 0 ? c.outsideColor : c.insideColor);
+    }
     // The readout's values in order, by the plot that draws each.
     final ids = switch (c.kind) {
       IndicatorKind.ichimoku => const [
