@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.3.2:** the footprint's candles are white when they
+            **New in 3.3.3:** an eye button in the chart's drawing toolbar
+            hides all drawings and shows them again. To hide just one,
+            right-click it and pick Hide.
+
+            **3.3.2:** the footprint's candles are white when they
             closed up and black when they closed down, with black wicks,
             like the chart's own.
 

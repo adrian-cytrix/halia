@@ -52,6 +52,7 @@ class ChartDrawing extends Equatable {
     this.options = const {},
     this.style = const {},
     this.locked = false,
+    this.hidden = false,
   });
 
   final String id;
@@ -76,6 +77,9 @@ class ChartDrawing extends Equatable {
   /// It can't be moved, reshaped or deleted until it is unlocked.
   final bool locked;
 
+  /// It isn't drawn until the toolbar's eye button shows it again.
+  final bool hidden;
+
   /// Extend a line, rectangle or Fibonacci levels left or right, a
   /// rectangle's 50% line, and one colour for every Fibonacci level.
   static const knownOptions = {
@@ -86,7 +90,7 @@ class ChartDrawing extends Equatable {
   };
 
   /// The page's JSON form: `{id, kind, points: [{t, p}], color}`, with `opts`,
-  /// `style` and `locked` when set.
+  /// `style`, `locked` and `hidden` when set.
   Map<String, Object?> toJson() => {
     'id': id,
     'kind': kind.name,
@@ -97,6 +101,7 @@ class ChartDrawing extends Equatable {
     if (options.isNotEmpty) 'opts': {for (final o in options) o: true},
     if (style.isNotEmpty) 'style': style,
     if (locked) 'locked': true,
+    if (hidden) 'hidden': true,
   };
 
   /// Reads one drawing; null when it isn't one (an unknown kind, a missing
@@ -132,6 +137,7 @@ class ChartDrawing extends Equatable {
       },
       style: readStyle(json['style']),
       locked: json['locked'] == true,
+      hidden: json['hidden'] == true,
     );
   }
 
@@ -217,5 +223,14 @@ class ChartDrawing extends Equatable {
   static final _color = RegExp(r'^#[0-9A-Fa-f]{6}$');
 
   @override
-  List<Object?> get props => [id, kind, points, color, options, style, locked];
+  List<Object?> get props => [
+    id,
+    kind,
+    points,
+    color,
+    options,
+    style,
+    locked,
+    hidden,
+  ];
 }

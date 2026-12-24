@@ -127,7 +127,8 @@ Other platforms can be built from source (see *Getting started* below).
     their own values and colours), Text, Coordinates and Visibility per
     timeframe. Lock one from its right-click menu, or all of them with the
     padlock button, and they can't be moved, reshaped or deleted by
-    accident (3.2.2).
+    accident (3.2.2). The eye button hides all drawings and brings them
+    back, and Hide in the right-click menu hides just one (3.3.3).
   - **Measure tools** (3.2.2): the ruler button has Measure, a quick look
     that the next click puts away (Shift and click starts it too), and
     price, date, and date and price ranges that are saved like the other

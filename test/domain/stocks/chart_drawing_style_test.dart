@@ -59,6 +59,20 @@ void main() {
     );
   });
 
+  test('hiding is saved, and only a real one is read', () {
+    final shown = ChartDrawing.fromJson(drawing(null))!;
+    expect(shown.hidden, isFalse);
+    expect(shown.toJson().containsKey('hidden'), isFalse);
+    final d = ChartDrawing.fromJson({...drawing(null), 'hidden': true})!;
+    expect(d.hidden, isTrue);
+    expect(d, isNot(shown));
+    expect(ChartDrawing.fromJson(d.toJson()), d);
+    expect(
+      ChartDrawing.fromJson({...drawing(null), 'hidden': 1})!.hidden,
+      isFalse,
+    );
+  });
+
   test('keeps the settings dialog values and round-trips them', () {
     final style = {
       'width': 2,
