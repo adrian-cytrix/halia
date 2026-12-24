@@ -2226,7 +2226,7 @@
       const width = spacing * 0.94;
       const left = x - width / 2;
       // The candle moves to a strip on the left, so the numbers are clear.
-      const strip = Math.min(10, width * 0.14);
+      const strip = Math.min(10, Math.max(6, width * 0.14));
       const cells = left + strip + 2;
       const half = (left + width - cells) / 2;
       const high = y(candle.h);
@@ -2235,18 +2235,22 @@
       const from = Math.min(top, high) - 1;
       ctx.fillRect(left, from, width, Math.max(bottom, low) + 1 - from);
 
-      const mid = left + strip / 2;
-      const color = candle.c >= candle.o ? d.buyColor : d.sellColor;
-      ctx.strokeStyle = color;
-      ctx.lineWidth = 1;
-      ctx.beginPath();
-      ctx.moveTo(mid, high);
-      ctx.lineTo(mid, low);
-      ctx.stroke();
-      ctx.fillStyle = color;
+      // Drawn as the chart's own candles are: black wicks, and a body that is
+      // white when it closed up and black when it closed down.
+      const body = Math.round(strip * 0.8) | 1; // odd, so the wick is sharp
+      const bodyLeft = Math.round(left + (strip - body) / 2);
+      const mid = bodyLeft + body / 2;
       const open = y(candle.o);
       const close = y(candle.c);
-      ctx.fillRect(mid - strip * 0.35, Math.min(open, close), strip * 0.7, Math.max(1, Math.abs(open - close)));
+      const bodyTop = Math.min(open, close);
+      const bodyHeight = Math.max(1, Math.abs(open - close));
+      ctx.fillStyle = ink;
+      ctx.fillRect(mid - 0.5, high, 1, low - high);
+      ctx.fillRect(bodyLeft, bodyTop, body, bodyHeight);
+      if (candle.c >= candle.o && bodyHeight > 2) {
+        ctx.fillStyle = paper;
+        ctx.fillRect(bodyLeft + 1, bodyTop + 1, body - 2, bodyHeight - 2);
+      }
 
       let most = 0;
       for (let i = 0; i < rows; i++) most = Math.max(most, b.s[i], b.b[i]);
