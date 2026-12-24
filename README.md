@@ -91,7 +91,9 @@ Other platforms can be built from source (see *Getting started* below).
   - **Volume Footprint** and **Cumulative Volume Delta** (3.3.1, under
     Orderflow): the footprint shows selling and buying at each price inside
     every candle, its most traded price, imbalances, delta and volume; zoom
-    in to read it. Cumulative delta adds up buying less selling, and can
+    in to read it. The candle beside the numbers is white when it closed
+    up and black when it closed down, with black wicks (3.3.2). Cumulative
+    delta adds up buying less selling, and can
     start over each day, week or month. They show on a coin's 1-hour chart
     and a stock's weekly chart. Both are estimates read from shorter
     candles (5-minute ones for coins, unless you pick others, and daily

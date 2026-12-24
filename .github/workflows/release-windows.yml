@@ -92,7 +92,11 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.3.1:** Volume Footprint and Cumulative Volume Delta,
+            **New in 3.3.2:** the footprint's candles are white when they
+            closed up and black when they closed down, with black wicks,
+            like the chart's own.
+
+            **3.3.1:** Volume Footprint and Cumulative Volume Delta,
             under Indicators > Orderflow. The footprint shows selling and
             buying at each price inside every candle, with its delta and
             volume. They show on a coin's 1-hour chart and a stock's weekly
