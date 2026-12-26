@@ -3,8 +3,8 @@
 Halia is a personal finance app for desktop and mobile, built with Flutter.
 It tracks where your money comes from and where it goes, what you owe, what
 you own and how your PSE stocks are doing. It also checks your bank accounts
-against their statements and charts PSE stocks and crypto. Your records stay
-on your device.
+against their statements, keeps your ipon challenge, and charts PSE stocks and
+crypto. Your records stay on your device.
 
 [![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/dreitoledana)
 
@@ -52,15 +52,19 @@ Other platforms can be built from source (see *Getting started* below).
   ChatGPT or Gemini reads harder receipts too and also picks one of your
   categories. Either way you check the fields before saving.
 - **Budgets** by category over a date range, with what's spent and what's left.
-- **Ipon challenge** (3.4.0): put a little aside and tick it off on the
-  month's calendar. You choose how often (every day, every week, every 2
-  weeks, twice a month or every month), the smallest amount and the
-  difference between amounts, the dates (any year, up to five years) and the
-  order: going up, going down, small and big (₱1, ₱365, ₱2, ₱364), drawn,
-  amounts you pick, or the same amount. ₱1 to ₱365 over a year comes to
-  ₱66,795. Connect it to two accounts on Wallet and each tick is a transfer
-  (clearing it moves the money back). A transfer you make to the piggy bank
-  account yourself ticks the boxes it covers. Or let it only keep count.
+- **Ipon challenge** (3.4.0, Wallet > Ipon challenge): put a little aside
+  and tick it off on the month's calendar. ₱1 to ₱365 over a year comes to
+  ₱66,795.
+  - **Your own plan**: every day, every week, every 2 weeks, twice a month or
+    every month, for any year or dates up to five years. Set the smallest
+    amount and the difference between amounts.
+  - **Order**: going up, going down, small and big (₱1, ₱365, ₱2, ₱364),
+    drawn, amounts you pick, or the same amount each time.
+  - **Connected to Wallet**: choose where the money comes from and where you
+    keep it, and each tick is a transfer; clearing it moves the money back. A
+    transfer you make to that account yourself ticks the box of the same
+    amount, or the oldest open boxes that add up to it. Unconnected, it only
+    keeps count.
 - **Loans** you owe: borrowing and repayments move your account balances
   without counting as income or expenses. A loan can have a monthly payment,
   a due day and a first payment date. Bills a lender pays directly are added
@@ -209,6 +213,14 @@ records in Halia, with what matches, what is missing and the difference left
 to explain (sample data).
 
 <img src="docs/screenshots/bank-reconcile.png" alt="Reconcile page with a PDF statement matched to records" width="620">
+
+**Ipon challenge** (3.4.0): a weekly challenge that starts at ₱50 and adds
+₱50 each week, with missed days in red, and the form where you set up your own
+(sample data).
+
+| Challenge | New challenge |
+| --- | --- |
+| <img src="docs/screenshots/ipon-challenge.png" alt="Weekly ipon challenge with its calendar and monthly totals" width="620"> | <img src="docs/screenshots/ipon-choices.png" alt="New ipon challenge form: how often, order, amounts and dates" width="240"> |
 
 **Heatmaps**: the PSE by sector (2.8.12) and the most traded coins on Bitget
 (3.1.0).
