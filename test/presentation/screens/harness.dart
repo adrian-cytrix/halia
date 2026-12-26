@@ -28,6 +28,7 @@ import 'package:halia/presentation/bloc/income/income_category_bloc.dart';
 import 'package:halia/presentation/bloc/loan/loan_bloc.dart';
 import 'package:halia/presentation/bloc/mcp/mcp_server_cubit.dart';
 import 'package:halia/presentation/bloc/receipt/receipt_scan_cubit.dart';
+import 'package:halia/presentation/bloc/savings/savings_bloc.dart';
 import 'package:halia/presentation/bloc/session/session_cubit.dart';
 import 'package:halia/presentation/bloc/settings/settings_bloc.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_bloc.dart';
@@ -70,6 +71,9 @@ class MockTransferBloc extends MockBloc<TransferEvent, TransferState>
 
 class MockAssetBloc extends MockBloc<AssetEvent, AssetState>
     implements AssetBloc {}
+
+class MockSavingsBloc extends MockBloc<SavingsEvent, SavingsState>
+    implements SavingsBloc {}
 
 class MockAttachmentBloc extends MockBloc<AttachmentEvent, AttachmentState>
     implements AttachmentBloc {}
@@ -192,6 +196,7 @@ class Harness {
   final transfers = MockTransferBloc();
   final loans = MockLoanBloc();
   final assets = MockAssetBloc();
+  final ipon = MockSavingsBloc();
   final attachments = MockAttachmentBloc();
   final assistant = MockAssistantBloc();
   final mcp = MockMcpServerCubit();
@@ -210,6 +215,7 @@ class Harness {
     registerFallbackValue(const LoadTransfers());
     registerFallbackValue(const LoadLoans());
     registerFallbackValue(const LoadAssets());
+    registerFallbackValue(const LoadSavings());
     registerFallbackValue(const LoadAttachments());
     registerFallbackValue(const AssistantStarted());
   }
@@ -228,6 +234,7 @@ class Harness {
     when(() => transfers.state).thenReturn(TransferLoaded([toSavings]));
     when(() => loans.state).thenReturn(LoanLoaded([gemma, sam]));
     when(() => assets.state).thenReturn(AssetLoaded([laptop]));
+    when(() => ipon.state).thenReturn(const SavingsLoaded([]));
     when(() => attachments.state).thenReturn(AttachmentLoaded([lunchReceipt]));
     when(() => assistant.state).thenReturn(const AssistantState(loaded: true));
     when(() => mcp.state).thenReturn(const McpServerState(loaded: true));
@@ -268,6 +275,7 @@ class Harness {
           BlocProvider<TransferBloc>.value(value: transfers),
           BlocProvider<LoanBloc>.value(value: loans),
           BlocProvider<AssetBloc>.value(value: assets),
+          BlocProvider<SavingsBloc>.value(value: ipon),
           BlocProvider<AttachmentBloc>.value(value: attachments),
           BlocProvider<AssistantBloc>.value(value: assistant),
           BlocProvider<McpServerCubit>.value(value: mcp),

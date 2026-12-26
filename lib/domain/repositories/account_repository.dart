@@ -40,6 +40,7 @@ abstract class AccountRepository {
   /// transaction. Fails if the receiving account no longer has the money.
   /// A transfer recovered from before transfers were recorded
   /// ([Transfer.isRecovered]) is only removed: its money was never part of
-  /// what this app moved, so no balance changes.
+  /// what this app moved, so no balance changes. Deleting one made by an
+  /// ipon challenge also clears its box there.
   Future<void> deleteTransfer(String transferId);
 }

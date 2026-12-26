@@ -2,7 +2,7 @@
 // Run `npm run gen-schema` after changing a Cocoon *Doc model.
 
 /** The app's Cocoon schema version this server was generated from. */
-export const schemaVersion = 13;
+export const schemaVersion = 14;
 
 /** Model class name -> { path, fields: { name: { number, type } } }. */
 export const collections = {
@@ -462,6 +462,84 @@ export const collections = {
       },
       "updatedAt": {
         "number": 8,
+        "type": "DateTime"
+      }
+    }
+  },
+  "SavingsChallengeDoc": {
+    "path": "savings_challenges",
+    "fields": {
+      "name": {
+        "number": 1,
+        "type": "String"
+      },
+      "method": {
+        "number": 2,
+        "type": "enum:SavingsMethod"
+      },
+      "currency": {
+        "number": 3,
+        "type": "String"
+      },
+      "startOn": {
+        "number": 4,
+        "type": "int"
+      },
+      "endOn": {
+        "number": 5,
+        "type": "int"
+      },
+      "dailyMinor": {
+        "number": 6,
+        "type": "int"
+      },
+      "seed": {
+        "number": 7,
+        "type": "int"
+      },
+      "fromAccountId": {
+        "number": 8,
+        "type": "String"
+      },
+      "toAccountId": {
+        "number": 9,
+        "type": "String"
+      },
+      "createdAt": {
+        "number": 10,
+        "type": "DateTime"
+      },
+      "updatedAt": {
+        "number": 11,
+        "type": "DateTime"
+      }
+    }
+  },
+  "SavingsTickDoc": {
+    "path": "savings_ticks",
+    "fields": {
+      "challengeId": {
+        "number": 1,
+        "type": "String"
+      },
+      "slot": {
+        "number": 2,
+        "type": "int"
+      },
+      "amountMinor": {
+        "number": 3,
+        "type": "int"
+      },
+      "currency": {
+        "number": 4,
+        "type": "String"
+      },
+      "moved": {
+        "number": 5,
+        "type": "bool"
+      },
+      "createdAt": {
+        "number": 6,
         "type": "DateTime"
       }
     }

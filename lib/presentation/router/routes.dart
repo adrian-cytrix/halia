@@ -39,6 +39,10 @@ enum Routes {
   editAsset('/assets/:assetId/edit'),
   sellAsset('/assets/:assetId/sell'),
 
+  addIpon('/ipon/new'),
+  iponChallenge('/ipon/:challengeId'),
+  editIpon('/ipon/:challengeId/edit'),
+
   analytics('/analytics'),
   assistant('/assistant'),
   assistantSettings('/assistant/settings'),

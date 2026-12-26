@@ -40,6 +40,8 @@ class UserDatabase {
     attachments,
     reconciliations,
     cleared_entries,
+    savings_challenges,
+    savings_ticks,
   ];
 
   static const fileName = 'halia.cocoon';
