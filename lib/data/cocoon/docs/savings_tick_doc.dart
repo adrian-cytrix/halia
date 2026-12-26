@@ -9,6 +9,7 @@ part 'savings_tick_doc.cocoon.dart';
 @Collection('savings_ticks')
 @Index(['challengeId'])
 @Index(['createdAt'])
+@Index(['transferId'])
 class SavingsTickDoc {
   const SavingsTickDoc({
     required this.challengeId,
@@ -16,6 +17,7 @@ class SavingsTickDoc {
     required this.amountMinor,
     required this.currency,
     this.moved = false,
+    this.transferId = '',
     required this.createdAt,
   });
 
@@ -32,5 +34,9 @@ class SavingsTickDoc {
 
   /// Whether ticking it recorded a transfer.
   final bool moved;
+
+  /// The transfer made in Wallet that ticked it, or empty. That transfer is
+  /// the user's own: clearing the box leaves it alone.
+  final String transferId;
   final DateTime createdAt;
 }

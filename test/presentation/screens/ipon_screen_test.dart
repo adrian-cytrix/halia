@@ -162,6 +162,56 @@ void main() {
     expect(c.endOn, DateTime(c.startOn.year, 12, 31));
   });
 
+  testWidgets('amount, step and year are the user\'s own', (tester) async {
+    final h = Harness();
+    await h.pump(tester);
+    await h.push(tester, Routes.addIpon.name);
+    expect(find.text('Ipon challenge'), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('ipon-amount')), '50');
+    await tester.enterText(find.byKey(const ValueKey('ipon-step')), '25.50');
+    await tester.pump();
+    expect(find.text('₱50, ₱75.50, ₱101, ₱126.50…'), findsOneWidget);
+    await tester.tap(find.text('${today.year + 2}'));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(find.byType(MinimalSwitch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byType(MinimalSwitch));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Start challenge'));
+    await tester.pumpAndSettle();
+    final c =
+        (verify(() => h.ipon.add(captureAny())).captured.single
+                as SaveChallenge)
+            .challenge;
+    expect(c.planned(2), php('75.50'));
+    expect(c.startOn, DateTime(today.year + 2));
+    expect(c.endOn, DateTime(today.year + 2, 12, 31));
+  });
+
+  testWidgets('a weekly challenge has boxes on its own days only', (
+    tester,
+  ) async {
+    await open(
+      tester,
+      SavingsChallenge(
+        id: 'c1',
+        name: 'Weekly',
+        method: SavingsMethod.up,
+        currency: Currency.php,
+        frequency: SavingsFrequency.weekly,
+        amount: php('50'),
+        step: php('50'),
+        startOn: DateTime(year),
+        endOn: DateTime(year, 12, 31),
+      ),
+    );
+    for (final v in ['₱50', '₱100', '₱150', '₱200', '₱250']) {
+      expect(find.text(v), findsOneWidget);
+    }
+    expect(find.text('₱300'), findsNothing);
+    expect(find.text('0 of 53 times'), findsOneWidget);
+  });
+
   testWidgets('without Wallet it only keeps count', (tester) async {
     final h = Harness();
     await h.pump(tester);
@@ -188,7 +238,8 @@ void main() {
       Routes.editIpon.name,
       pathParameters: {'challengeId': 'c1'},
     );
-    expect(find.text('How to save'), findsNothing);
+    expect(find.text('Order'), findsNothing);
+    expect(find.text('How often'), findsNothing);
     expect(find.textContaining('fixed once a box is ticked'), findsOneWidget);
   });
 }

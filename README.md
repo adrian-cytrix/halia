@@ -52,12 +52,15 @@ Other platforms can be built from source (see *Getting started* below).
   ChatGPT or Gemini reads harder receipts too and also picks one of your
   categories. Either way you check the fields before saving.
 - **Budgets** by category over a date range, with what's spent and what's left.
-- **Ipon challenge** (3.4.0): put a little aside each day and tick it off
-  on the month's calendar. Going up from ₱1 to ₱365, going down, drawn,
-  in pairs, amounts you pick, or the same amount a day; a full year from
-  ₱1 to ₱365 comes to ₱66,795. Connect it to two accounts on Wallet and
-  each tick is a transfer (clearing it moves the money back), or let it
-  only keep count.
+- **Ipon challenge** (3.4.0): put a little aside and tick it off on the
+  month's calendar. You choose how often (every day, every week, every 2
+  weeks, twice a month or every month), the smallest amount and the
+  difference between amounts, the dates (any year, up to five years) and the
+  order: going up, going down, small and big (₱1, ₱365, ₱2, ₱364), drawn,
+  amounts you pick, or the same amount. ₱1 to ₱365 over a year comes to
+  ₱66,795. Connect it to two accounts on Wallet and each tick is a transfer
+  (clearing it moves the money back). A transfer you make to the piggy bank
+  account yourself ticks the boxes it covers. Or let it only keep count.
 - **Loans** you owe: borrowing and repayments move your account balances
   without counting as income or expenses. A loan can have a monthly payment,
   a due day and a first payment date. Bills a lender pays directly are added

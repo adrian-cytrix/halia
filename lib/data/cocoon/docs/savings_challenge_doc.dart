@@ -17,7 +17,9 @@ class SavingsChallengeDoc {
     required this.currency,
     required this.startOn,
     required this.endOn,
-    this.dailyMinor = 0,
+    this.frequency = SavingsFrequency.daily,
+    this.amountMinor = 0,
+    this.stepMinor = 0,
     this.seed = 0,
     this.fromAccountId = '',
     this.toAccountId = '',
@@ -35,8 +37,13 @@ class SavingsChallengeDoc {
   final int startOn;
   final int endOn;
 
-  /// Each day's amount in minor units of [currency], for a fixed challenge.
-  final int dailyMinor;
+  final SavingsFrequency frequency;
+
+  /// The smallest amount, or every amount of a fixed challenge, and what
+  /// each one adds to the one below; minor units of [currency]. 0 in a
+  /// challenge from schema v14, which always counted 1, 2, 3.
+  final int amountMinor;
+  final int stepMinor;
 
   /// Fixes the order of a drawn challenge.
   final int seed;

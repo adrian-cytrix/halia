@@ -18,9 +18,13 @@ extension SavingsChallengeDocToDomain on DocSnapshot<SavingsChallengeDoc> {
       currency: currency,
       startOn: _day(data.startOn),
       endOn: _day(data.endOn),
-      daily: data.method == SavingsMethod.fixed
-          ? Money.fromMinor(data.dailyMinor, currency)
-          : null,
+      frequency: data.frequency,
+      amount: data.amountMinor == 0
+          ? null
+          : Money.fromMinor(data.amountMinor, currency),
+      step: data.stepMinor == 0
+          ? null
+          : Money.fromMinor(data.stepMinor, currency),
       seed: data.seed,
       fromAccountId: data.fromAccountId,
       toAccountId: data.toAccountId,
@@ -44,7 +48,9 @@ extension SavingsChallengeToDoc on SavingsChallenge {
         currency: currency.code,
         startOn: localYyyymmdd(startOn),
         endOn: localYyyymmdd(endOn),
-        dailyMinor: method == SavingsMethod.fixed ? daily?.minor ?? 0 : 0,
+        frequency: frequency,
+        amountMinor: amount.minor,
+        stepMinor: step.minor,
         seed: seed,
         fromAccountId: fromAccountId,
         toAccountId: toAccountId,

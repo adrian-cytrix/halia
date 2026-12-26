@@ -6,7 +6,6 @@ import 'package:minimal_ui/minimal_ui.dart';
 
 import '../../domain/models/savings_challenge.dart';
 import '../bloc/savings/savings_bloc.dart';
-import '../format/money_formatter.dart';
 import '../icons.dart';
 import '../router/routes.dart';
 import '../widgets/ipon_boxes.dart';
@@ -17,14 +16,30 @@ String savingsMethodLabel(SavingsMethod m) => switch (m) {
   SavingsMethod.up => 'Going up (paakyat)',
   SavingsMethod.down => 'Going down (pababa)',
   SavingsMethod.draw => 'Drawn (bunutan)',
-  SavingsMethod.pairs => 'Pairs (magkapares)',
+  SavingsMethod.pairs => 'Small and big (magkapares)',
   SavingsMethod.pick => 'You pick (ikaw ang pumili)',
-  SavingsMethod.fixed => 'Same amount a day',
+  SavingsMethod.fixed => 'Same amount',
 };
 
-/// "8 of 365 days", or boxes when they aren't tied to days.
-String _progress(SavingsChallenge c) =>
-    '${c.ticks.length} of ${c.slots} ${c.byDay ? 'days' : 'amounts'}';
+String savingsFrequencyLabel(SavingsFrequency f) => switch (f) {
+  SavingsFrequency.daily => 'Every day',
+  SavingsFrequency.weekly => 'Every week',
+  SavingsFrequency.everyTwoWeeks => 'Every 2 weeks',
+  SavingsFrequency.twiceMonthly => 'Twice a month',
+  SavingsFrequency.monthly => 'Every month',
+};
+
+/// "8 of 31 days", "2 of 4 times".
+String _of(SavingsChallenge c, int ticked, int all) {
+  final what = !c.byDay
+      ? 'amounts'
+      : c.frequency == SavingsFrequency.daily
+      ? 'days'
+      : 'times';
+  return '$ticked of $all $what';
+}
+
+String _progress(SavingsChallenge c) => _of(c, c.ticks.length, c.slots);
 
 void _openChallenge(BuildContext context, SavingsChallenge c) =>
     context.pushNamed(
@@ -32,18 +47,20 @@ void _openChallenge(BuildContext context, SavingsChallenge c) =>
       pathParameters: {'challengeId': c.id},
     );
 
-/// What a challenge asks for today, in a few words.
+/// What a challenge asks for today, or next, in a few words.
 String _todayLine(BuildContext context, SavingsChallenge c, DateTime today) {
   if (c.isDone) return 'Finished';
   if (!c.byDay) return 'Pick any amount left';
   final slot = c.slotOn(today);
-  if (slot == null) {
-    return today.isBefore(c.startOn)
-        ? 'Starts ${formatDay(c.startOn)}'
-        : 'Ended ${formatDay(c.endOn)}';
+  if (slot != null) {
+    return c.ticks.containsKey(slot)
+        ? 'Today done'
+        : 'Today: ${context.amount(c.planned(slot))}';
   }
-  final amount = context.amount(c.planned(slot));
-  return c.ticks.containsKey(slot) ? 'Today done' : 'Today: $amount';
+  final next = c.nextSlot(today);
+  return next == null
+      ? 'Ended ${formatDay(c.endOn)}'
+      : '${formatDay(c.dayOf(next))}: ${context.amount(c.planned(next))}';
 }
 
 /// Rows of challenges, each with today's amount and what is saved.
@@ -96,6 +113,7 @@ class IponChallengeScreen extends HookWidget {
     }
     final today = DateTime.now();
     final todaySlot = c.byDay ? c.slotOn(today) : null;
+    final next = c.nextSlot(today);
 
     void toggle(int slot) => context.read<SavingsBloc>().add(
       TickSavings(c.id, slot, ticked: !c.ticks.containsKey(slot)),
@@ -126,7 +144,7 @@ class IponChallengeScreen extends HookWidget {
       topBar: MinimalAppBar(
         title: c.name,
         subtitle: c.method == SavingsMethod.fixed
-            ? '${MoneyFormatter.format(c.planned(1))} a day'
+            ? '${shortAmount(c.amount)} ${savingsFrequencyLabel(c.frequency).toLowerCase()}'
             // Without the Filipino word, to fit a phone.
             : savingsMethodLabel(c.method).split(' (').first,
         actions: [
@@ -155,12 +173,14 @@ class IponChallengeScreen extends HookWidget {
               MinimalStat(label: 'Left', value: context.amount(c.left)),
               if (c.byDay)
                 MinimalStat(
-                  label: 'Today',
-                  value: todaySlot == null
-                      ? 'None'
-                      : c.ticks.containsKey(todaySlot)
-                      ? 'Done'
-                      : context.amount(c.planned(todaySlot)),
+                  label: todaySlot != null || next == null
+                      ? 'Today'
+                      : 'Next, ${formatDay(c.dayOf(next))}',
+                  value: switch (todaySlot ?? next) {
+                    null => 'None',
+                    final s when c.ticks.containsKey(s) => 'Done',
+                    final s => context.amount(c.planned(s)),
+                  },
                 )
               else
                 MinimalStat(
@@ -184,7 +204,7 @@ class IponChallengeScreen extends HookWidget {
             _Calendar(
               c,
               index: picked.value ?? _currentMonth(c, today),
-              today: todaySlot,
+              today: today,
               onMonth: (i) => picked.value = i,
               onToggle: toggle,
             )
@@ -204,7 +224,7 @@ class IponChallengeScreen extends HookWidget {
   static int _currentMonth(SavingsChallenge c, DateTime today) {
     if (today.isBefore(c.startOn)) return 0;
     final i = c.months.indexWhere(
-      (m) => m.month.year == today.year && m.month.month == today.month,
+      (m) => !m.month.isBefore(DateTime(today.year, today.month)),
     );
     return i < 0 ? c.months.length - 1 : i;
   }
@@ -263,7 +283,7 @@ class _Calendar extends StatelessWidget {
 
   final SavingsChallenge challenge;
   final int index;
-  final int? today;
+  final DateTime today;
   final ValueChanged<int> onMonth;
   final ValueChanged<int> onToggle;
 
@@ -276,7 +296,7 @@ class _Calendar extends StatelessWidget {
     final months = c.months;
     final m = months[index];
     final t = context.minimalTheme;
-    final days = m.lastSlot - m.firstSlot + 1;
+    final count = m.lastSlot - m.firstSlot + 1;
 
     final calendar = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -293,7 +313,7 @@ class _Calendar extends StatelessWidget {
                     Text(
                       '${context.amount(m.saved)} of '
                       '${context.amount(m.target)} · '
-                      '${m.ticked} of $days days',
+                      '${_of(c, m.ticked, count)}',
                       style: t.text.caption,
                     ),
                   ],
@@ -335,7 +355,7 @@ class _Calendar extends StatelessWidget {
             MinimalColumn('Month'),
             MinimalColumn('Target', numeric: true),
             MinimalColumn('Saved', numeric: true),
-            MinimalColumn('Days', numeric: true),
+            MinimalColumn('Done', numeric: true),
           ],
           rows: [
             for (final (i, x) in months.indexed)

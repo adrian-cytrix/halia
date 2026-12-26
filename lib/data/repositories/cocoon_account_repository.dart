@@ -11,11 +11,13 @@ import '../../domain/repositories/account_repository.dart';
 import '../cocoon/docs/account_doc.dart';
 import '../cocoon/docs/cleared_entry_doc.dart';
 import '../cocoon/docs/reconciliation_doc.dart';
+import '../cocoon/docs/savings_challenge_doc.dart';
 import '../cocoon/docs/savings_tick_doc.dart';
 import '../cocoon/docs/transfer_doc.dart';
 import '../core/storage_guard.dart';
 import '../mappers/account_mapper.dart';
 import '../mappers/date_mapping.dart';
+import '../mappers/savings_mapper.dart';
 import '../mappers/transfer_mapper.dart';
 import 'transfer_moves.dart';
 
@@ -29,6 +31,8 @@ final class CocoonAccountRepository implements AccountRepository {
 
   CollectionRef<AccountDoc> get _accounts => _db.collection(accounts);
   CollectionRef<TransferDoc> get _transfers => _db.collection(transfers);
+  CollectionRef<SavingsTickDoc> get _savingsTicks =>
+      _db.collection(savings_ticks);
 
   @override
   Stream<List<Account>> watchAccounts() => _accounts
@@ -99,21 +103,62 @@ final class CocoonAccountRepository implements AccountRepository {
     if (!amount.isPositive) {
       throw const ValidationFailure('Enter an amount greater than zero.');
     }
-    return guardStorage(
-      'transfer',
-      () => _db.runTransaction((tx) async {
-        final now = _clock.now().toUtc();
-        final record = Transfer(
-          id: const Uuid().v4(),
-          fromAccountId: fromId,
-          toAccountId: toId,
-          amount: amount,
-          date: date ?? now,
-          note: note.trim(),
-        );
+    return guardStorage('transfer', () async {
+      final now = _clock.now().toUtc();
+      final record = Transfer(
+        id: const Uuid().v4(),
+        fromAccountId: fromId,
+        toAccountId: toId,
+        amount: amount,
+        date: date ?? now,
+        note: note.trim(),
+      );
+      final ticks = await _ticksFor(record, now);
+      await _db.runTransaction((tx) async {
         await recordTransfer(_db, tx, record, now: now);
-      }),
-    );
+        for (final (ref, tick) in ticks) {
+          if (await tx.get(ref) == null) await tx.set(ref, tick);
+        }
+      });
+    });
+  }
+
+  /// The ipon boxes that [t] fills, in the oldest challenge kept in its
+  /// receiving account that has any. Only one: the money is counted once.
+  Future<List<(DocRef<SavingsTickDoc>, SavingsTickDoc)>> _ticksFor(
+    Transfer t,
+    DateTime now,
+  ) async {
+    final found = await _db
+        .collection(savings_challenges)
+        .orderBy(SavingsChallengeDoc$.startOn, descending: true)
+        .get();
+    for (final snap in found.docs.reversed) {
+      if (snap.data.toAccountId != t.toAccountId) continue;
+      final ticked = await _savingsTicks
+          .where(SavingsTickDoc$.challengeId.isEqualTo(snap.id))
+          .get();
+      final c = snap.toDomain({
+        for (final s in ticked.docs) s.data.slot: s.data.toDomain(),
+      });
+      final slots = c.coveredBy(t.amount, t.date.toLocal());
+      if (slots.isEmpty) continue;
+      return [
+        for (final slot in slots)
+          (
+            _savingsTicks.doc('${c.id}-$slot'),
+            SavingsTickDoc(
+              challengeId: c.id,
+              slot: slot,
+              amountMinor: c.planned(slot).minor,
+              currency: c.currency.code,
+              transferId: t.id,
+              createdAt: now,
+            ),
+          ),
+      ];
+    }
+    return const [];
   }
 
   @override
@@ -147,25 +192,31 @@ final class CocoonAccountRepository implements AccountRepository {
   );
 
   @override
-  Future<void> deleteTransfer(String transferId) => guardStorage(
-    'deleteTransfer',
-    () => _db.runTransaction((tx) async {
-      final ref = _transfers.doc(transferId);
-      final t = await tx.get(ref);
-      if (t == null) throw const NotFoundFailure('transfer');
-      if (transferId.startsWith(Transfer.recoveredPrefix)) {
-        await tx.delete(ref);
-        return;
-      }
-      await undoTransfer(_db, tx, t, now: _clock.now().toUtc());
-      // Its box in an ipon challenge opens again.
-      if (transferId.startsWith(Transfer.savingsPrefix)) {
-        await tx.delete(
-          _db
-              .collection(savings_ticks)
-              .doc(transferId.substring(Transfer.savingsPrefix.length)),
-        );
-      }
-    }),
-  );
+  Future<void> deleteTransfer(String transferId) =>
+      guardStorage('deleteTransfer', () async {
+        final ticked = await _savingsTicks
+            .where(SavingsTickDoc$.transferId.isEqualTo(transferId))
+            .get();
+        await _db.runTransaction((tx) async {
+          final ref = _transfers.doc(transferId);
+          final t = await tx.get(ref);
+          if (t == null) throw const NotFoundFailure('transfer');
+          if (transferId.startsWith(Transfer.recoveredPrefix)) {
+            await tx.delete(ref);
+            return;
+          }
+          await undoTransfer(_db, tx, t, now: _clock.now().toUtc());
+          // Its boxes in an ipon challenge open again.
+          for (final s in ticked.docs) {
+            await tx.delete(s.ref);
+          }
+          if (transferId.startsWith(Transfer.savingsPrefix)) {
+            await tx.delete(
+              _savingsTicks.doc(
+                transferId.substring(Transfer.savingsPrefix.length),
+              ),
+            );
+          }
+        });
+      });
 }
