@@ -2,7 +2,7 @@
 // Run `npm run gen-schema` after changing a Cocoon *Doc model.
 
 /** The app's Cocoon schema version this server was generated from. */
-export const schemaVersion = 14;
+export const schemaVersion = 15;
 
 /** Model class name -> { path, fields: { name: { number, type } } }. */
 export const collections = {
@@ -489,7 +489,7 @@ export const collections = {
         "number": 5,
         "type": "int"
       },
-      "dailyMinor": {
+      "amountMinor": {
         "number": 6,
         "type": "int"
       },
@@ -512,6 +512,14 @@ export const collections = {
       "updatedAt": {
         "number": 11,
         "type": "DateTime"
+      },
+      "frequency": {
+        "number": 12,
+        "type": "enum:SavingsFrequency"
+      },
+      "stepMinor": {
+        "number": 13,
+        "type": "int"
       }
     }
   },
@@ -541,6 +549,10 @@ export const collections = {
       "createdAt": {
         "number": 6,
         "type": "DateTime"
+      },
+      "transferId": {
+        "number": 7,
+        "type": "String"
       }
     }
   },

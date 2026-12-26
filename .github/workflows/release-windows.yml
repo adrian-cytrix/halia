@@ -92,10 +92,12 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.4.0:** ipon challenge. Save a little each day and
-            tick it off on a calendar: going up, going down, drawn, pairs,
-            your own pick, or the same amount a day. Connect it to two
-            Wallet accounts and each tick moves the money. Your data is
+            **New in 3.4.0:** ipon challenge. Save a little at a time and
+            tick it off on a calendar. Choose the amounts, how often, the
+            dates, and the order: going up, going down, small and big,
+            drawn, your own pick, or the same amount. Connect it to two
+            Wallet accounts and each tick moves the money; a transfer to
+            your piggy bank account ticks the boxes it covers. Your data is
             upgraded on first start, and older versions can't open it
             afterwards.
 

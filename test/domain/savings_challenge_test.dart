@@ -9,7 +9,9 @@ void main() {
     SavingsMethod method, {
     DateTime? start,
     DateTime? end,
-    Money? daily,
+    Money? amount,
+    Money? step,
+    SavingsFrequency frequency = SavingsFrequency.daily,
     int seed = 7,
     Map<int, SavingsTick> ticks = const {},
   }) => SavingsChallenge(
@@ -19,7 +21,9 @@ void main() {
     currency: Currency.php,
     startOn: start ?? DateTime(2027),
     endOn: end ?? DateTime(2027, 12, 31),
-    daily: daily,
+    amount: amount,
+    step: step,
+    frequency: frequency,
     seed: seed,
     ticks: ticks,
   );
@@ -84,10 +88,101 @@ void main() {
     expect(of(SavingsMethod.draw, seed: 8).planned(1), isNot(amounts.first));
   });
 
-  test('the same amount a day', () {
-    final c = of(SavingsMethod.fixed, daily: m(20.5));
+  test('the same amount each time', () {
+    final c = of(SavingsMethod.fixed, amount: m(20.5));
     expect(c.target, m(7482.5));
     expect(c.months[1].target, m(574));
+  });
+
+  test('52 weeks from 50, 50 more each week', () {
+    final c = of(
+      SavingsMethod.up,
+      frequency: SavingsFrequency.weekly,
+      end: DateTime(2027, 12, 30),
+      amount: m(50),
+      step: m(50),
+    );
+    expect(c.slots, 52);
+    expect([c.planned(1), c.planned(2), c.planned(52)], [50, 100, 2600].map(m));
+    expect(c.target, m(68900));
+    expect(c.dayOf(2), DateTime(2027, 1, 8));
+    expect(c.slotOn(DateTime(2027, 1, 2)), isNull);
+  });
+
+  test('own amounts, small and big', () {
+    final c = of(
+      SavingsMethod.pairs,
+      frequency: SavingsFrequency.monthly,
+      amount: m(100),
+      step: m(20.5),
+    );
+    expect([
+      for (var s = 1; s <= 4; s++) c.planned(s),
+    ], [100, 325.5, 120.5, 305].map(m));
+  });
+
+  test('paydays and month ends', () {
+    List<DateTime> days(SavingsFrequency f, DateTime from, DateTime to) {
+      final c = of(SavingsMethod.up, frequency: f, start: from, end: to);
+      return [for (var s = 1; s <= c.slots; s++) c.dayOf(s)];
+    }
+
+    expect(
+      days(
+        SavingsFrequency.twiceMonthly,
+        DateTime(2027, 1, 20),
+        DateTime(2027, 3, 14),
+      ),
+      [DateTime(2027, 1, 31), DateTime(2027, 2, 15), DateTime(2027, 2, 28)],
+    );
+    expect(
+      days(SavingsFrequency.monthly, DateTime(2027, 1, 31), DateTime(2027, 4)),
+      [DateTime(2027, 1, 31), DateTime(2027, 2, 28), DateTime(2027, 3, 31)],
+    );
+    expect(
+      days(
+        SavingsFrequency.everyTwoWeeks,
+        DateTime(2027, 12, 20),
+        DateTime(2028, 1, 20),
+      ),
+      [DateTime(2027, 12, 20), DateTime(2028, 1, 3), DateTime(2028, 1, 17)],
+    );
+  });
+
+  test('can run over several years', () {
+    final c = of(SavingsMethod.up, end: DateTime(2028, 12, 31));
+    expect(c.slots, 731);
+    expect(c.months, hasLength(24));
+    expect(of(SavingsMethod.up, end: DateTime(2026)).slots, 0);
+  });
+
+  test('the next box skips ticked ones', () {
+    final c = of(
+      SavingsMethod.up,
+      frequency: SavingsFrequency.weekly,
+      ticks: {2: SavingsTick(amount: m(2))},
+    );
+    expect(c.nextSlot(DateTime(2026, 12, 26)), 1);
+    expect(c.nextSlot(DateTime(2027, 1, 2)), 3);
+    expect(c.nextSlot(DateTime(2028)), isNull);
+  });
+
+  test('money put aside covers the box of its amount', () {
+    final up = of(SavingsMethod.up, ticks: {1: SavingsTick(amount: m(1))});
+    expect(up.coveredBy(m(5), DateTime(2027, 1, 9)), [5]);
+    expect(up.coveredBy(m(9), DateTime(2027, 1, 9)), [9]);
+    expect(up.coveredBy(m(1), DateTime(2027, 1, 9)), isEmpty);
+    expect(up.coveredBy(m(5), DateTime(2026, 12, 31)), isEmpty);
+    expect(up.coveredBy(m(5.5), DateTime(2027, 1, 9)), isEmpty);
+
+    final same = of(SavingsMethod.fixed, amount: m(50));
+    expect(same.coveredBy(m(50), DateTime(2027, 1, 9)), [9]);
+    expect(same.coveredBy(m(150), DateTime(2027, 1, 9)), [1, 2, 3]);
+    expect(same.coveredBy(m(120), DateTime(2027, 1, 9)), isEmpty);
+
+    final pick = of(SavingsMethod.pick);
+    expect(pick.coveredBy(m(200), DateTime(2027, 1, 9)), [200]);
+    expect(pick.coveredBy(m(400), DateTime(2027, 1, 9)), isEmpty);
   });
 
   test('leap years and part years', () {

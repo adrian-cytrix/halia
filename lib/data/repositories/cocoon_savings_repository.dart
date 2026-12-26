@@ -54,14 +54,17 @@ final class CocoonSavingsRepository implements SavingsRepository {
     if (c.name.trim().isEmpty) {
       throw const ValidationFailure('Give the challenge a name.');
     }
-    if (c.slots < 1) {
+    if (c.days < 1) {
       throw const ValidationFailure('The last day must be after the first.');
     }
-    if (c.slots > SavingsChallenge.maxDays) {
-      throw const ValidationFailure('A challenge can last up to a year.');
+    if (c.days > SavingsChallenge.maxDays) {
+      throw const ValidationFailure('A challenge can last up to five years.');
     }
-    if (c.method == SavingsMethod.fixed && !(c.daily?.isPositive ?? false)) {
-      throw const ValidationFailure('Enter how much to save each day.');
+    if (c.slots < 1) {
+      throw const ValidationFailure('No saving day falls between those dates.');
+    }
+    if (!c.amount.isPositive || !c.step.isPositive) {
+      throw const ValidationFailure('Enter an amount greater than zero.');
     }
     if (c.fromAccountId.isEmpty != c.toAccountId.isEmpty) {
       throw const ValidationFailure('Choose both accounts.');
@@ -109,7 +112,10 @@ final class CocoonSavingsRepository implements SavingsRepository {
       a.currency == b.currency &&
       a.startOn == b.startOn &&
       a.endOn == b.endOn &&
-      a.dailyMinor == b.dailyMinor &&
+      a.frequency == b.frequency &&
+      // 0 is how schema v14 kept an amount of 1.
+      (a.amountMinor == 0 || a.amountMinor == b.amountMinor) &&
+      (a.stepMinor == 0 || a.stepMinor == b.stepMinor) &&
       a.seed == b.seed;
 
   @override
@@ -148,7 +154,11 @@ final class CocoonSavingsRepository implements SavingsRepository {
             toAccountId: c.toAccountId,
             amount: amount,
             date: _dateFor(c, slot, now),
-            note: c.byDay ? '${c.name}, day $slot' : c.name,
+            note: !c.byDay
+                ? c.name
+                : c.frequency == SavingsFrequency.daily
+                ? '${c.name}, day $slot'
+                : '${c.name}, $slot of ${c.slots}',
           ),
           now: now.toUtc(),
         );

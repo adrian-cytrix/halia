@@ -1,4 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
+import 'package:halia/data/cocoon/docs/docs.dart';
 import 'package:halia/data/repositories/cocoon_account_repository.dart';
 import 'package:halia/data/repositories/cocoon_savings_repository.dart';
 import 'package:halia/domain/clock.dart';
@@ -28,7 +29,10 @@ void main() {
   SavingsChallenge challenge({
     String name = 'Ipon 2027',
     SavingsMethod method = SavingsMethod.pairs,
-    Money? daily,
+    Money? amount,
+    Money? step,
+    SavingsFrequency frequency = SavingsFrequency.daily,
+    DateTime? start,
     String from = 'cash',
     String to = 'ipon',
     DateTime? end,
@@ -37,9 +41,11 @@ void main() {
     name: name,
     method: method,
     currency: Currency.php,
-    startOn: DateTime(2027),
+    startOn: start ?? DateTime(2027),
     endOn: end ?? DateTime(2027, 12, 31),
-    daily: daily,
+    amount: amount,
+    step: step,
+    frequency: frequency,
     seed: 42,
     fromAccountId: from,
     toAccountId: to,
@@ -62,7 +68,11 @@ void main() {
   tearDown(() => t.close());
 
   test('keeps the challenge as saved', () async {
-    final c = challenge(method: SavingsMethod.fixed, daily: m('20.50'));
+    final c = challenge(
+      frequency: SavingsFrequency.weekly,
+      amount: m('20.50'),
+      step: m('10'),
+    );
     await savings.saveChallenge(c);
     expect(await stored(), c);
   });
@@ -89,6 +99,48 @@ void main() {
     expect(moved.date, clock.now());
   });
 
+  test('a weekly tick moves its own amount', () async {
+    await savings.saveChallenge(
+      challenge(
+        method: SavingsMethod.up,
+        frequency: SavingsFrequency.weekly,
+        amount: m('50'),
+        step: m('50'),
+      ),
+    );
+    await savings.tick('c1', 2);
+    expect(await balances(), {'cash': m('900'), 'ipon': m('100')});
+    final moved = (await accounts.watchTransfers().first).single;
+    expect(moved.note, 'Ipon 2027, 2 of 53');
+    expect(moved.date, DateTime(2027, 1, 8, 12));
+  });
+
+  test('a challenge from schema v14 keeps counting 1, 2, 3', () async {
+    final now = clock.now().toUtc();
+    await t.db
+        .collection(savings_challenges)
+        .doc('c1')
+        .set(
+          SavingsChallengeDoc(
+            name: 'Ipon 2027',
+            method: SavingsMethod.up,
+            currency: 'PHP',
+            startOn: 20270101,
+            endOn: 20271231,
+            seed: 42,
+            createdAt: now,
+            updatedAt: now,
+          ),
+        );
+    final c = await stored();
+    expect([c.planned(1), c.planned(3)], [m('1'), m('3')]);
+    expect(c.frequency, SavingsFrequency.daily);
+    await savings.tick('c1', 1);
+    // Its zeros aren't read as a changed plan.
+    await savings.saveChallenge(challenge(name: 'New', method: c.method));
+    expect((await stored()).name, 'New');
+  });
+
   test('clearing a tick takes the transfer back', () async {
     await savings.saveChallenge(challenge());
     await savings.tick('c1', 2);
@@ -104,6 +156,56 @@ void main() {
     final id = (await accounts.watchTransfers().first).single.id;
     await accounts.deleteTransfer(id);
     expect(await balances(), {'cash': m('1000'), 'ipon': m('0')});
+    expect((await stored()).ticks, isEmpty);
+  });
+
+  test('a transfer to the piggy bank ticks what it covers', () async {
+    await savings.saveChallenge(
+      challenge(method: SavingsMethod.fixed, amount: m('50')),
+    );
+    Future<void> put(
+      String amount, {
+      String from = 'cash',
+      String to = 'ipon',
+    }) => accounts.transfer(fromId: from, toId: to, amount: m(amount));
+
+    await put('50');
+    expect((await stored()).ticks.keys, [9]);
+    await put('150');
+    expect((await stored()).ticks.keys, unorderedEquals([9, 1, 2, 3]));
+    // The money moved once, by the transfers themselves.
+    expect(await balances(), {'cash': m('800'), 'ipon': m('200')});
+    expect(await accounts.watchTransfers().first, hasLength(2));
+
+    await put('70');
+    await put('50', from: 'ipon', to: 'cash');
+    expect((await stored()).ticks, hasLength(4));
+  });
+
+  test('deleting that transfer clears its boxes; clearing a box keeps the '
+      'transfer', () async {
+    await savings.saveChallenge(
+      challenge(method: SavingsMethod.fixed, amount: m('50')),
+    );
+    await accounts.transfer(fromId: 'cash', toId: 'ipon', amount: m('150'));
+    await savings.untick('c1', 2);
+    expect((await stored()).ticks.keys, unorderedEquals([1, 3]));
+    expect(await balances(), {'cash': m('850'), 'ipon': m('150')});
+
+    final moved = (await accounts.watchTransfers().first).single;
+    await accounts.deleteTransfer(moved.id);
+    expect((await stored()).ticks, isEmpty);
+    expect(await balances(), {'cash': m('1000'), 'ipon': m('0')});
+  });
+
+  test('a refused transfer ticks nothing', () async {
+    await savings.saveChallenge(
+      challenge(method: SavingsMethod.fixed, amount: m('2000')),
+    );
+    await expectLater(
+      accounts.transfer(fromId: 'cash', toId: 'ipon', amount: m('2000')),
+      throwsA(isA<ValidationFailure>()),
+    );
     expect((await stored()).ticks, isEmpty);
   });
 
@@ -163,8 +265,13 @@ void main() {
       challenge(to: 'cash'),
       challenge(to: 'usd'),
       challenge(end: DateTime(2026, 12, 31)),
-      challenge(end: DateTime(2028, 12, 31)),
-      challenge(method: SavingsMethod.fixed),
+      challenge(end: DateTime(2032, 12, 31)),
+      challenge(amount: m('0')),
+      challenge(step: m('0')),
+      challenge(
+        frequency: SavingsFrequency.twiceMonthly,
+        end: DateTime(2027, 1, 14),
+      ),
     ]) {
       await expectLater(
         savings.saveChallenge(bad),

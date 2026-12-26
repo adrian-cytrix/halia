@@ -29,8 +29,7 @@ class IponMonthGrid extends StatelessWidget {
   final SavingsChallenge challenge;
   final SavingsMonth month;
 
-  /// Today's box, if it is in the challenge.
-  final int? today;
+  final DateTime today;
   final ValueChanged<int> onToggle;
 
   static const _weekdays = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
@@ -38,10 +37,9 @@ class IponMonthGrid extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final t = context.minimalTheme;
-    final first = challenge.dayOf(month.firstSlot);
     // Empty places before the first day; Sunday is 7 in Dart.
-    final lead = first.weekday % 7;
-    final count = month.lastSlot - month.firstSlot + 1;
+    final lead = month.month.weekday % 7;
+    final count = DateTime(month.month.year, month.month.month + 1, 0).day;
     final weeks = ((lead + count) / 7).ceil();
     return Column(
       children: [
@@ -75,15 +73,38 @@ class IponMonthGrid extends StatelessWidget {
 
   Widget _at(BuildContext context, int i, int count) {
     if (i < 0 || i >= count) return const SizedBox.shrink();
-    final slot = month.firstSlot + i;
-    final day = challenge.dayOf(slot);
+    final day = DateTime(month.month.year, month.month.month, i + 1);
+    final slot = challenge.slotOn(day);
+    if (slot == null) return _PlainDay(day.day);
     return _Box(
       challenge: challenge,
       slot: slot,
       corner: '${day.day}',
       label: formatDay(day),
-      today: slot == today,
+      today: slot == challenge.slotOn(today),
+      missed: day.isBefore(DateTime(today.year, today.month, today.day)),
       onToggle: onToggle,
+    );
+  }
+}
+
+/// A day with nothing to save.
+class _PlainDay extends StatelessWidget {
+  const _PlainDay(this.day);
+
+  final int day;
+
+  @override
+  Widget build(BuildContext context) {
+    final t = context.minimalTheme;
+    return Container(
+      height: _Box._height,
+      padding: const EdgeInsets.all(MinimalSpacing.s4),
+      child: Text(
+        '$day',
+        textScaler: TextScaler.noScaling,
+        style: t.text.caption.copyWith(color: t.colors.textTertiary),
+      ),
     );
   }
 }
@@ -117,7 +138,7 @@ class IponAmountGrid extends StatelessWidget {
               child: _Box(
                 challenge: challenge,
                 slot: slot,
-                label: 'Amount $slot',
+                label: 'Box $slot',
                 onToggle: onToggle,
               ),
             ),
@@ -135,6 +156,7 @@ class _Box extends StatelessWidget {
     required this.onToggle,
     this.corner,
     this.today = false,
+    this.missed = false,
   });
 
   final SavingsChallenge challenge;
@@ -142,6 +164,9 @@ class _Box extends StatelessWidget {
   final String label;
   final String? corner;
   final bool today;
+
+  /// Its day has passed; shown while it isn't ticked.
+  final bool missed;
   final ValueChanged<int> onToggle;
 
   static const _height = 56.0;
@@ -164,7 +189,9 @@ class _Box extends StatelessWidget {
     return MinimalPressable(
       onPressed: () => onToggle(slot),
       checked: ticked,
-      semanticLabel: '$label, $amount',
+      semanticLabel: !ticked && missed
+          ? '$label, $amount, missed'
+          : '$label, $amount',
       shape: shape,
       face: ticked ? t.colors.primary : null,
       ink: ticked ? ink : null,
@@ -186,7 +213,11 @@ class _Box extends StatelessWidget {
                       day,
                       textScaler: TextScaler.noScaling,
                       style: t.text.caption.copyWith(
-                        color: ticked ? ink : t.colors.mutedForeground,
+                        color: ticked
+                            ? ink
+                            : missed
+                            ? t.colors.destructive
+                            : t.colors.mutedForeground,
                       ),
                     ),
                   const Spacer(),
