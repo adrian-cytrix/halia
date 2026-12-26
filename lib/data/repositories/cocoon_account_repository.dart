@@ -11,11 +11,13 @@ import '../../domain/repositories/account_repository.dart';
 import '../cocoon/docs/account_doc.dart';
 import '../cocoon/docs/cleared_entry_doc.dart';
 import '../cocoon/docs/reconciliation_doc.dart';
+import '../cocoon/docs/savings_tick_doc.dart';
 import '../cocoon/docs/transfer_doc.dart';
 import '../core/storage_guard.dart';
 import '../mappers/account_mapper.dart';
 import '../mappers/date_mapping.dart';
 import '../mappers/transfer_mapper.dart';
+import 'transfer_moves.dart';
 
 @Scope('session')
 @LazySingleton(as: AccountRepository)
@@ -100,38 +102,7 @@ final class CocoonAccountRepository implements AccountRepository {
     return guardStorage(
       'transfer',
       () => _db.runTransaction((tx) async {
-        final fromRef = _accounts.doc(fromId);
-        final toRef = _accounts.doc(toId);
-        final snaps = await tx.getAll([fromRef, toRef]);
-        final from = snaps[0];
-        final to = snaps[1];
-        if (from == null || to == null) {
-          throw const NotFoundFailure('account');
-        }
-        final code = amount.currency.code;
-        if (from.data.currency != code || to.data.currency != code) {
-          throw const ValidationFailure(
-            'Both accounts must use the same currency as the amount.',
-          );
-        }
-        if (from.data.balanceMinor < amount.minor) {
-          throw const ValidationFailure('Insufficient funds.');
-        }
         final now = _clock.now().toUtc();
-        await tx.set(
-          fromRef,
-          from.data.copyWith(
-            balanceMinor: from.data.balanceMinor - amount.minor,
-            updatedAt: now,
-          ),
-        );
-        await tx.set(
-          toRef,
-          to.data.copyWith(
-            balanceMinor: to.data.balanceMinor + amount.minor,
-            updatedAt: now,
-          ),
-        );
         final record = Transfer(
           id: const Uuid().v4(),
           fromAccountId: fromId,
@@ -140,7 +111,7 @@ final class CocoonAccountRepository implements AccountRepository {
           date: date ?? now,
           note: note.trim(),
         );
-        await tx.set(_transfers.doc(record.id), record.toDoc(now: now));
+        await recordTransfer(_db, tx, record, now: now);
       }),
     );
   }
@@ -186,38 +157,15 @@ final class CocoonAccountRepository implements AccountRepository {
         await tx.delete(ref);
         return;
       }
-      final amount = t.data.amountMinor;
-      final now = _clock.now().toUtc();
-      final snaps = await tx.getAll([
-        _accounts.doc(t.data.fromAccountId),
-        _accounts.doc(t.data.toAccountId),
-      ]);
-      final from = snaps[0];
-      final to = snaps[1];
-      if (to != null) {
-        if (to.data.balanceMinor < amount) {
-          throw const ValidationFailure(
-            'The receiving account no longer has enough to undo this transfer.',
-          );
-        }
-        await tx.set(
-          to.ref,
-          to.data.copyWith(
-            balanceMinor: to.data.balanceMinor - amount,
-            updatedAt: now,
-          ),
+      await undoTransfer(_db, tx, t, now: _clock.now().toUtc());
+      // Its box in an ipon challenge opens again.
+      if (transferId.startsWith(Transfer.savingsPrefix)) {
+        await tx.delete(
+          _db
+              .collection(savings_ticks)
+              .doc(transferId.substring(Transfer.savingsPrefix.length)),
         );
       }
-      if (from != null) {
-        await tx.set(
-          from.ref,
-          from.data.copyWith(
-            balanceMinor: from.data.balanceMinor + amount,
-            updatedAt: now,
-          ),
-        );
-      }
-      await tx.delete(ref);
     }),
   );
 }

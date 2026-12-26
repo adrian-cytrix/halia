@@ -12,6 +12,7 @@ import '../icons.dart';
 import '../router/routes.dart';
 import '../theme/halia_theme.dart';
 import '../widgets/lookups.dart';
+import 'ipon_screen.dart';
 
 class WalletScreen extends StatelessWidget {
   const WalletScreen({super.key});
@@ -104,6 +105,7 @@ class WalletScreen extends StatelessWidget {
                   ),
               ],
             ),
+            const IponWalletSection(),
             const _AssetsLink(),
           ],
         ),

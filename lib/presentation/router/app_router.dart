@@ -29,6 +29,8 @@ import '../screens/edit_expense_screen.dart';
 import '../screens/edit_income_screen.dart';
 import '../screens/edit_transfer_screen.dart';
 import '../screens/history_screen.dart';
+import '../screens/ipon_form_screen.dart';
+import '../screens/ipon_screen.dart';
 import '../../domain/models/loan_entry.dart';
 import '../screens/link_loan_records_screen.dart';
 import '../screens/loan_entry_screen.dart';
@@ -178,6 +180,16 @@ GoRouter buildAppRouter({String initialLocation = '/dashboard'}) {
       page(
         Routes.sellAsset,
         (s) => AssetSaleScreen(assetId: s.pathParameters['assetId']!),
+      ),
+      page(Routes.addIpon, (_) => const IponFormScreen()),
+      page(
+        Routes.iponChallenge,
+        (s) =>
+            IponChallengeScreen(challengeId: s.pathParameters['challengeId']!),
+      ),
+      page(
+        Routes.editIpon,
+        (s) => IponFormScreen(challengeId: s.pathParameters['challengeId']),
       ),
       page(Routes.budgets, (_) => const BudgetsScreen()),
       page(Routes.addBudget, (_) => const AddBudgetScreen()),

@@ -10,6 +10,7 @@ import '../bloc/budget/budget_bloc.dart';
 import '../bloc/expense/expense_bloc.dart';
 import '../bloc/income/income_bloc.dart';
 import '../bloc/loan/loan_bloc.dart';
+import '../bloc/savings/savings_bloc.dart';
 import '../bloc/settings/settings_bloc.dart';
 import '../bloc/stocks/stocks_bloc.dart';
 import '../bloc/stocks/stocks_state.dart';
@@ -47,6 +48,9 @@ class FailureListener extends StatelessWidget {
         ),
         BlocListener<AssetBloc, AssetState>(
           listener: (c, s) => show(c, s is AssetLoaded ? s.failure : null),
+        ),
+        BlocListener<SavingsBloc, SavingsState>(
+          listener: (c, s) => show(c, s is SavingsLoaded ? s.failure : null),
         ),
         BlocListener<AttachmentBloc, AttachmentState>(
           listener: (c, s) => show(c, s is AttachmentLoaded ? s.failure : null),

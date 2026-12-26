@@ -92,7 +92,14 @@ jobs:
 
             Your data stays on your computer.
 
-            **New in 3.3.4:** undo and redo for chart drawings (buttons,
+            **New in 3.4.0:** ipon challenge. Save a little each day and
+            tick it off on a calendar: going up, going down, drawn, pairs,
+            your own pick, or the same amount a day. Connect it to two
+            Wallet accounts and each tick moves the money. Your data is
+            upgraded on first start, and older versions can't open it
+            afterwards.
+
+            **3.3.4:** undo and redo for chart drawings (buttons,
             Ctrl+Z and Ctrl+Y), and Copy, Paste and Duplicate (right-click,
             or Ctrl+C and Ctrl+V). The drawing toolbar now fits short charts,
             where the eye button was cut off, and right-clicking the chart

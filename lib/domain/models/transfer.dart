@@ -26,6 +26,10 @@ class Transfer extends Equatable {
   /// `RecoverPastTransfers`).
   static const recoveredPrefix = 'recovered-';
 
+  /// Id prefix of transfers made by ticking a box of an ipon challenge; the
+  /// rest of the id is the tick's.
+  static const savingsPrefix = 'ipon-';
+
   /// Made before transfers were recorded; listed for History only.
   bool get isRecovered => id.startsWith(recoveredPrefix);
 

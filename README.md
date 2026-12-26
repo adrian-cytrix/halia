@@ -52,6 +52,12 @@ Other platforms can be built from source (see *Getting started* below).
   ChatGPT or Gemini reads harder receipts too and also picks one of your
   categories. Either way you check the fields before saving.
 - **Budgets** by category over a date range, with what's spent and what's left.
+- **Ipon challenge** (3.4.0): put a little aside each day and tick it off
+  on the month's calendar. Going up from ₱1 to ₱365, going down, drawn,
+  in pairs, amounts you pick, or the same amount a day; a full year from
+  ₱1 to ₱365 comes to ₱66,795. Connect it to two accounts on Wallet and
+  each tick is a transfer (clearing it moves the money back), or let it
+  only keep count.
 - **Loans** you owe: borrowing and repayments move your account balances
   without counting as income or expenses. A loan can have a monthly payment,
   a due day and a first payment date. Bills a lender pays directly are added

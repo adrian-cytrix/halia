@@ -40,6 +40,7 @@ import 'data/repositories/cocoon_expense_repository.dart' as _i730;
 import 'data/repositories/cocoon_income_repository.dart' as _i444;
 import 'data/repositories/cocoon_loan_repository.dart' as _i10;
 import 'data/repositories/cocoon_reconciliation_repository.dart' as _i400;
+import 'data/repositories/cocoon_savings_repository.dart' as _i366;
 import 'data/repositories/cocoon_settings_repository.dart' as _i939;
 import 'data/repositories/cocoon_stock_repository.dart' as _i704;
 import 'data/statements/pdf_statement_reader.dart' as _i420;
@@ -56,6 +57,7 @@ import 'domain/repositories/income_repository.dart' as _i940;
 import 'domain/repositories/loan_repository.dart' as _i1073;
 import 'domain/repositories/receipt_text_reader.dart' as _i411;
 import 'domain/repositories/reconciliation_repository.dart' as _i16;
+import 'domain/repositories/savings_repository.dart' as _i230;
 import 'domain/repositories/session_gateway.dart' as _i954;
 import 'domain/repositories/settings_repository.dart' as _i175;
 import 'domain/repositories/statement_file_reader.dart' as _i765;
@@ -74,6 +76,7 @@ import 'presentation/bloc/ledger/statement_import_cubit.dart' as _i126;
 import 'presentation/bloc/loan/loan_bloc.dart' as _i535;
 import 'presentation/bloc/mcp/mcp_server_cubit.dart' as _i502;
 import 'presentation/bloc/receipt/receipt_scan_cubit.dart' as _i1041;
+import 'presentation/bloc/savings/savings_bloc.dart' as _i32;
 import 'presentation/bloc/session/session_cubit.dart' as _i255;
 import 'presentation/bloc/settings/settings_bloc.dart' as _i718;
 import 'presentation/bloc/stocks/chart_drawings_cubit.dart' as _i631;
@@ -221,6 +224,12 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i302.Clock>(),
           ),
         );
+        gh.lazySingleton<_i230.SavingsRepository>(
+          () => _i366.CocoonSavingsRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i302.Clock>(),
+          ),
+        );
         gh.lazySingleton<_i729.StockRepository>(
           () => _i704.CocoonStockRepository(
             gh<_i816.Cocoon>(),
@@ -306,6 +315,9 @@ extension GetItInjectableX on _i174.GetIt {
             gh<_i106.AiChatClient>(),
             gh<_i106.FinanceSnapshotSource>(),
           ),
+        );
+        gh.factory<_i32.SavingsBloc>(
+          () => _i32.SavingsBloc(gh<_i230.SavingsRepository>()),
         );
         gh.factory<_i559.AccountBloc>(
           () => _i559.AccountBloc(gh<_i241.AccountRepository>()),

@@ -105,6 +105,35 @@ void main() {
     );
   });
 
+  test('a file from before ipon challenges opens with none', () async {
+    final dir = await Directory.systemTemp.createTemp('halia_upgrade_');
+    addTearDown(() => dir.delete(recursive: true));
+    final udb = UserDatabase()
+      ..directoryOverride = dir
+      ..strictIndexes = true;
+    final old = await Cocoon.open(
+      await udb.path(),
+      collections: [
+        for (final c in UserDatabase.collections)
+          if (!identical(c, savings_challenges) && !identical(c, savings_ticks))
+            c,
+      ],
+      schemaVersion: 13,
+    );
+    await old.close();
+
+    final db = await udb.open();
+    addTearDown(db.close);
+    expect(
+      (await db
+              .collection(savings_challenges)
+              .orderBy(SavingsChallengeDoc$.startOn, descending: true)
+              .get())
+          .docs,
+      isEmpty,
+    );
+  });
+
   test('a file from before reconciliations opens with none', () async {
     final dir = await Directory.systemTemp.createTemp('halia_upgrade_');
     addTearDown(() => dir.delete(recursive: true));

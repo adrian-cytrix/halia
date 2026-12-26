@@ -11,3 +11,5 @@ export 'asset_doc.dart';
 export 'attachment_doc.dart';
 export 'reconciliation_doc.dart';
 export 'cleared_entry_doc.dart';
+export 'savings_challenge_doc.dart';
+export 'savings_tick_doc.dart';
