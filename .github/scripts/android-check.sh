@@ -55,15 +55,16 @@ tap() {
   echo "::error::No '$1' on screen on Android API $api"
   return 1
 }
-shows() {
-  for _ in 1 2 3 4 5 6 7 8; do
-    if ui && find_text "$1" > /dev/null; then return 0; fi
-    sleep 2
-  done
-  shot "missing"
-  python3 .github/scripts/ui_find.py ui.xml --list || true
-  echo "::error::'$1' didn't show on Android API $api"
-  return 1
+# Whether the page's background is "dark" or "light".
+background_is() {
+  adb exec-out screencap | python3 -c '
+import struct, sys
+raw = sys.stdin.buffer.read()
+w, h = struct.unpack("<II", raw[:8])
+at = len(raw) - w * h * 4 + (w * (h * 7 // 10) + w // 2) * 4
+shade = "dark" if max(raw[at : at + 3]) < 80 else "light"
+print("The page is", shade)
+sys.exit(shade != sys.argv[1])' "$1"
 }
 backup_check() {
   adb shell input tap $((w / 12)) $((h - ${TAB_OFFSET:-170})) && sleep 3 &&
@@ -74,11 +75,11 @@ backup_check() {
     tap "SAVE" && sleep 3 && shot "backup3-saved" &&
     adb shell ls -l /sdcard/Download/ &&
     tap "Delete my data on this device" scroll && tap "Delete" && sleep 5 &&
-    shot "backup4-empty" &&
+    shot "backup4-empty" && background_is light &&
     adb shell input tap $((w / 12)) $((h - ${TAB_OFFSET:-170})) && sleep 3 &&
     tap "Settings" && tap "Restore a backup" scroll && sleep 3 && shot "backup5-pick" &&
     tap "Halia-backup-" && sleep 3 && shot "backup6-confirm" &&
-    tap "Replace" && shows "Backup restored" && shot "backup7-restored"
+    tap "Replace" && shot "backup7-restored" && sleep 5 && background_is dark
 }
 backup=ok
 backup_check || backup=failed

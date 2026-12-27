@@ -257,6 +257,7 @@ class Harness {
     double textScale = 1,
     bool settle = true,
     Size size = const Size(390, 844),
+    String? notice,
   }) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
@@ -287,7 +288,7 @@ class Harness {
           BlocProvider<McpServerCubit>.value(value: mcp),
           BlocProvider<ReceiptScanCubit>.value(value: receipts),
         ],
-        child: HaliaRouterApp(router: router),
+        child: HaliaRouterApp(router: router, notice: notice),
       ),
     );
     if (settle) {

@@ -70,4 +70,12 @@ void main() {
     expect(find.text('Not a backup'), findsOneWidget);
     await tester.pumpAndSettle(const Duration(seconds: 10));
   });
+
+  testWidgets('a notice shows once the app opens', (tester) async {
+    await Harness().pump(tester, notice: 'Backup restored.', settle: false);
+    await tester.pump(const Duration(milliseconds: 500));
+    expect(find.text('Backup restored.'), findsOneWidget);
+    await tester.pumpAndSettle(const Duration(seconds: 10));
+    expect(find.text('Backup restored.'), findsNothing);
+  });
 }

@@ -212,9 +212,8 @@ class _BackupSection extends StatelessWidget {
           children: [
             MinimalListTile(
               title: 'Back up my data',
-              subtitle:
-                  'Records, receipts and payslips in one file. Not encrypted, '
-                  'so keep it somewhere private.',
+              // Short enough for a phone, which shows one line.
+              subtitle: "One file. It isn't encrypted: keep it private",
               icon: LucideIcons.download,
               enabled: enabled,
               onTap: cubit.save,
