@@ -29,7 +29,14 @@ final class SessionFailed extends SessionState {
 
 /// The session scope is open; data screens may read the database.
 final class SessionReady extends SessionState {
-  const SessionReady();
+  const SessionReady({this.notice});
+
+  /// Something to tell the user once the app shows, such as how a restore
+  /// went.
+  final String? notice;
+
+  @override
+  List<Object?> get props => [notice];
 }
 
 /// Owns the session lifecycle: opens the app's Cocoon database at start-up
@@ -63,6 +70,28 @@ class SessionCubit extends Cubit<SessionState> {
       return;
     }
     await start();
+  }
+
+  /// Replaces this device's data with the backup `BackupCubit` checked. If
+  /// that fails, the old data is back and the notice says so.
+  Future<void> restoreBackup() async {
+    emit(const SessionOpening());
+    try {
+      await _gateway.restoreBackup();
+      emit(const SessionReady(notice: 'Backup restored.'));
+    } catch (e) {
+      final failure = toFailure(e);
+      try {
+        await _gateway.open();
+        emit(
+          const SessionReady(
+            notice: "The backup couldn't be restored. Your data is as it was.",
+          ),
+        );
+      } catch (_) {
+        emit(SessionFailed(failure));
+      }
+    }
   }
 
   @override

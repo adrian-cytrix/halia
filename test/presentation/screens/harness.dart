@@ -18,6 +18,7 @@ import 'package:halia/presentation/bloc/account/account_bloc.dart';
 import 'package:halia/presentation/bloc/asset/asset_bloc.dart';
 import 'package:halia/presentation/bloc/assistant/assistant_bloc.dart';
 import 'package:halia/presentation/bloc/attachment/attachment_bloc.dart';
+import 'package:halia/presentation/bloc/backup/backup_cubit.dart';
 import 'package:halia/presentation/bloc/budget/budget_bloc.dart';
 import 'package:halia/presentation/bloc/category/category_bloc.dart';
 import 'package:halia/presentation/bloc/category/category_event.dart';
@@ -74,6 +75,8 @@ class MockAssetBloc extends MockBloc<AssetEvent, AssetState>
 
 class MockSavingsBloc extends MockBloc<SavingsEvent, SavingsState>
     implements SavingsBloc {}
+
+class MockBackupCubit extends MockCubit<BackupState> implements BackupCubit {}
 
 class MockAttachmentBloc extends MockBloc<AttachmentEvent, AttachmentState>
     implements AttachmentBloc {}
@@ -198,6 +201,7 @@ class Harness {
   final assets = MockAssetBloc();
   final ipon = MockSavingsBloc();
   final attachments = MockAttachmentBloc();
+  final backup = MockBackupCubit();
   final assistant = MockAssistantBloc();
   final mcp = MockMcpServerCubit();
   final session = MockSessionCubit();
@@ -236,6 +240,7 @@ class Harness {
     when(() => assets.state).thenReturn(AssetLoaded([laptop]));
     when(() => ipon.state).thenReturn(const SavingsLoaded([]));
     when(() => attachments.state).thenReturn(AttachmentLoaded([lunchReceipt]));
+    when(() => backup.state).thenReturn(const BackupIdle());
     when(() => assistant.state).thenReturn(const AssistantState(loaded: true));
     when(() => mcp.state).thenReturn(const McpServerState(loaded: true));
     when(() => session.state).thenReturn(const SessionReady());
@@ -252,6 +257,7 @@ class Harness {
     double textScale = 1,
     bool settle = true,
     Size size = const Size(390, 844),
+    String? notice,
   }) async {
     tester.view.physicalSize = size * 3;
     tester.view.devicePixelRatio = 3;
@@ -277,11 +283,12 @@ class Harness {
           BlocProvider<AssetBloc>.value(value: assets),
           BlocProvider<SavingsBloc>.value(value: ipon),
           BlocProvider<AttachmentBloc>.value(value: attachments),
+          BlocProvider<BackupCubit>.value(value: backup),
           BlocProvider<AssistantBloc>.value(value: assistant),
           BlocProvider<McpServerCubit>.value(value: mcp),
           BlocProvider<ReceiptScanCubit>.value(value: receipts),
         ],
-        child: HaliaRouterApp(router: router),
+        child: HaliaRouterApp(router: router, notice: notice),
       ),
     );
     if (settle) {

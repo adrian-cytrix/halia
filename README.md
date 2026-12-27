@@ -34,6 +34,12 @@ from your browser or file app. To update, install the newer APK over the old
 one; don't uninstall first, because that deletes your records. There is no
 sync, so your computer and your phone each keep their own records.
 
+**Move your records to another device** (3.6.0): on the old one, open Settings
+> **Back up my data** and save the file. Copy it to the new one, then open
+Settings > **Restore a backup** there and pick it. This replaces everything in
+Halia on that device. The file holds all your records, receipts and payslips
+and isn't encrypted, so keep it private. API keys are not in it.
+
 Other platforms can be built from source (see *Getting started* below).
 
 ## Features

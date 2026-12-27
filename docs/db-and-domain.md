@@ -507,13 +507,12 @@ While both backends exist, register the Cocoon implementations under an injectab
 
 ## Backup and restore
 
-The data now lives only on the device, so give users a backup:
+The data lives only on the device, so Settings > Data has "Back up my data" and "Restore a backup" (3.6.0). They are also how data moves to a new phone or computer.
 
-- `await db.backupTo(path)` writes a consistent, compacted copy while the app runs. Offer it in Settings and share the file.
-- `Cocoon.inspectBackup(path)` validates a file before restoring.
-- `Cocoon.restoreBackup(backup:, path:, collections: UserDatabase.collections, schemaVersion: cocoonSchemaVersion, keepPrevious: true)` must run with the database **closed**: call `closeSession()`, restore over `halia-<uid>.cocoon`, then call `openSession(uid)`.
-- A backup belongs to one user. Restoring it under a different signed-in user needs a confirmation, because it replaces that user's data.
-- Moving to a new phone means making a backup on the old device and restoring it on the new one. Say so in the app, because there is no cloud copy.
+- A backup is a zip named `Halia-backup-<date>.halia` with `halia.cocoon` (a consistent copy from `db.backupTo`, which includes what is still in the `-wal`) and `halia-attachments/`. API keys are not in it, and it is not encrypted.
+- Opening one unpacks it to `halia-restore/` beside the database and checks it: zip checksums, `Cocoon.inspectBackup`, and a schema version no newer than the app's. Nothing else changes until the user confirms.
+- Restoring runs with the database closed: `UserDatabase.swapInBackup` writes the `halia-restore.pending` marker, moves the old attachments aside and calls `Cocoon.restoreBackup(keepPrevious: true)`. `openSession` then opens it (older schemas migrate there), and `finishRestore` deletes the marker, then the old data.
+- While the marker exists the restore isn't done: `undoUnfinishedRestore`, called before every start-up open, puts the old data back. A failure or a crash at any point therefore leaves the old data.
 
 ## Data copy (Firestore → Cocoon)
 

@@ -168,9 +168,19 @@ jobs:
             your records.
 
             Your data stays on your device. There is no sync, so your computer
-            and your phone each keep their own records.
+            and your phone each keep their own records. To copy them from one
+            to the other, use Settings > Back up my data, move the file over,
+            and open it there with Settings > Restore a backup.
 
-            **New in 3.5.1:** the Android app also carries the older signature
+            **New in 3.6.0:** back up and restore. Settings > Back up my data
+            saves every record, receipt and payslip in one file, and Restore a
+            backup opens it on another phone or computer. Restoring replaces
+            everything in Halia on that device; it asks first, and puts your
+            data back if anything goes wrong. The file isn't encrypted, so
+            keep it private. API keys are not in it. Both devices need 3.6.0
+            or later.
+
+            **3.5.1:** the Android app also carries the older signature
             format, which some phones' installers ask for. Nothing changes on
             Windows.
 
