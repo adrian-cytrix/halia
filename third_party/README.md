@@ -5,7 +5,8 @@
 [flutter_ocr_native](https://pub.dev/packages/flutter_ocr_native) 0.3.8 (MIT,
 see its `LICENSE`), copied without its example, docs and tests and run through `dart format`
 (the analyzer skips `third_party/`), with one fix
-in `windows/ocr_plugin.cpp`.
+in `windows/ocr_plugin.cpp` and one in `android/build.gradle` (the removed
+`kotlinOptions` block is now `kotlin { compilerOptions }`).
 
 The plugin's constructor called `winrt::init_apartment()`, which asks for a
 multi-threaded COM apartment. Flutter's Windows runner has already set up a
