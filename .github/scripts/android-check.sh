@@ -21,8 +21,9 @@ sleep 25
 alive start; shot home
 size=$(adb shell wm size | tail -1 | tr -d '\r' | sed 's/.*: //')
 w=${size%x*}; h=${size#*x}
+# Five tabs and the add button share the bar.
 for i in 1 2 3 4; do
-  adb shell input tap $((w * (2 * i + 1) / 10)) $((h - ${TAB_OFFSET:-170}))
+  adb shell input tap $((w * (2 * i + 1) / 12)) $((h - ${TAB_OFFSET:-170}))
   sleep 5
   alive "tab $i"; shot "tab$i"
 done
