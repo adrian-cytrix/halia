@@ -25,6 +25,7 @@ import 'data/core/app_module.dart' as _i329;
 import 'data/core/bitget_client.dart' as _i273;
 import 'data/core/bitget_stream.dart' as _i399;
 import 'data/core/dragonfi_client.dart' as _i873;
+import 'data/core/file_picker_backup_dialogs.dart' as _i99;
 import 'data/core/philstocks_client.dart' as _i269;
 import 'data/core/session_gateway_impl.dart' as _i732;
 import 'data/core/system_file_opener.dart' as _i404;
@@ -34,6 +35,7 @@ import 'data/repositories/bitget_crypto_repository.dart' as _i779;
 import 'data/repositories/cocoon_account_repository.dart' as _i874;
 import 'data/repositories/cocoon_asset_repository.dart' as _i70;
 import 'data/repositories/cocoon_attachment_repository.dart' as _i1030;
+import 'data/repositories/cocoon_backup_repository.dart' as _i1032;
 import 'data/repositories/cocoon_budget_repository.dart' as _i280;
 import 'data/repositories/cocoon_category_repositories.dart' as _i714;
 import 'data/repositories/cocoon_expense_repository.dart' as _i730;
@@ -49,6 +51,8 @@ import 'domain/repositories/account_repository.dart' as _i241;
 import 'domain/repositories/asset_repository.dart' as _i449;
 import 'domain/repositories/assistant_repository.dart' as _i106;
 import 'domain/repositories/attachment_repository.dart' as _i620;
+import 'domain/repositories/backup_dialogs.dart' as _i644;
+import 'domain/repositories/backup_repository.dart' as _i537;
 import 'domain/repositories/budget_repository.dart' as _i694;
 import 'domain/repositories/category_repository.dart' as _i615;
 import 'domain/repositories/crypto_repository.dart' as _i439;
@@ -66,6 +70,7 @@ import 'presentation/bloc/account/account_bloc.dart' as _i559;
 import 'presentation/bloc/asset/asset_bloc.dart' as _i997;
 import 'presentation/bloc/assistant/assistant_bloc.dart' as _i885;
 import 'presentation/bloc/attachment/attachment_bloc.dart' as _i590;
+import 'presentation/bloc/backup/backup_cubit.dart' as _i655;
 import 'presentation/bloc/budget/budget_bloc.dart' as _i673;
 import 'presentation/bloc/category/category_bloc.dart' as _i117;
 import 'presentation/bloc/expense/expense_bloc.dart' as _i479;
@@ -119,6 +124,7 @@ extension GetItInjectableX on _i174.GetIt {
         gh<_i558.FlutterSecureStorage>(),
       ),
     );
+    gh.lazySingleton<_i644.BackupDialogs>(() => _i99.FilePickerBackupDialogs());
     gh.lazySingleton<_i273.BitgetClient>(
       () => _i273.BitgetClient(gh<_i519.Client>()),
     );
@@ -281,6 +287,14 @@ extension GetItInjectableX on _i174.GetIt {
         gh.factory<_i117.CategoryBloc>(
           () => _i117.CategoryBloc(gh<_i615.CategoryRepository>()),
         );
+        gh.lazySingleton<_i537.BackupRepository>(
+          () => _i1032.CocoonBackupRepository(
+            gh<_i816.Cocoon>(),
+            gh<_i42.UserDatabase>(),
+            gh<_i644.BackupDialogs>(),
+            gh<_i302.Clock>(),
+          ),
+        );
         gh.factory<_i473.StocksBloc>(
           () => _i473.StocksBloc(gh<_i729.StockRepository>()),
         );
@@ -324,6 +338,9 @@ extension GetItInjectableX on _i174.GetIt {
         );
         gh.factory<_i217.TransferBloc>(
           () => _i217.TransferBloc(gh<_i241.AccountRepository>()),
+        );
+        gh.factory<_i655.BackupCubit>(
+          () => _i655.BackupCubit(gh<_i537.BackupRepository>()),
         );
         gh.factory<_i535.LoanBloc>(
           () => _i535.LoanBloc(gh<_i1073.LoanRepository>()),

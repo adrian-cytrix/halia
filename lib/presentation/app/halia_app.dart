@@ -1,4 +1,5 @@
 import 'package:flutter_bloc/flutter_bloc.dart';
+import 'package:flutter_hooks/flutter_hooks.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
@@ -6,6 +7,7 @@ import 'package:minimal_ui/minimal_ui.dart';
 import '../../injection.dart';
 import '../bloc/account/account_bloc.dart';
 import '../bloc/assistant/assistant_bloc.dart';
+import '../bloc/backup/backup_cubit.dart';
 import '../bloc/budget/budget_bloc.dart';
 import '../bloc/category/category_bloc.dart';
 import '../bloc/category/category_event.dart';
@@ -48,7 +50,7 @@ class HaliaApp extends StatelessWidget {
               onRetry: () => context.read<SessionCubit>().start(),
             ),
           ),
-          SessionReady() => const HomeApp(),
+          SessionReady(:final notice) => HomeApp(notice: notice),
         },
       ),
     );
@@ -81,7 +83,10 @@ class _PlainApp extends StatelessWidget {
 /// Every data bloc (from the session scope) above one [MaterialApp.router],
 /// so all routes see them, themed by the user's preset and appearance.
 class HomeApp extends StatefulWidget {
-  const HomeApp({super.key, this.initialLocation = '/dashboard'});
+  const HomeApp({super.key, this.notice, this.initialLocation = '/dashboard'});
+
+  /// Shown once when the app appears.
+  final String? notice;
 
   /// Test hook: where the router starts.
   final String initialLocation;
@@ -148,6 +153,7 @@ class _HomeAppState extends State<HomeApp> {
         BlocProvider<AttachmentBloc>(
           create: (_) => getIt<AttachmentBloc>()..add(const LoadAttachments()),
         ),
+        BlocProvider<BackupCubit>(create: (_) => getIt<BackupCubit>()),
         BlocProvider<ReceiptScanCubit>(
           create: (_) => getIt<ReceiptScanCubit>(),
         ),
@@ -160,7 +166,7 @@ class _HomeAppState extends State<HomeApp> {
             ..add(const LoadMarketMovers()),
         ),
       ],
-      child: HaliaRouterApp(router: _router),
+      child: HaliaRouterApp(router: _router, notice: widget.notice),
     );
   }
 }
@@ -168,9 +174,12 @@ class _HomeAppState extends State<HomeApp> {
 /// The themed router app: preset and appearance come from [SettingsBloc],
 /// which must be provided above it. Tests pump it with mock blocs.
 class HaliaRouterApp extends StatelessWidget {
-  const HaliaRouterApp({super.key, required this.router});
+  const HaliaRouterApp({super.key, required this.router, this.notice});
 
   final GoRouter router;
+
+  /// Shown once when the app appears, such as how a restore went.
+  final String? notice;
 
   @override
   Widget build(BuildContext context) {
@@ -191,9 +200,35 @@ class HaliaRouterApp extends StatelessWidget {
             s.themePreset,
             s.brightnessFor(MediaQuery.platformBrightnessOf(context)),
           ),
-          child: MinimalToaster(child: FailureListener(child: child!)),
+          child: MinimalToaster(
+            child: _OpeningNotice(
+              notice: notice,
+              child: FailureListener(child: child!),
+            ),
+          ),
         ),
       ),
     );
+  }
+}
+
+/// Shows [notice] as a snack bar once, after the first frame.
+class _OpeningNotice extends HookWidget {
+  const _OpeningNotice({required this.notice, required this.child});
+
+  final String? notice;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    useEffect(() {
+      if (notice case final text?) {
+        WidgetsBinding.instance.addPostFrameCallback((_) {
+          if (context.mounted) showMinimalSnackBar(context, text);
+        });
+      }
+      return null;
+    }, const []);
+    return child;
   }
 }

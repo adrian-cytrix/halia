@@ -2,10 +2,13 @@ import 'dart:io';
 
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:minimal_ui/minimal_ui.dart';
 
+import '../../domain/models/backup_summary.dart';
 import '../../domain/money/money.dart';
+import '../bloc/backup/backup_cubit.dart';
 import '../bloc/session/session_cubit.dart';
 import '../bloc/settings/settings_bloc.dart';
 import '../icons.dart';
@@ -159,6 +162,8 @@ class SettingsScreen extends StatelessWidget {
               ],
             ),
             const MinimalSectionHeader('Data'),
+            const _BackupSection(),
+            const MinimalGap(MinimalSpacing.s16),
             MinimalListSection(
               children: [
                 MinimalListTile(
@@ -177,6 +182,84 @@ class SettingsScreen extends StatelessWidget {
         ),
       ),
     );
+  }
+}
+
+/// "Back up my data" and "Restore a backup": how data moves to a new phone
+/// or computer, since there is no cloud copy.
+class _BackupSection extends StatelessWidget {
+  const _BackupSection();
+
+  @override
+  Widget build(BuildContext context) {
+    return BlocConsumer<BackupCubit, BackupState>(
+      listener: (context, state) {
+        switch (state) {
+          case BackupSaved():
+            showMinimalSnackBar(context, 'Backup saved.');
+          case BackupFailed(:final failure):
+            showMinimalSnackBar(context, failure.userMessage);
+          case BackupOpened(:final summary):
+            _confirmRestore(context, summary);
+          case BackupIdle() || BackupBusy():
+            break;
+        }
+      },
+      builder: (context, state) {
+        final cubit = context.read<BackupCubit>();
+        final enabled = state is! BackupBusy;
+        return MinimalListSection(
+          children: [
+            MinimalListTile(
+              title: 'Back up my data',
+              subtitle:
+                  'Records, receipts and payslips in one file. Not encrypted, '
+                  'so keep it somewhere private.',
+              icon: LucideIcons.download,
+              enabled: enabled,
+              onTap: cubit.save,
+            ),
+            MinimalListTile(
+              title: 'Restore a backup',
+              subtitle: 'Bring your data here from another device',
+              icon: LucideIcons.upload,
+              enabled: enabled,
+              onTap: cubit.open,
+            ),
+          ],
+        );
+      },
+    );
+  }
+}
+
+/// Asks before the backup replaces what is on this device.
+Future<void> _confirmRestore(BuildContext context, BackupSummary backup) async {
+  final session = context.read<SessionCubit>();
+  final cubit = context.read<BackupCubit>();
+  final made = DateFormat('d MMM yyyy, h:mm a').format(backup.createdAt);
+  final files = switch (backup.attachmentCount) {
+    0 => 'no receipts or payslips',
+    1 => '1 receipt or payslip',
+    final n => '$n receipts and payslips',
+  };
+  final ok = await showMinimalDialog<bool>(
+    context,
+    builder: (_) => MinimalDialog(
+      title: 'Replace the data on this device?',
+      message:
+          'The backup is from $made, with $files. It replaces everything in '
+          'Halia on this device, including anything added here since. This '
+          'cannot be undone. API keys are not in backups.',
+      confirmLabel: 'Replace',
+      cancelLabel: 'Cancel',
+      destructive: true,
+    ),
+  );
+  if (ok ?? false) {
+    await session.restoreBackup();
+  } else {
+    await cubit.discard();
   }
 }
 

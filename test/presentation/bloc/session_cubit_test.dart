@@ -51,4 +51,45 @@ void main() {
     await sub.cancel();
     await cubit.close();
   });
+
+  group('restore', () {
+    Future<List<SessionState>> restore(SessionCubit cubit) async {
+      final states = <SessionState>[];
+      final sub = cubit.stream.listen(states.add);
+      await cubit.restoreBackup();
+      await Future<void>.delayed(Duration.zero);
+      await sub.cancel();
+      await cubit.close();
+      return states;
+    }
+
+    test('shows the restored data with a notice', () async {
+      when(() => gateway.restoreBackup()).thenAnswer((_) async {});
+      expect(await restore(SessionCubit(gateway)), const [
+        SessionOpening(),
+        SessionReady(notice: 'Backup restored.'),
+      ]);
+      verifyNever(() => gateway.open());
+    });
+
+    test('a failure opens the old data again and says so', () async {
+      when(() => gateway.restoreBackup())
+          .thenThrow(const StorageFailure('swap'));
+      when(() => gateway.open()).thenAnswer((_) async {});
+      final states = await restore(SessionCubit(gateway));
+      expect(states.first, const SessionOpening());
+      expect(
+        (states.last as SessionReady).notice,
+        contains('Your data is as it was'),
+      );
+    });
+
+    test('reports the failure when nothing opens', () async {
+      when(() => gateway.restoreBackup())
+          .thenThrow(const StorageFailure('swap'));
+      when(() => gateway.open()).thenThrow(const StorageFailure('open'));
+      final states = await restore(SessionCubit(gateway));
+      expect(states.last, isA<SessionFailed>());
+    });
+  });
 }

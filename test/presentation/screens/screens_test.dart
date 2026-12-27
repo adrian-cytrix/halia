@@ -129,6 +129,8 @@ void main() {
   testWidgets('settings deletes local data after confirming', (tester) async {
     final h = Harness();
     await h.pump(tester, location: '/settings');
+    await tester.ensureVisible(find.text('Delete my data on this device'));
+    await tester.pumpAndSettle();
     await tester.tap(find.text('Delete my data on this device'));
     await tester.pumpAndSettle();
     expect(find.text('Delete all data?'), findsOneWidget);
