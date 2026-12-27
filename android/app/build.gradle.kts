@@ -24,6 +24,20 @@ android {
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
+
+        // Plugins bring libraries for every ABI; keep only those Flutter
+        // is building for.
+        val abis = mapOf(
+            "android-arm" to "armeabi-v7a",
+            "android-arm64" to "arm64-v8a",
+            "android-x64" to "x86_64",
+        )
+        (project.findProperty("target-platform") as String?)?.let { platforms ->
+            ndk {
+                abiFilters.clear()
+                abiFilters.addAll(platforms.split(",").mapNotNull { abis[it] })
+            }
+        }
     }
 
     // Compressed libraries: the APK is downloaded as it is, not from a store.
@@ -45,6 +59,11 @@ android {
                 storePassword = System.getenv("HALIA_KEYSTORE_PASSWORD")
                 keyAlias = System.getenv("HALIA_KEY_ALIAS")
                 keyPassword = System.getenv("HALIA_KEYSTORE_PASSWORD")
+                // Some phone makers' installers call an APK without the old
+                // v1 signature invalid, though Android 12 doesn't need it.
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }

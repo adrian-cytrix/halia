@@ -38,9 +38,28 @@ jobs:
           flutter pub get
           dart run build_runner build --delete-conflicting-outputs
 
+      # A throwaway key, to go through the same signing as a release.
+      - name: Test key
+        run: |
+          store="$RUNNER_TEMP/test.pfx"
+          password=$(openssl rand -hex 16)
+          keytool -genkeypair -keystore "$store" -storetype PKCS12 -alias test \
+            -storepass "$password" -keyalg RSA -keysize 2048 -validity 30 -dname CN=HaliaTest
+          echo "::add-mask::$password"
+          echo "HALIA_KEYSTORE=$store" >> "$GITHUB_ENV"
+          echo "HALIA_KEYSTORE_PASSWORD=$password" >> "$GITHUB_ENV"
+          echo "HALIA_KEY_ALIAS=test" >> "$GITHUB_ENV"
+
       # x64 as well here, for the emulator; releases are ARM only.
       - name: Build
         run: flutter build apk --release --target-platform android-arm,android-arm64,android-x64
+
+      - name: Check the signature
+        run: |
+          signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
+          "$signer" verify -v --min-sdk-version 21 --print-certs build/app/outputs/flutter-apk/app-release.apk | tee cert.txt
+          grep -q "v1 scheme (JAR signing): true" cert.txt
+          unzip -l build/app/outputs/flutter-apk/app-release.apk | grep "lib/"
 
       - uses: actions/upload-artifact@v4
         with:

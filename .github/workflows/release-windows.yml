@@ -69,6 +69,7 @@ jobs:
         run: |
           signer=$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -1)apksigner
           "$signer" verify --print-certs Halia-*-android.apk | tee cert.txt
+          "$signer" verify -v --min-sdk-version 21 Halia-*-android.apk | grep "v1 scheme (JAR signing): true"
           if grep -q "Android Debug" cert.txt; then
             echo "::error::Signed with the debug key."
             exit 1
@@ -169,7 +170,11 @@ jobs:
             Your data stays on your device. There is no sync, so your computer
             and your phone each keep their own records.
 
-            **New in 3.5.0:** Halia for Android 12 and later, with the same
+            **New in 3.5.1:** the Android app also carries the older signature
+            format, which some phones' installers ask for. Nothing changes on
+            Windows.
+
+            **3.5.0:** Halia for Android 12 and later, with the same
             features as on Windows except the TradingView chart (phones get a
             simpler candlestick chart, without drawing tools) and Connect AI
             apps. Nothing changes on Windows.
