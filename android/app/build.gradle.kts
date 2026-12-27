@@ -17,7 +17,10 @@ android {
     }
 
     defaultConfig {
-        applicationId = "com.example.zerosum"
+        // Its own ID: phones that had the old zerosum app remember
+        // com.example.zerosum with another key, and refuse Halia as an update
+        // to it. Never change it again, or updates install as a second app.
+        applicationId = "io.github.adrian_cytrix.halia"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
         minSdk = 31 // Android 12

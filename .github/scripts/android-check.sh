@@ -3,12 +3,12 @@
 # tab. Fails if Halia crashes or closes, or a plugin doesn't load. Screenshots
 # go to shots/, and to the log for readers who can't download artifacts.
 set -euo pipefail
-app=com.example.zerosum
+app=io.github.adrian_cytrix.halia
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
 mkdir -p shots
 adb install build/app/outputs/flutter-apk/app-release.apk
 adb logcat -c
-adb shell am start -W -n "$app/.MainActivity"
+adb shell am start -W -n "$app/com.example.zerosum.MainActivity"
 shot() { adb exec-out screencap -p > "shots/api$api-$1.png"; }
 alive() {
   if ! adb shell pidof "$app" > /dev/null; then

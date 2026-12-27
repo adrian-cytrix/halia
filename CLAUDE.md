@@ -3,7 +3,7 @@
 Halia is a personal finance Flutter app (expenses, incomes, budgets, accounts, PSE stock portfolio) that is moving through four migrations at once:
 
 1. **Flutter SDK upgrade** to the latest stable (3.50 as of November 2026, and at least 3.47 because `minimal_ui` requires it). This includes the standalone `material_ui` / `cupertino_ui` packages.
-2. **Rename** `zerosum` → `halia` (package, classes, display and binary names). The app IDs stay `com.example.zerosum` (not publishing).
+2. **Rename** `zerosum` → `halia` (package, classes, display and binary names). The app IDs stay `com.example.zerosum` (not publishing), except Android's `applicationId`.
 3. **Backend** Firestore → **Cocoon DB** (`package:cocoon`), a local on-device document database. **Firebase is removed entirely** (decided 2026-11-22): no sign-in, no cloud data import, one database file `halia.cocoon` on the device. There is no cloud sync and no web build.
 4. **UI and architecture**: `minimal_ui` replaces the hand-rolled neo-brutalist theme, `go_router` replaces `Navigator.push`, and money moves from `double` to `int` minor units ↔ `Decimal`.
 
@@ -96,7 +96,7 @@ grep -rn "Navigator\.\|MaterialPageRoute" lib/presentation                   # g
 ## Working rules
 
 - **One migration per PR.** SDK upgrade, rename, money, backend and UI are separate changes. A rename PR never changes behaviour.
-- Keep Android `applicationId`/`namespace`, iOS/macOS `PRODUCT_BUNDLE_IDENTIFIER` and Linux `APPLICATION_ID` as `com.example.zerosum` (decided: not publishing).
+- Android's `applicationId` is `io.github.adrian_cytrix.halia` since 3.5.2, because phones that had zerosum refused the old ID; never change it again. Keep the Android `namespace`, iOS/macOS `PRODUCT_BUNDLE_IDENTIFIER` and Linux `APPLICATION_ID` as `com.example.zerosum` (decided: not publishing).
 - Don't add Firebase or any cloud backend back without the owner's go-ahead.
 - Every bloc ships with `bloc_test` tests (success, failure, empty, loading). Empty `catch (e) {}` blocks are bugs: surface a failure state instead.
 - Generated files (`injection.config.dart`, l10n output) are never edited by hand.

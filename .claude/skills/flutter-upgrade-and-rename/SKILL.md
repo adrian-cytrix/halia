@@ -12,7 +12,7 @@ Reference: `docs/migration-zerosum-to-halia.md` (Parts 1 and 2). This skill is t
 ## Guardrails
 
 - Change only what each step names. No backend, money or UI-redesign changes here.
-- **Keep** `applicationId`, `namespace`, `PRODUCT_BUNDLE_IDENTIFIER` and Linux `APPLICATION_ID` as `com.example.zerosum` (decided: not publishing; Firebase Auth's app registrations depend on them).
+- Android's `applicationId` is `io.github.adrian_cytrix.halia` (since 3.5.2); don't change it. **Keep** `namespace`, `PRODUCT_BUNDLE_IDENTIFIER` and Linux `APPLICATION_ID` as `com.example.zerosum` (decided: not publishing; Firebase Auth's app registrations depend on them).
 - Don't touch Firebase files (`firebase_options.dart`, `google-services.json`, `firebase.json`). Auth keeps them. `tool/migrate_to_user.dart` is removed later, in the backend migration.
 - Use `git mv` for renamed files and directories.
 - If a step's official guide (UIScene, built-in Kotlin, standalone UI) disagrees with the doc, follow the guide and update the doc in the same change.

@@ -174,7 +174,7 @@ Launch on iOS (simulator with the newest SDK), Android and at least one desktop.
 | Dart package | `zerosum` | `halia` | |
 | Root widget | `ZeroSumApp` (+ `_UnauthenticatedApp`, `_AuthenticatedApp`) | `HaliaApp` | |
 | App titles | `'ZeroSum'`, `'ZeroSum Expense Tracker'` | `'Halia'` | `main.dart` |
-| Android `namespace` / `applicationId` | `com.example.zerosum` | **keep** `com.example.zerosum` (decided 2026-11-22: not publishing) | Changing it would also need a new Firebase Android app registration for Auth. Revisit only if publishing |
+| Android `namespace` / `applicationId` | `com.example.zerosum` | **keep** `com.example.zerosum` (decided 2026-11-22: not publishing) | Changing it would also need a new Firebase Android app registration for Auth. Since 3.5.2 the `applicationId` is `io.github.adrian_cytrix.halia`; the `namespace` stays |
 | iOS/macOS bundle ID | `com.example.zerosum` (+ `.RunnerTests`) | **keep** | same reason |
 | Linux `APPLICATION_ID` | `com.example.zerosum` | **keep** | same reason |
 | Cocoon file name | n/a | `halia-<uid>.cocoon` | Part 3 |

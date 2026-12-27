@@ -170,7 +170,13 @@ jobs:
             Your data stays on your device. There is no sync, so your computer
             and your phone each keep their own records.
 
-            **New in 3.5.1:** the Android app also carries the older signature
+            **New in 3.5.2:** fixes the Android app being refused as invalid
+            on phones that once had its predecessor, zerosum. Halia now has
+            its own app ID, so if you installed 3.5.0 or 3.5.1 on a phone,
+            this one installs beside it and starts empty. Nothing changes on
+            Windows, and your data there stays where it is.
+
+            **3.5.1:** the Android app also carries the older signature
             format, which some phones' installers ask for. Nothing changes on
             Windows.
 
