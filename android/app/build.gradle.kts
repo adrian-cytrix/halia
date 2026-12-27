@@ -26,6 +26,13 @@ android {
         versionName = flutter.versionName
     }
 
+    // Compressed libraries: the APK is downloaded as it is, not from a store.
+    packaging {
+        jniLibs {
+            useLegacyPackaging = true
+        }
+    }
+
     // Releases are signed with the owner's key, which the release workflow
     // passes in the environment. An update installs over the old version only
     // when both carry the same key.
@@ -48,6 +55,10 @@ android {
             // `flutter run --release` works.
             signingConfig =
                 signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
+            // R8 strips constructors that ML Kit calls by reflection, which
+            // leaves receipt reading out of the app without an error.
+            isMinifyEnabled = false
+            isShrinkResources = false
         }
     }
 }

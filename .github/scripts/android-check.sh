@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 # Installs the release APK on the running emulator, starts it and opens each
-# tab. Fails if Halia crashes or closes. Screenshots go to shots/.
+# tab. Fails if Halia crashes or closes, or a plugin doesn't load. Screenshots
+# go to shots/, and to the log for readers who can't download artifacts.
 set -euo pipefail
 app=com.example.zerosum
 api=$(adb shell getprop ro.build.version.sdk | tr -d '\r')
@@ -25,4 +26,13 @@ for i in 1 2 3 4; do
   sleep 5
   alive "tab $i"; shot "tab$i"
 done
-adb logcat -d -v brief | grep -E "flutter|AndroidRuntime" | tail -40 || true
+log=$(adb logcat -d -v brief)
+grep -E "flutter|AndroidRuntime" <<< "$log" | tail -40 || true
+if grep -q "Error registering plugin" <<< "$log"; then
+  grep -A20 "Error registering plugin" <<< "$log" | head -60
+  echo "::error::A plugin didn't load on Android API $api"
+  exit 1
+fi
+echo "::group::Screenshots (base64 PNG)"
+for f in shots/*.png; do echo "SHOT $(basename "$f") $(base64 -w0 "$f")"; done
+echo "::endgroup::"
