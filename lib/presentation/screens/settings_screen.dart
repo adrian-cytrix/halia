@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -138,14 +140,15 @@ class SettingsScreen extends StatelessWidget {
                   chevron: true,
                   onTap: () => context.pushNamed(Routes.assistant.name),
                 ),
-                MinimalListTile(
-                  title: 'Connect AI apps',
-                  subtitle:
-                      'Use Claude, ChatGPT or Gemini on your plan, no API key',
-                  icon: LucideIcons.plugZap,
-                  chevron: true,
-                  onTap: () => context.pushNamed(Routes.connectAiApps.name),
-                ),
+                // It serves desktop AI apps on the same computer.
+                if (!Platform.isAndroid && !Platform.isIOS)
+                  MinimalListTile(
+                    title: 'Connect AI apps',
+                    subtitle: 'Use Claude, ChatGPT or Gemini on your plan, no API key',
+                    icon: LucideIcons.plugZap,
+                    chevron: true,
+                    onTap: () => context.pushNamed(Routes.connectAiApps.name),
+                  ),
                 MinimalListTile(
                   title: 'AI settings',
                   subtitle: 'Service, model and your API key',

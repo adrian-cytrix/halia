@@ -17,21 +17,37 @@ android {
     }
 
     defaultConfig {
-        // TODO: Specify your own unique Application ID (https://developer.android.com/studio/build/application-id.html).
         applicationId = "com.example.zerosum"
         // You can update the following values to match your application needs.
         // For more information, see: https://flutter.dev/to/review-gradle-config.
-        minSdk = flutter.minSdkVersion
+        minSdk = 31 // Android 12
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName
     }
 
+    // Releases are signed with the owner's key, which the release workflow
+    // passes in the environment. An update installs over the old version only
+    // when both carry the same key.
+    val releaseKeystore = System.getenv("HALIA_KEYSTORE")
+    signingConfigs {
+        if (releaseKeystore != null) {
+            create("release") {
+                storeFile = file(releaseKeystore)
+                storeType = "PKCS12"
+                storePassword = System.getenv("HALIA_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("HALIA_KEY_ALIAS")
+                keyPassword = System.getenv("HALIA_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         release {
-            // TODO: Add your own signing config for the release build.
-            // Signing with the debug keys for now, so `flutter run --release` works.
-            signingConfig = signingConfigs.getByName("debug")
+            // Local builds without that key use the debug one, so
+            // `flutter run --release` works.
+            signingConfig =
+                signingConfigs.getByName(if (releaseKeystore != null) "release" else "debug")
         }
     }
 }

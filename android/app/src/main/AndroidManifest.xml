@@ -1,5 +1,16 @@
-<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+<manifest xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools">
+    <!-- Stock and crypto prices, and Ask AI. -->
+    <uses-permission android:name="android.permission.INTERNET"/>
+    <!-- open_filex asks for these to open shared files. Halia only opens its
+         own attachments, which need no permission. -->
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" tools:node="remove"/>
+    <uses-permission android:name="android.permission.READ_MEDIA_AUDIO" tools:node="remove"/>
+    <!-- No cloud backup: the records stay on the phone. -->
     <application
+        android:allowBackup="false"
         android:label="Halia"
         android:name="${applicationName}"
         android:icon="@mipmap/ic_launcher">

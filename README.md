@@ -27,6 +27,13 @@ If Halia 2.5.0 to 2.6.1 closed straight away without opening a window,
 install 2.6.2 or later: those versions crashed on start-up on Windows. Your
 data was not affected.
 
+**Android 12 or later** (3.5.0): download `Halia-…-android.apk` from the
+[Releases page](https://github.com/adrian-cytrix/halia/releases/latest) on
+your phone and open it. The first time, Android asks you to allow installs
+from your browser or file app. To update, install the newer APK over the old
+one; don't uninstall first, because that deletes your records. There is no
+sync, so your computer and your phone each keep their own records.
+
 Other platforms can be built from source (see *Getting started* below).
 
 ## Features
@@ -364,6 +371,13 @@ More detail is in [`CLAUDE.md`](CLAUDE.md) and in `docs/`:
 - `docs/minimal-ui-guide.md`: screens, theming, hooks and routing
 - `docs/migration-zerosum-to-halia.md`: how the app moved from Firebase
   (zerosum) to local-only Halia
+
+## Releases
+
+Run the *Release* workflow with a version tag. It needs two repository
+secrets for signing the Android app: `HALIA_KEYSTORE_BASE64` (a `.pfx` file in
+base64) and `HALIA_KEYSTORE_PASSWORD`. Keep a copy of the key somewhere safe:
+without it, phones can't update to a new version without uninstalling.
 
 ## License
 
