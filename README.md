@@ -86,11 +86,16 @@ Other platforms can be built from source (see *Getting started* below).
   cost, accumulated depreciation and net value. Assets can be sold or
   disposed of.
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
-  realized gains, cash dividends and today's prices, fetched when you open
-  the app or come back to it (3.6.1). Each stock has a chart
-  with a full-screen mode (square corners since 2.8.5). On Windows the
-  chart is drawn by TradingView Lightweight Charts (2.7.0): pan, zoom and
-  scroll back through the whole price history.
+  realized gains, and cash dividends. Holdings and symbol look-up use
+  today's prices while the market is open, the same ones as the Market
+  heatmap (3.6.1). They load when you open Halia or come back to it, and
+  with the refresh button. If today's prices can't be reached, Halia uses
+  the last ones it has and tells you.
+- **Stock charts**: each stock has a chart with a full-screen mode (square
+  corners since 2.8.5). On Windows it is drawn by TradingView Lightweight
+  Charts (2.7.0): pan, zoom and scroll back through the whole price
+  history. Android shows a simpler candlestick chart, without the drawing
+  tools. Today's candle can be missing while the market is open.
   - **Timeframes** (2.8.3): daily, weekly, monthly or 3-month candles,
     over the last 1M, 3M, 6M, 1Y, 3Y, 5Y or all years.
   - **TPO profiles** over their own candles, one per week, month, quarter
