@@ -128,6 +128,12 @@ class MarketBoard extends Equatable {
   final List<MarketQuote> quotes;
   final DateTime fetchedAt;
 
+  /// Today's last price per symbol. Stocks that haven't traded yet carry
+  /// their previous close.
+  Map<String, Decimal> get prices => {
+    for (final q in quotes) q.symbol: q.price,
+  };
+
   bool get isOpen => status.toLowerCase() == 'open';
 
   String get statusLabel => switch (status.toLowerCase()) {

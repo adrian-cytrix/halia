@@ -5,7 +5,9 @@ import '../models/stock_data.dart';
 import '../models/stock_transaction.dart';
 
 abstract class StockRepository {
-  Future<StockData> getLatestPrice(String symbol);
+  /// [symbol]'s most recent daily close. The daily prices can be days
+  /// behind while the market is open, so use [getMarketBoard] for today's.
+  Future<StockData> getLastClose(String symbol);
 
   /// Daily open/high/low/close for [symbol], oldest first, from the
   /// market data service. Not stored.

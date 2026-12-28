@@ -172,7 +172,13 @@ jobs:
             to the other, use Settings > Back up my data, move the file over,
             and open it there with Settings > Restore a backup.
 
-            **New in 3.6.0:** back up and restore. Settings > Back up my data
+            **New in 3.6.1:** Invest shows today's prices for your holdings
+            while the market is open. Before, it could show the last close
+            until the day's prices were added. Prices also refresh when you
+            come back to the app. Today's candle on a stock's chart can still
+            be missing during trading.
+
+            **3.6.0:** back up and restore. Settings > Back up my data
             saves every record, receipt and payslip in one file, and Restore a
             backup opens it on another phone or computer. Restoring replaces
             everything in Halia on that device; it asks first, and puts your

@@ -21,13 +21,14 @@ class DragonFiClient {
     'User-Agent': 'Halia/1.0',
   };
 
-  Future<StockData> latestPrice(String symbol) async {
+  Future<StockData> lastClose(String symbol) async {
     final events = await _dailyEvents(symbol);
     final latest = events.last as Map<String, dynamic>;
     return StockData(
       symbol: symbol,
       latestPrice: parseApiPrice(latest['close'] ?? latest['c']),
       timestamp: DateTime.now(),
+      isLastClose: true,
     );
   }
 

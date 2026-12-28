@@ -1,6 +1,7 @@
 import 'package:bloc_test/bloc_test.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:halia/domain/failures.dart';
+import 'package:halia/domain/models/stock_data.dart';
 import 'package:halia/domain/models/stock_transaction.dart';
 import 'package:halia/domain/money/money.dart';
 import 'package:halia/domain/repositories/stock_repository.dart';
@@ -8,6 +9,8 @@ import 'package:halia/presentation/bloc/stocks/stocks_bloc.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_event.dart';
 import 'package:halia/presentation/bloc/stocks/stocks_state.dart';
 import 'package:mocktail/mocktail.dart';
+
+import '../../support/sample_board.dart';
 
 class _MockStockRepository extends Mock implements StockRepository {}
 
@@ -226,7 +229,8 @@ void main() {
           ),
         ]),
       );
-      when(() => repo.getLatestPrice(any())).thenThrow(const NetworkFailure());
+      when(repo.getMarketBoard).thenThrow(const NetworkFailure());
+      when(() => repo.getLastClose(any())).thenThrow(const NetworkFailure());
     },
     build: () => StocksBloc(repo),
     act: (b) => b.add(const LoadPortfolio()),
@@ -238,4 +242,108 @@ void main() {
       expect(b.state.failure, isA<NetworkFailure>());
     },
   );
+
+  group('prices', () {
+    StockTransaction held(String symbol) => StockTransaction(
+      id: symbol,
+      symbol: symbol,
+      shares: 100,
+      price: Decimal.one,
+      averageCost: Decimal.one,
+      type: StockTransactionType.buy,
+      date: date,
+      accountId: '',
+      totalWithFees: Money.parse('100', Currency.php),
+    );
+    StockData close(String symbol, String price) => StockData(
+      symbol: symbol,
+      latestPrice: Decimal.parse(price),
+      timestamp: date,
+      isLastClose: true,
+    );
+    final ten = Decimal.fromInt(10);
+
+    blocTest<StocksBloc, StocksState>(
+      "holdings take today's prices from one request",
+      setUp: () =>
+          when(repo.getMarketBoard).thenAnswer((_) async => sampleBoard),
+      build: () => StocksBloc(repo),
+      seed: () => StocksState(
+        portfolioTransactions: [held('ICT'), held('COL')],
+        latestPrices: {'ICT': Decimal.fromInt(8)},
+      ),
+      act: (b) => b.add(const RefreshPortfolioPrices()),
+      verify: (b) {
+        expect(b.state.latestPrices, {'ICT': ten, 'COL': ten});
+        expect(b.state.failure, isNull);
+        verify(repo.getMarketBoard).called(1);
+        verifyNever(() => repo.getLastClose(any()));
+      },
+    );
+
+    blocTest<StocksBloc, StocksState>(
+      'a stock missing from the board takes its last close',
+      setUp: () {
+        when(repo.getMarketBoard).thenAnswer((_) async => sampleBoard);
+        when(() => repo.getLastClose('OLD'))
+            .thenAnswer((_) async => close('OLD', '2.5'));
+      },
+      build: () => StocksBloc(repo),
+      seed: () =>
+          StocksState(portfolioTransactions: [held('ICT'), held('OLD')]),
+      act: (b) => b.add(const RefreshPortfolioPrices()),
+      verify: (b) {
+        expect(b.state.latestPrices, {'ICT': ten, 'OLD': Decimal.parse('2.5')});
+        expect(b.state.failure, isNull);
+      },
+    );
+
+    blocTest<StocksBloc, StocksState>(
+      'without the board, shown prices stay, others take the last close, '
+      'and the user is told',
+      setUp: () {
+        when(repo.getMarketBoard).thenThrow(const NetworkFailure());
+        when(() => repo.getLastClose('COL'))
+            .thenAnswer((_) async => close('COL', '1.2'));
+      },
+      build: () => StocksBloc(repo),
+      seed: () => StocksState(
+        portfolioTransactions: [held('ICT'), held('COL')],
+        latestPrices: {'ICT': ten},
+      ),
+      act: (b) => b.add(const RefreshPortfolioPrices()),
+      verify: (b) {
+        expect(b.state.latestPrices, {'ICT': ten, 'COL': Decimal.parse('1.2')});
+        expect(b.state.failure, isA<ServiceFailure>());
+        verifyNever(() => repo.getLastClose('ICT'));
+      },
+    );
+
+    blocTest<StocksBloc, StocksState>(
+      "a looked-up symbol shows today's price",
+      setUp: () =>
+          when(repo.getMarketBoard).thenAnswer((_) async => sampleBoard),
+      build: () => StocksBloc(repo),
+      act: (b) => b.add(const GetStockPrice('ICT')),
+      verify: (b) {
+        expect(b.state.currentStock?.latestPrice, ten);
+        expect(b.state.currentStock?.isLastClose, isFalse);
+      },
+    );
+
+    blocTest<StocksBloc, StocksState>(
+      'a look-up without the board is marked as the last close',
+      setUp: () {
+        when(repo.getMarketBoard).thenThrow(const NetworkFailure());
+        when(() => repo.getLastClose('ICT'))
+            .thenAnswer((_) async => close('ICT', '9'));
+      },
+      build: () => StocksBloc(repo),
+      act: (b) => b.add(const GetStockPrice('ICT')),
+      verify: (b) {
+        expect(b.state.currentStock?.isLastClose, isTrue);
+        expect(b.state.failure, isNull);
+      },
+    );
+  });
 }
