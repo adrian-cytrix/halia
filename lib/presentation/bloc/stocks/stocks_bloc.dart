@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:injectable/injectable.dart';
 
 import '../../../domain/failures.dart';
+import '../../../domain/models/stock_data.dart';
 import '../../../domain/models/stock_transaction.dart';
 import '../../../domain/money/money.dart';
 import '../../../domain/repositories/stock_repository.dart';
@@ -49,7 +50,7 @@ class StocksBloc extends Bloc<StocksEvent, StocksState> {
   ) async {
     emit(state.copyWith(isLoading: true));
     try {
-      final data = await _repository.getLatestPrice(event.symbol);
+      final data = await _lookUp(event.symbol);
       emit(
         state.copyWith(
           isLoading: false,
@@ -68,18 +69,56 @@ class StocksBloc extends Bloc<StocksEvent, StocksState> {
   ) async {
     final symbols = state.portfolioHoldings.keys.toList();
     if (symbols.isEmpty) return;
-    final updated = Map<String, Decimal>.of(state.latestPrices);
+    final updated = <String, Decimal>{};
     Failure? lastFailure;
+    Map<String, Decimal>? today;
+    try {
+      today = (await _repository.getMarketBoard()).prices;
+    } catch (_) {
+      lastFailure = const ServiceFailure(
+        "Couldn't load today's stock prices, so these may be older.",
+      );
+    }
     for (final symbol in symbols) {
+      if (today?[symbol] case final price?) {
+        updated[symbol] = price;
+        continue;
+      }
+      // Without the board, a price already shown is at least as recent as
+      // the last close.
+      if (today == null && state.latestPrices.containsKey(symbol)) continue;
       try {
-        updated[symbol] = (await _repository.getLatestPrice(symbol))
-            .latestPrice;
+        updated[symbol] = (await _repository.getLastClose(symbol)).latestPrice;
       } catch (e) {
         // Keep the previous price for this symbol; report the failure once.
         lastFailure = toFailure(e);
       }
     }
-    emit(state.copyWith(latestPrices: updated, failure: lastFailure));
+    emit(
+      state.copyWith(
+        latestPrices: {...state.latestPrices, ...updated},
+        failure: lastFailure,
+      ),
+    );
+  }
+
+  /// Today's price, or the last close (marked as such) when the board can't
+  /// be reached or doesn't list [symbol].
+  Future<StockData> _lookUp(String symbol) async {
+    try {
+      final board = await _repository.getMarketBoard();
+      if (board.prices[symbol] case final price?) {
+        return StockData(
+          symbol: symbol,
+          latestPrice: price,
+          timestamp: board.fetchedAt,
+        );
+      }
+    } on Failure {
+      // The result says it is the last close; if that fails too, its
+      // failure is shown.
+    }
+    return _repository.getLastClose(symbol);
   }
 
   Future<void> _onExecuteTrade(

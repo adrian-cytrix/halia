@@ -30,8 +30,7 @@ final class CocoonStockRepository implements StockRepository {
       _db.collection(stock_transactions);
 
   @override
-  Future<StockData> getLatestPrice(String symbol) =>
-      _market.latestPrice(symbol);
+  Future<StockData> getLastClose(String symbol) => _market.lastClose(symbol);
 
   @override
   Future<List<PriceBar>> getDailyBars(String symbol) =>

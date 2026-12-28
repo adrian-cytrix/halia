@@ -173,7 +173,7 @@ class _PortfolioTab extends HookWidget {
             children: [
               MinimalListTile(
                 title: quote.symbol,
-                subtitle: 'Latest price',
+                subtitle: quote.isLastClose ? 'Last close' : 'Latest price',
                 icon: LucideIcons.chartLine,
                 meta: MoneyFormatter.price(quote.latestPrice),
                 trailing: ChartButton(quote.symbol),

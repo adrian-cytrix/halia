@@ -86,7 +86,8 @@ Other platforms can be built from source (see *Getting started* below).
   cost, accumulated depreciation and net value. Assets can be sold or
   disposed of.
 - **PSE stock portfolio**: buys and sells, average cost, unrealized and
-  realized gains, cash dividends and live prices. Each stock has a chart
+  realized gains, cash dividends and today's prices, fetched when you open
+  the app or come back to it (3.6.1). Each stock has a chart
   with a full-screen mode (square corners since 2.8.5). On Windows the
   chart is drawn by TradingView Lightweight Charts (2.7.0): pan, zoom and
   scroll back through the whole price history.

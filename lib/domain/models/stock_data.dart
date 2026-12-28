@@ -7,6 +7,7 @@ class StockData extends Equatable {
     required this.symbol,
     required this.latestPrice,
     required this.timestamp,
+    this.isLastClose = false,
   });
 
   final String symbol;
@@ -15,6 +16,9 @@ class StockData extends Equatable {
   final Decimal latestPrice;
   final DateTime timestamp;
 
+  /// The last daily close, because today's price wasn't available.
+  final bool isLastClose;
+
   @override
-  List<Object?> get props => [symbol, latestPrice, timestamp];
+  List<Object?> get props => [symbol, latestPrice, timestamp, isLastClose];
 }

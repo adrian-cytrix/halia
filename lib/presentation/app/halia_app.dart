@@ -166,8 +166,31 @@ class _HomeAppState extends State<HomeApp> {
             ..add(const LoadMarketMovers()),
         ),
       ],
-      child: HaliaRouterApp(router: _router, notice: widget.notice),
+      child: PriceRefreshOnReturn(
+        child: HaliaRouterApp(router: _router, notice: widget.notice),
+      ),
     );
+  }
+}
+
+/// Fetches the holdings' prices again when the app comes back into view.
+/// Phones keep it open in the background for days, and prices otherwise
+/// load only at start-up.
+class PriceRefreshOnReturn extends HookWidget {
+  const PriceRefreshOnReturn({super.key, required this.child});
+
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    useOnAppLifecycleStateChange((previous, current) {
+      // Not on `resumed`: on a computer that is every click on the window.
+      if (previous == AppLifecycleState.hidden &&
+          current == AppLifecycleState.inactive) {
+        context.read<StocksBloc>().add(const RefreshPortfolioPrices());
+      }
+    });
+    return child;
   }
 }
 
