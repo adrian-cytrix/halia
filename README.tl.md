@@ -1,51 +1,51 @@
 # Halia
 
-[English](README.md) | **Tagalog**
+[English](README.md) | **Taglish**
 
-Ang Halia ay isang personal finance app para sa desktop at mobile na gawa sa Flutter. Subaybayan ang iyong gastos, bank account, utang, ari-arian, ipon challenge, PSE stocks at crypto. Nasa device mo lang ang lahat ng talaan, at hindi kailangan ng account o cloud.
+Ang Halia ay isang personal finance app para sa desktop at mobile, gawa sa Flutter. I-track ang gastos, bank accounts, utang, assets, ipon challenge, PSE stocks at crypto mo sa iisang app. Naka-save lang lahat sa device mo. No account, no cloud.
 
-[![Mag-donate sa PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/dreitoledana)
+[![Donate with PayPal](https://img.shields.io/badge/Donate-PayPal-00457C?logo=paypal&logoColor=white)](https://www.paypal.com/paypalme/dreitoledana)
 
-![Analytics, mga gastos](docs/screenshots/desktop-analytics-spending.png)
+![Analytics, spending](docs/screenshots/desktop-analytics-spending.png)
 
-## Pag-download
+## Download
 
-Kunin ang pinakabagong bersyon sa [Releases page](https://github.com/adrian-cytrix/halia/releases/latest):
+I-download ang latest version sa [Releases page](https://github.com/adrian-cytrix/halia/releases/latest):
 
-* **Windows:** I-download ang `Halia-…-setup.exe` (o ang portable na `.zip`). Kapag lumabas ang SmartScreen, i-click ang **More info → Run anyway**. Puwede mo ring i-download ang `halia-mcp-…-windows-x64.exe` para makapagtanong sa mga AI app tungkol sa iyong data kahit sarado ang Halia.
-* **Android 12 pataas:** I-download at i-install ang `Halia-…-android.apk`. Para mag-update, i-install ang bago sa ibabaw ng dati. Huwag munang mag-uninstall, dahil mabubura ang iyong data.
-* **Paglipat ng device:** Walang cloud sync. Gamitin ang **Settings > Back up my data** at **Restore a backup** para ilipat ang iyong mga talaan. Papalitan ng restore ang lahat ng laman ng Halia sa device na iyon. Hindi naka-encrypt ang backup at hindi kasama rito ang mga API key.
+* **Windows:** I-download ang `Halia-…-setup.exe` (o ang portable `.zip`). Kapag may lumabas na SmartScreen warning, i-click ang **More info → Run anyway**. Optional: i-download din ang `halia-mcp-…-windows-x64.exe` kung gusto mong magtanong sa AI apps tungkol sa pera mo kahit naka-close ang Halia.
+* **Android 12 and up:** I-download at i-install ang `Halia-…-android.apk`. Kapag may update, i-install lang ang bagong version over the old one. Huwag i-uninstall ang luma, kasi mabubura ang data mo.
+* **Lilipat ng device?** Walang cloud sync, pero pwede mong gamitin ang **Settings > Back up my data**, tapos **Restore a backup** sa bagong device. Papalitan nito ang lahat ng data sa Halia doon. Hindi encrypted ang backup file kaya itago mong mabuti. Hindi kasama ang API keys.
 
-## Mga pangunahing feature
+## Key Features
 
-* **Pera at budget:** Itala ang gastos, kita, paglilipat at budget bawat kategorya sa iyong mga bangko, e-wallet at cash.
-* **Bank reconciliation:** Ikumpara ang iyong talaan sa bank statement na CSV, PDF (pati ang may password), litrato o kinopyang text. Sa device mo ito binabasa, o sa AI kung gusto mo.
-* **Resibo at payslip:** Mag-attach ng file, o ipabasa ang resibo para kusang mapunan ang halaga, petsa at tindahan kahit offline. Kung may AI key ka, puwede ring ipabasa sa AI ang mahihirap na resibo at ipapili ang kategorya.
-* **Ipon Challenge:** Gumawa ng sariling ipon challenge na araw-araw, lingguhan, tuwing dalawang linggo, dalawang beses sa isang buwan o buwanan. Puwede itong ikonekta sa mga account mo sa Wallet.
-* **Utang at ari-arian:** Subaybayan ang bayad sa utang at ang mga bill na direktang binayaran ng nagpautang, pati ang mga personal na gamit na may straight-line depreciation.
+* **Money tracking at budgets:** I-record ang expenses, income at transfers mo sa bank, e-wallet at cash. Pwede ring mag-set ng budget per category.
+* **Bank reconciliation:** I-check kung match ang records mo sa bank statement. Pwede ang CSV, PDF (kahit may password), photo o copy-paste na text. Sa device mo lang ito binabasa, o pwede ring gumamit ng AI kung gusto mo.
+* **Receipts at payslips:** Mag-attach ng file, o i-scan ang resibo para automatic na ma-fill up ang amount, date at store. Works offline! Kung may AI key ka, pwede ring AI ang magbasa ng mahirap basahing resibo at pumili ng category.
+* **Ipon Challenge:** Gumawa ng sarili mong ipon challenge: daily, weekly, every 2 weeks, twice a month o monthly. Pwede mo itong i-connect sa Wallet accounts mo.
+* **Loans at assets:** I-track ang utang at mga bayad mo, pati ang bills na lender ang direktang nagbayad. Pwede ring ilista ang gamit mo, like laptop o phone, para makita kung magkano na lang ang value nito (straight-line depreciation).
 * **PSE stocks at crypto:**
-  * Itala ang pagbili, pagbenta, average cost, tubo o lugi at dividend ng iyong PSE stocks gamit ang kasalukuyang presyo sa merkado.
-  * Tingnan ang heatmap ng PSE ayon sa sektor o PSEi, at ang 100 pinakatine-trade na USDT pair sa Bitget na may live na presyo.
-  * **Advanced na chart (Windows):** Gamit ang TradingView Lightweight Charts na may iba't ibang timeframe, TPO profile, Volume Footprint, CVD, mahigit 20 indicator (kasama ang Squeeze Pro, RAVI at Ichimoku Impulse), mga drawing at measure tool, undo/redo at chart snapshot.
-* **Analytics at itsura:** Mga dashboard ng gastos at cash flow, pagtatago ng halaga (`₱*****`), 8 tema na may light at dark, at layout na umaangkop sa desktop, tablet at phone.
+  * I-track ang buy, sell, average cost, gains at dividends ng PSE stocks mo, gamit ang live market prices.
+  * May heatmap ng PSE per sector o PSEi, at top 100 USDT pairs sa Bitget na may live updates.
+  * **Advanced charts (Windows):** Powered by TradingView Lightweight Charts. May multiple timeframes, TPO profiles, Volume Footprint, CVD, 20+ indicators (kasama ang Squeeze Pro, RAVI at Ichimoku Impulse), drawing at measure tools, undo/redo at chart snapshots.
+* **Analytics at customization:** Makikita mo kung saan napupunta ang pera mo. Pwede mong i-hide ang amounts (`₱*****`), pumili sa 8 themes (light at dark), at gamitin ito sa desktop, tablet o phone.
 
 ## Privacy at Ask AI
 
-Nasa isang lokal na SQLite database (`halia.cocoon`) ang lahat ng talaan, katabi ng folder na `halia-attachments`. Ginagamit lang ang internet para kunin ang presyo ng PSE at crypto, maliban kung ikaw mismo ang gumamit ng mga AI feature.
+Naka-save lang ang lahat ng records mo sa device mo, sa isang local SQLite database (`halia.cocoon`) at sa `halia-attachments` folder. Gagamit lang ang app ng internet para kunin ang PSE at crypto prices, unless ikaw mismo ang gumamit ng AI features.
 
-May tatlong paraan para magtanong tungkol sa iyong pera gamit ang mga **read-only na tool** (nakakabasa lang, hindi makakapagbago):
-1. **Sa loob ng app:** Ilagay ang sarili mong API key ng Claude, ChatGPT o Gemini (**Ask AI**).
-2. **Habang bukas ang Halia sa computer:** I-on ang **Settings > Connect AI apps** para magbukas ng lokal na MCP server na protektado ng token (`http://127.0.0.1:47811/mcp`) para sa Claude Desktop, ChatGPT, Codex o Gemini CLI.
-3. **Habang sarado ang Halia:** Patakbuhin ang [`tools/halia-mcp`](tools/halia-mcp) (o ang Windows executable sa release).
+May 3 ways para magtanong sa AI tungkol sa pera mo. **Read-only** lahat, kaya makakabasa lang ang AI at hindi nito mababago ang records mo:
+1. **Sa loob ng app:** Ilagay ang sarili mong Claude, ChatGPT o Gemini API key (**Ask AI**).
+2. **Habang naka-open ang Halia sa computer:** I-on ang **Settings > Connect AI apps**. Magbubukas ito ng local MCP server na may token (`http://127.0.0.1:47811/mcp`) para sa Claude Desktop, ChatGPT, Codex o Gemini CLI.
+3. **Habang naka-close ang Halia:** I-run ang [`tools/halia-mcp`](tools/halia-mcp) (o ang Windows executable sa release).
 
-## Tech stack
+## Tech Stack
 
 * **Framework:** Flutter (Android, iOS, macOS, Windows, Linux)
-* **Database:** [Cocoon](https://pub.dev/packages/cocoon) (SQLite), na may `Decimal` at integer minor units para sa pera
+* **Database:** [Cocoon](https://pub.dev/packages/cocoon) (SQLite), with `Decimal` at integer minor units para sa pera
 * **State at UI:** BLoC, `flutter_hooks`, `go_router`, `get_it`, `minimal_ui`, `fl_chart` at TradingView Lightweight Charts (WebView2 sa Windows)
 * **OCR:** [flutter_ocr_native](https://pub.dev/packages/flutter_ocr_native) (Windows OCR, ML Kit, Apple Vision, Tesseract sa Linux)
 
-## Pagsisimula
+## Getting Started
 
 ```bash
 flutter pub get
@@ -54,12 +54,12 @@ flutter test
 flutter run -d windows   # o macos, linux, android, ios
 ```
 
-*(Kailangan ng Tesseract para sa Linux: `sudo apt install libtesseract-dev libleptonica-dev tesseract-ocr-eng`. Kapag binago ang isang Cocoon `*Doc` model, patakbuhin ang `dart run cocoon_generator:migrate` at i-commit ang `cocoon.lock`.)*
+*(Kung Linux ang gamit mo, kailangan ng Tesseract: `sudo apt install libtesseract-dev libleptonica-dev tesseract-ocr-eng`. Kapag may binago kang Cocoon `*Doc` model, i-run ang `dart run cocoon_generator:migrate` at i-commit ang `cocoon.lock`.)*
 
-Tingnan ang [`CLAUDE.md`](CLAUDE.md) at ang folder na `docs/` para sa mga tala tungkol sa architecture, at ang [`tools/halia-mcp/README.md`](tools/halia-mcp/README.md) para sa pag-setup ng MCP. Nasa Ingles ang mga ito.
+Para sa architecture notes, tingnan ang [`CLAUDE.md`](CLAUDE.md) at ang `docs/` folder. Para sa MCP setup, nandito ang [`tools/halia-mcp/README.md`](tools/halia-mcp/README.md). English ang mga ito.
 
-## Lisensya at suporta
+## License at Support
 
-Inilabas ang Halia sa ilalim ng [MIT License](LICENSE). Gumagamit ang mga stock at crypto chart sa Windows ng [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) (Apache 2.0).
+Released under the [MIT License](LICENSE). Ang stock at crypto charts sa Windows ay gumagamit ng [TradingView Lightweight Charts™](https://www.tradingview.com/lightweight-charts/) (Apache 2.0).
 
-Kung nakakatulong sa iyo ang Halia, puwede mong suportahan ang pag-develop nito sa [PayPal](https://www.paypal.com/paypalme/dreitoledana).
+Kung nakatulong sa 'yo ang Halia, pwede kang mag-support sa [PayPal](https://www.paypal.com/paypalme/dreitoledana). Salamat!
