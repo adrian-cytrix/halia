@@ -1,6 +1,6 @@
 # Halia
 
-**English** | [Tagalog](README.tl.md)
+**English** | [Taglish](README.tl.md)
 
 Halia is a local-first personal finance app for desktop and mobile built with Flutter. Track your spending, bank accounts, loans, assets, ipon challenges, PSE stocks, and crypto—all stored privately on your device with no account or cloud required.
 
